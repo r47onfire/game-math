@@ -52,10 +52,14 @@ export const sat = (p1: Polygon, p2: Polygon): SatResult | null => {
             if (o <= 0) {
                 return null;
             }
-            if (o < abs(overlap)) {
-                const o1 = max2 - min1;
-                const o2 = min2 - max1;
-                overlap = abs(o1) < abs(o2) ? o1 : o2;
+            // Compare the distance needed to separate the shapes on this
+            // axis, not the length of the overlap: when one projection
+            // contains the other the two differ.
+            const o1 = max2 - min1;
+            const o2 = min2 - max1;
+            const axisOverlap = abs(o1) < abs(o2) ? o1 : o2;
+            if (abs(axisOverlap) < abs(overlap)) {
+                overlap = axisOverlap;
                 if (!result) {
                     result = {
                         normal:

@@ -62,37 +62,36 @@ export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (
     if (A <= Number.EPSILON || disc < 0) {
         return null;
     }
+    var t: number | null = null;
     // One possible root
-    else if (disc == 0) {
-        const t = -B / (2 * A);
-        if (t >= 0 && t <= 1) {
-            const point = Vec2_addScaled_m(a, ab, t, new Vec2());
-            return {
-                point,
-                normal: Vec2_unit_i(Vec2_sub(point, c)),
-                fraction: t,
-            };
+    if (disc == 0) {
+        const t0 = -B / (2 * A);
+        if (t0 >= 0 && t0 <= 1) {
+            t = t0;
         }
     }
     // Two possible roots
     else {
         const t1 = (-B + sqrt(disc)) / (2 * A);
         const t2 = (-B - sqrt(disc)) / (2 * A);
-        var t = null;
         if (t1 >= 0 && t1 <= 1) {
             t = t1;
         }
         if (t2 >= 0 && t2 <= 1) {
             t = min(t2, t ?? t2);
         }
-        if (t != null) {
-            const point = Vec2_addScaled_m(a, ab, t, new Vec2());
-            return {
-                point: point,
-                normal: Vec2_unit_i(Vec2_sub(point, c)),
-                fraction: t,
-            };
-        }
+    }
+    if (t != null) {
+        const point = Vec2_addScaled_m(a, ab, t, new Vec2());
+        const normal = Vec2_unit_i(Vec2_sub(point, c));
+        // The normal faces against the ray,
+        // same convention as the other shapes.
+        if (C < 0) Vec2_scale_sv_m(normal, -1, normal);
+        return {
+            point: point,
+            normal: normal,
+            fraction: t,
+        };
     }
     return null;
 };
@@ -126,18 +125,17 @@ export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (
         ellipse.center,
     );
     const fraction = Vec2_distance(point, origin) / Vec2_length(direction);
+    const normal = Vec2_unit_i(
+        Mat2_transformPoint(
+            R,
+            new Vec2(ellipse.radiusY ** 2 * p.x, ellipse.radiusX ** 2 * p.y),
+        ),
+    );
+    // Origin inside the ellipse: flip, as with the circle.
+    if (Vec2_dot(T_origin, T_origin) < 1.0) Vec2_scale_sv_m(normal, -1, normal);
     return {
         point: point,
-        // Calculate the normal at the un-rotated ellipse, then rotate the normal to the rotated ellipse
-        normal: Vec2_unit_i(
-            Mat2_transformPoint(
-                R,
-                new Vec2(
-                    ellipse.radiusY ** 2 * p.x,
-                    ellipse.radiusX ** 2 * p.y,
-                ),
-            ),
-        ),
+        normal: normal,
         fraction,
     };
 };
@@ -218,36 +216,58 @@ export const Rect_raycast: RaycastDispatchTable[ShapeType.RECTANGLE] = (
 ) => {
     var tMin = -Infinity,
         tMax = Infinity;
-    var normal!: Vec2;
+    var entryNormal: Vec2 | undefined;
+    var exitNormal: Vec2 | undefined;
 
-    if (direction.x != 0.0) {
+    if (direction.x === 0) {
+        if (origin.x < rect.pos.x || origin.x > rect.pos.x + rect.width) {
+            return null;
+        }
+    } else {
         const tx1 = (rect.pos.x - origin.x) / direction.x;
         const tx2 = (rect.pos.x + rect.width - origin.x) / direction.x;
-
-        normal = new Vec2(-sign(direction.x), 0);
-
-        tMin = max(tMin, min(tx1, tx2));
-        tMax = min(tMax, max(tx1, tx2));
+        const nearX = min(tx1, tx2);
+        const farX = max(tx1, tx2);
+        if (nearX > tMin) {
+            tMin = nearX;
+            entryNormal = new Vec2(-sign(direction.x), 0);
+        }
+        if (farX < tMax) {
+            tMax = farX;
+            exitNormal = new Vec2(-sign(direction.x), 0);
+        }
     }
 
-    if (direction.y != 0.0) {
+    if (direction.y === 0) {
+        if (origin.y < rect.pos.y || origin.y > rect.pos.y + rect.height) {
+            return null;
+        }
+    } else {
         const ty1 = (rect.pos.y - origin.y) / direction.y;
         const ty2 = (rect.pos.y + rect.height - origin.y) / direction.y;
-
-        if (min(ty1, ty2) > tMin) {
-            normal = new Vec2(0, -sign(direction.y));
+        const nearY = min(ty1, ty2);
+        const farY = max(ty1, ty2);
+        if (nearY > tMin) {
+            tMin = nearY;
+            entryNormal = new Vec2(0, -sign(direction.y));
         }
-
-        tMin = max(tMin, min(ty1, ty2));
-        tMax = min(tMax, max(ty1, ty2));
+        if (farY < tMax) {
+            tMax = farY;
+            exitNormal = new Vec2(0, -sign(direction.y));
+        }
     }
 
-    if (tMax >= tMin && tMin >= 0 && tMin <= 1) {
-        return {
-            point: Vec2_addScaled_m(origin, direction, tMin, new Vec2()),
-            normal,
-            fraction: tMin,
-        };
+    if (tMax >= tMin && tMax >= 0 && tMin <= 1) {
+        // Origin inside the rect (tMin < 0): report the exit face, with
+        // the normal still facing against the ray. (kaplay #1122)
+        const t = tMin < 0 ? tMax : tMin;
+        if (t <= 1) {
+            return {
+                point: Vec2_addScaled_m(origin, direction, t, new Vec2()),
+                normal: (tMin < 0 ? exitNormal : entryNormal)!,
+                fraction: t,
+            };
+        }
     }
     return null;
 };

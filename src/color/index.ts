@@ -179,7 +179,10 @@ export const Color_eq = (c: Color, other: Color): boolean => {
 /** Return the hex string of color. */
 export const Color_toHex = (c: Color): string => {
     return (
-        "#" + ((1 << 24) + (c.r << 16) + (c.g << 8) + c.b).toString(16).slice(1)
+        "#" +
+        ((1 << 24) + (c.r << 16) + (c.g << 8) + (c.b << 0))
+            .toString(16)
+            .slice(1)
     );
 };
 

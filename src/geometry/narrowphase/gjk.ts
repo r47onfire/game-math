@@ -3,6 +3,7 @@ import {
     Vec2,
     Vec2_copy,
     Vec2_dot,
+    Vec2_isZero,
     Vec2_length,
     Vec2_scale_sv,
     Vec2_scale_sv_m,
@@ -67,6 +68,10 @@ const evolveSimplex = (
                 Shape_gjkCenter(colliderA),
                 direction,
             );
+            // If the centers are equal, can use any direction, so just pick right
+            if (Vec2_isZero(direction)) {
+                direction.x = 1;
+            }
             break;
         case 1:
             // Reverse the direction, to make a line
