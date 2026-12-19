@@ -43,4 +43,5 @@ internals. Before reusing, check what the callee returns:
 - Clarity over performance in structure, but the hot-code rules above are not
   optional polish -- they are the clarity/performance tradeoff this library has
   already made.
-- Tests: `bun run test` (not `bun test`; package.json passes a few flags). Format: `bun fmt`.
+- Tests: `bun run test` (not `bun test`; package.json passes a few flags).
+  Format: `bun fmt`.
