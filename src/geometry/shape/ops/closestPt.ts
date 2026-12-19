@@ -12,6 +12,7 @@ import {
 import { Point } from "../Point";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
 import { Circle_support, Ellipse_support } from "./support";
+import { Shape_transform } from "./transform";
 
 type ClosestPointDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>, pt: Vec2) => Vec2;
@@ -72,7 +73,7 @@ export const Point_closestPoint = (point: Point) => point.pt;
 export const Polygon_closestPoint: ClosestPointDispatchTable[ShapeType.POLYGON] =
     (polygon, pt) => {
         // Closest point and closest (squared) distance if any
-        var c: Vec2 | undefined,
+        let c: Vec2 | undefined,
             cd = 0;
         // For all edges
         const pts = polygon.pts,
@@ -81,7 +82,7 @@ export const Polygon_closestPoint: ClosestPointDispatchTable[ShapeType.POLYGON] 
             temp2 = new Vec2(),
             temp3 = new Vec2();
         // TODO: rewrite this to use GJK?
-        for (var i = 0, j = len - 1; i < pts.length; j = i++) {
+        for (let i = 0, j = len - 1; i < pts.length; j = i++) {
             const closest = Line_closestPt_helper(
                 pts[i]!,
                 pts[j]!,
@@ -121,6 +122,26 @@ export const Rect_closestPoint: ClosestPointDispatchTable[ShapeType.RECTANGLE] =
         return Vec2_addC(rect.pos, rect.width, rect.height); // below and to the right
     };
 
+export const Compound_closestPoint: ClosestPointDispatchTable[ShapeType.COMPOUND] =
+    (compound, pt) => {
+        let best: Vec2 | undefined;
+        let bestDistance = Infinity;
+        let temp: Shape | undefined;
+        for (const part of compound.parts) {
+            const closest = Shape_closestPoint(
+                (temp = Shape_transform(part, compound.transform, temp)),
+                pt,
+            );
+            const distance = Vec2_distance_squared(pt, closest);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = closest;
+            }
+        }
+        // Empty compound: the transform origin.
+        return best ?? new Vec2(compound.transform.e, compound.transform.f);
+    };
+
 const closestPointDispatchTable: ClosestPointDispatchTable = {
     [ShapeType.CIRCLE]: Circle_closestPoint,
     [ShapeType.ELLIPSE]: Ellipse_closestPoint,
@@ -128,6 +149,7 @@ const closestPointDispatchTable: ClosestPointDispatchTable = {
     [ShapeType.POINT]: Point_closestPoint,
     [ShapeType.POLYGON]: Polygon_closestPoint,
     [ShapeType.RECTANGLE]: Rect_closestPoint,
+    [ShapeType.COMPOUND]: Compound_closestPoint,
 };
 
 export const Shape_closestPoint = (shape: Shape, pt: Vec2) => {

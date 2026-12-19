@@ -13,6 +13,7 @@ import { Line } from "../Line";
 import { Point } from "../Point";
 import { Polygon } from "../Polygon";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
+import { Shape_transform } from "./transform";
 
 type ContainsDispatchTable = {
     [T in ShapeType]: (
@@ -81,10 +82,10 @@ export const Point_contains = (point: Point, pt: Vec2) =>
 
 // https://wrfranklin.org/Research/Short_Notes/pnpoly.html
 export const Polygon_contains = (poly: Polygon, pt: Vec2) => {
-    var c = false;
+    let c = false;
     const p = poly.pts,
         l = p.length;
-    for (var i = 0, j = l - 1; i < l; j = i++) {
+    for (let i = 0, j = l - 1; i < l; j = i++) {
         if (
             p[i]!.y > pt.y != p[j]!.y > pt.y &&
             pt.x <
@@ -109,6 +110,24 @@ export const Rect_contains: ContainsDispatchTable[ShapeType.RECTANGLE] = (
     );
 };
 
+export const Compound_contains: ContainsDispatchTable[ShapeType.COMPOUND] = (
+    compound,
+    pt,
+    includeBorder = true,
+) => {
+    let temp: Shape | undefined;
+    for (const part of compound.parts)
+        if (
+            Shape_contains(
+                (temp = Shape_transform(part, compound.transform, temp)),
+                pt,
+                includeBorder,
+            )
+        )
+            return true;
+    return false;
+};
+
 const containsDispatchTable: ContainsDispatchTable = {
     [ShapeType.CIRCLE]: Circle_contains,
     [ShapeType.ELLIPSE]: Ellipse_contains,
@@ -116,8 +135,13 @@ const containsDispatchTable: ContainsDispatchTable = {
     [ShapeType.POINT]: Point_contains,
     [ShapeType.POLYGON]: Polygon_contains,
     [ShapeType.RECTANGLE]: Rect_contains,
+    [ShapeType.COMPOUND]: Compound_contains,
 };
 
-export const Shape_contains = (shape: Shape, pt: Vec2) => {
-    return containsDispatchTable[shape.type](shape as any, pt);
+export const Shape_contains = (
+    shape: Shape,
+    pt: Vec2,
+    includeBorder?: boolean,
+) => {
+    return containsDispatchTable[shape.type](shape as any, pt, includeBorder);
 };

@@ -1,4 +1,6 @@
+import { Mat23_clone } from "../../../linearAlgebra";
 import { Circle } from "../Circle";
+import { CompoundShape } from "../CompoundShape";
 import { Ellipse } from "../Ellipse";
 import { Line } from "../Line";
 import { Point } from "../Point";
@@ -23,6 +25,12 @@ export const Polygon_clone: CloneDispatchTable[ShapeType.POLYGON] = (p) =>
 export const Rect_clone: CloneDispatchTable[ShapeType.RECTANGLE] = (r) =>
     new Rect(r.pos, r.width, r.height);
 
+export const Compound_clone: CloneDispatchTable[ShapeType.COMPOUND] = (c) =>
+    new CompoundShape(
+        c.parts.map((part) => Shape_clone(part)),
+        Mat23_clone(c.transform),
+    );
+
 const cloneDispatchTable: CloneDispatchTable = {
     [ShapeType.CIRCLE]: Circle_clone,
     [ShapeType.ELLIPSE]: Ellipse_clone,
@@ -30,6 +38,7 @@ const cloneDispatchTable: CloneDispatchTable = {
     [ShapeType.POINT]: Point_clone,
     [ShapeType.POLYGON]: Polygon_clone,
     [ShapeType.RECTANGLE]: Rect_clone,
+    [ShapeType.COMPOUND]: Compound_clone,
 };
 
 export const Shape_clone = <T extends Shape>(shape: T): T => {

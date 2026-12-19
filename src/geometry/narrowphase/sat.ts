@@ -25,24 +25,24 @@ export const satShapeIntersection = (shape1: Shape, shape2: Shape) => {
 };
 
 export const sat = (p1: Polygon, p2: Polygon): SatResult | null => {
-    var overlap = Infinity;
-    var result: SatResult | null = null;
+    let overlap = Infinity;
+    let result: SatResult | null = null;
     for (const poly of [p1, p2]) {
         const pts = poly.pts,
             len = pts.length;
-        for (var i = 0, j = len - 1; i < len; j = i++) {
+        for (let i = 0, j = len - 1; i < len; j = i++) {
             const a = poly.pts[j]!;
             const b = poly.pts[i]!;
             const axisProj = Vec2_unit_i(Vec2_normal(Vec2_sub(b, a)));
-            var min1 = Infinity;
-            var max1 = -Infinity;
+            let min1 = Infinity;
+            let max1 = -Infinity;
             for (var k = 0; k < p1.pts.length; k++) {
                 const q = Vec2_dot(p1.pts[k]!, axisProj);
                 min1 = min(min1, q);
                 max1 = max(max1, q);
             }
-            var min2 = Infinity;
-            var max2 = -Infinity;
+            let min2 = Infinity;
+            let max2 = -Infinity;
             for (var k = 0; k < p2.pts.length; k++) {
                 const q = Vec2_dot(p2.pts[k]!, axisProj);
                 min2 = min(min2, q);

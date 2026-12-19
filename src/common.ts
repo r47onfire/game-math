@@ -17,7 +17,7 @@ export const issubclass = <A, B>(
 };
 
 const idMap = /* @__PURE__ */ new WeakMap<object, number>();
-var idCounter = 0;
+let idCounter = 0;
 export const id = (obj: object): number => {
     if (!idMap.has(obj)) idMap.set(obj, idCounter++);
     return idMap.get(obj)!;

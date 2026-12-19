@@ -8,9 +8,9 @@ const isOrientedCcw = (a: Vec2, b: Vec2, c: Vec2) => orient(a, b, c) > 0;
 
 /** True if the polygon is oriented counter clockwise */
 const isOrientedCcwPolygon = (polygon: Vec2[]) => {
-    var total = 0;
-    var prev = last(polygon);
-    for (var i = 0; i < polygon.length; i++) {
+    let total = 0;
+    let prev = last(polygon);
+    for (let i = 0; i < polygon.length; i++) {
         const p = polygon[i]!;
         total += (p.x - prev.x) * (p.y + prev.y);
         prev = p;
@@ -79,8 +79,8 @@ export const triangulate = (pts: Vec2[]): number[] => {
     if (len < 3) return [];
     if (len === 3) return [0, 1, 2];
 
-    var nextIdx: number[] = [];
-    var prevIdx: number[] = [];
+    let nextIdx: number[] = [];
+    let prevIdx: number[] = [];
     for (var i = 0; i < len; i++) {
         nextIdx[i] = i + 1;
         prevIdx[i] = i - 1;
@@ -88,7 +88,7 @@ export const triangulate = (pts: Vec2[]): number[] => {
     nextIdx[(prevIdx[0] = len - 1)] = 0;
 
     if (!isOrientedCcwPolygon(pts)) {
-        var temp = prevIdx;
+        const temp = prevIdx;
         prevIdx = nextIdx;
         nextIdx = temp;
     }
@@ -104,7 +104,7 @@ export const triangulate = (pts: Vec2[]): number[] => {
     };
     for (var i = 0; i < pts.length; i++) updateVertexConvexity(i);
 
-    var nVertices = pts.length,
+    let nVertices = pts.length,
         current = 0,
         skipped = 0,
         next,
@@ -141,7 +141,7 @@ export const ensureCounterclockwiseWindingIndicesInplace = (
     pts: Vec2[],
     indices: number[],
 ) => {
-    for (var i = 0; i < indices.length; i += 3) {
+    for (let i = 0; i < indices.length; i += 3) {
         if (
             !isOrientedCcw(
                 pts[indices[i]!]!,

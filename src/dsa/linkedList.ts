@@ -35,7 +35,7 @@ export const LinkedList_popN = <T extends NonNullable<LinkedList<any>>>(
     const out: T["value"][] = Array_from({
         length: min(popAmount, LinkedList_length(ll)),
     });
-    var i = 0;
+    let i = 0;
     for (; popAmount > 0 && ll; popAmount--, ll = ll.next) {
         out[i++] = ll.value;
     }
@@ -45,7 +45,7 @@ export const LinkedList_pushAll = <T>(
     ll: LinkedList<T>,
     moreValues: T[],
 ): LinkedList<T> => {
-    for (var i = moreValues.length - 1; i >= 0; i--)
+    for (let i = moreValues.length - 1; i >= 0; i--)
         ll = LinkedList_push(ll, moreValues[i]!);
     return ll;
 };
@@ -62,7 +62,7 @@ export const LinkedList_concat = <T>(
     return LinkedList_pushAll(second, LinkedList_toArray(first));
 };
 export const LinkedList_reverse = <T>(list: LinkedList<T>): LinkedList<T> => {
-    var result: LinkedList<T> = null;
+    let result: LinkedList<T> = null;
     for (; list; list = list.next) {
         result = LinkedList_push(result, list.value);
     }

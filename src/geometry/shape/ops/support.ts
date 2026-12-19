@@ -1,28 +1,18 @@
-import { max, sqrt } from "lib0/math";
-import { atan2 } from "../../../common";
+import { sqrt } from "lib0/math";
 import {
-    Mat2,
-    Mat2_eigenvalues,
-    Mat2_eigenvectors,
-    Mat2_inverse,
-    Mat2_mul_Mat2,
-    Mat2_transpose,
     Vec2,
     Vec2_add_m,
-    Vec2_addC,
     Vec2_clone,
     Vec2_dot,
     Vec2_rotate_a_m,
     Vec2_scale_sv_m,
-    Vec2_scaleC_m,
-    Vec2_unit,
     Vec2_unit_i,
-    Vec2_unit_m,
 } from "../../../linearAlgebra";
-import { deg2rad, rad2deg } from "../../../misc";
-import { Shape, ShapeClassForType, ShapeType } from "../Shape";
+import { deg2rad } from "../../../misc";
 import { Point } from "../Point";
-import { Rect, Rect_points } from "../Rect";
+import { Rect_points } from "../Rect";
+import { Shape, ShapeClassForType, ShapeType } from "../Shape";
+import { Shape_transform } from "./transform";
 
 type SupportDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>, direction: Vec2) => Vec2;
@@ -49,22 +39,18 @@ export const Ellipse_support: SupportDispatchTable[ShapeType.ELLIPSE] = (
     direction,
 ) => {
     const { angle, center, radiusX, radiusY } = ellipse;
-    // Axis aligned
-    if (angle === 0.0) {
-        const axis = Vec2_unit(direction);
-        Vec2_scaleC_m(axis, radiusX, radiusY, axis);
-        Vec2_add_m(axis, center, axis);
-        return axis;
-    }
-    // Rotated
-    else {
-        const axis = Vec2_unit(direction);
-        Vec2_rotate_a_m(axis, -deg2rad(angle), axis);
-        Vec2_scaleC_m(axis, radiusX, radiusY, axis);
-        Vec2_rotate_a_m(axis, deg2rad(angle), axis);
-        Vec2_add_m(axis, center, axis);
-        return axis;
-    }
+    // Support point of an ellipse: center + R * (rx^2 dx, ry^2 dy) /
+    // sqrt((rx dx)^2 + (ry dy)^2) in the ellipse's frame. (Scaling the
+    // unit direction componentwise, as Kaplay does, is not the support
+    // point except on the axes.)
+    const d = Vec2_clone(direction);
+    if (angle !== 0.0) Vec2_rotate_a_m(d, -deg2rad(angle), d);
+    const denom = sqrt((radiusX * d.x) ** 2 + (radiusY * d.y) ** 2) || 1;
+    d.x = (radiusX * radiusX * d.x) / denom;
+    d.y = (radiusY * radiusY * d.y) / denom;
+    if (angle !== 0.0) Vec2_rotate_a_m(d, deg2rad(angle), d);
+    Vec2_add_m(d, center, d);
+    return d;
 };
 export const Ellipse_gjkCenter: GJKCenterDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
@@ -87,9 +73,9 @@ export const Point_support = (p: Point) => p.pt;
 export const Point_gjkCenter = Point_support;
 
 const Polygon_support_helper = (pts: Vec2[], direction: Vec2) => {
-    var maxPoint!: Vec2;
-    var maxDistance = -Infinity;
-    for (var i = 0; i < pts.length; i++) {
+    let maxPoint!: Vec2;
+    let maxDistance = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
         const vertex = pts[i]!;
         const distance = Vec2_dot(vertex, direction);
         if (distance > maxDistance) {
@@ -119,6 +105,35 @@ export const Rect_gjkCenter: GJKCenterDispatchTable[ShapeType.RECTANGLE] = (
     rect,
 ) => rect.pos;
 
+export const Compound_support: SupportDispatchTable[ShapeType.COMPOUND] = (
+    compound,
+    direction,
+) => {
+    let best: Vec2 | undefined;
+    let bestDistance = -Infinity;
+    let temp: Shape | undefined;
+    for (const part of compound.parts) {
+        const support = Shape_support(
+            (temp = Shape_transform(part, compound.transform, temp)),
+            direction,
+        );
+        const distance = Vec2_dot(support, direction);
+        if (distance > bestDistance) {
+            bestDistance = distance;
+            best = support;
+        }
+    }
+    // Empty compound: the transform origin.
+    return best ?? new Vec2(compound.transform.e, compound.transform.f);
+};
+export const Compound_gjkCenter: GJKCenterDispatchTable[ShapeType.COMPOUND] = (
+    compound,
+) => {
+    const first = compound.parts[0];
+    if (!first) return new Vec2(compound.transform.e, compound.transform.f);
+    return Shape_gjkCenter(Shape_transform(first, compound.transform));
+};
+
 const supportDispatchTable: SupportDispatchTable = {
     [ShapeType.CIRCLE]: Circle_support,
     [ShapeType.ELLIPSE]: Ellipse_support,
@@ -126,6 +141,7 @@ const supportDispatchTable: SupportDispatchTable = {
     [ShapeType.POINT]: Point_support,
     [ShapeType.POLYGON]: Polygon_support,
     [ShapeType.RECTANGLE]: Rect_support,
+    [ShapeType.COMPOUND]: Compound_support,
 };
 
 const gjkCenterDispatchTable: GJKCenterDispatchTable = {
@@ -135,6 +151,7 @@ const gjkCenterDispatchTable: GJKCenterDispatchTable = {
     [ShapeType.POINT]: Point_gjkCenter,
     [ShapeType.POLYGON]: Polygon_gjkCenter,
     [ShapeType.RECTANGLE]: Rect_gjkCenter,
+    [ShapeType.COMPOUND]: Compound_gjkCenter,
 };
 
 export const Shape_support = (shape: Shape, direction: Vec2) => {

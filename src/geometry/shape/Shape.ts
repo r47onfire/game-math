@@ -1,4 +1,5 @@
 import { Circle } from "./Circle";
+import { CompoundShape } from "./CompoundShape";
 import { Ellipse } from "./Ellipse";
 import { Line } from "./Line";
 import { Point } from "./Point";
@@ -16,6 +17,7 @@ export const enum ShapeType {
     POINT,
     POLYGON,
     RECTANGLE,
+    COMPOUND,
 }
 
 export type ShapeClassForType<T extends ShapeType> = {
@@ -25,6 +27,7 @@ export type ShapeClassForType<T extends ShapeType> = {
     [ShapeType.POINT]: Point;
     [ShapeType.POLYGON]: Polygon;
     [ShapeType.RECTANGLE]: Rect;
+    [ShapeType.COMPOUND]: CompoundShape;
 }[T];
 
 export type Shape = ShapeClassForType<ShapeType>;

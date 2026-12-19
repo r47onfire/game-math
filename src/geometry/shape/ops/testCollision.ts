@@ -14,6 +14,7 @@ import {
 } from "../../../linearAlgebra";
 import { deg2rad } from "../../../misc";
 import { Circle, Circle_UNIT_DISC } from "../Circle";
+import { CompoundShape } from "../CompoundShape";
 import { Ellipse, Ellipse_toMat2 } from "../Ellipse";
 import { Line } from "../Line";
 import { Polygon } from "../Polygon";
@@ -30,6 +31,7 @@ import {
     Rect_contains,
 } from "./contains";
 import { Circle_raycast, Line_raycast, Rect_raycast } from "./raycast";
+import { Shape_transform } from "./transform";
 
 type CollisionDispatchTableT<T extends ShapeType> = {
     [U in ShapeType]: (
@@ -62,7 +64,7 @@ export const Circle_collides_Polygon: CollisionDispatchTableT<ShapeType.CIRCLE>[
         // For each edge check for intersection
         const pts = polygon.pts,
             len = pts.length;
-        for (var i = 0, j = len - 1; i < len; j = i++) {
+        for (let i = 0, j = len - 1; i < len; j = i++) {
             if (Circle_raycast(circle, pts[i]!, Vec2_sub(pts[j]!, pts[i]!)))
                 return true;
         }
@@ -80,6 +82,9 @@ export const Circle_collides_Polygon: CollisionDispatchTableT<ShapeType.CIRCLE>[
 export const Circle_collides_Rect: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.RECTANGLE] =
     (circle, rect) => Rect_collides_Circle(rect, circle);
 
+export const Circle_collides_Compound: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.COMPOUND] =
+    (circle, compound) => Compound_collides_Shape(compound, circle);
+
 const Circle_collidesDispatchTable: CollisionDispatchTableT<ShapeType.CIRCLE> =
     {
         [ShapeType.CIRCLE]: Circle_collides_Circle,
@@ -88,6 +93,7 @@ const Circle_collidesDispatchTable: CollisionDispatchTableT<ShapeType.CIRCLE> =
         [ShapeType.POINT]: Circle_collides_Point,
         [ShapeType.POLYGON]: Circle_collides_Polygon,
         [ShapeType.RECTANGLE]: Circle_collides_Rect,
+        [ShapeType.COMPOUND]: Circle_collides_Compound,
     };
 
 export const Circle_collides_Shape: CollisionDispatchTable[ShapeType.CIRCLE] = (
@@ -313,6 +319,9 @@ export const Ellipse_collides_Rect: CollisionDispatchTableT<ShapeType.ELLIPSE>[S
     (ellipse, rect) =>
         Ellipse_collides_Polygon(ellipse, new Polygon(Rect_points(rect)));
 
+export const Ellipse_collides_Compound: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.COMPOUND] =
+    (ellipse, compound) => Compound_collides_Shape(compound, ellipse);
+
 const Ellipse_collidesDispatchTable: CollisionDispatchTableT<ShapeType.ELLIPSE> =
     {
         [ShapeType.CIRCLE]: Ellipse_collides_Circle,
@@ -321,6 +330,7 @@ const Ellipse_collidesDispatchTable: CollisionDispatchTableT<ShapeType.ELLIPSE> 
         [ShapeType.POINT]: Ellipse_collides_Point,
         [ShapeType.POLYGON]: Ellipse_collides_Polygon,
         [ShapeType.RECTANGLE]: Ellipse_collides_Rect,
+        [ShapeType.COMPOUND]: Ellipse_collides_Compound,
     };
 
 export const Ellipse_collides_Shape: CollisionDispatchTable[ShapeType.ELLIPSE] =
@@ -360,7 +370,7 @@ export const Line_collides_Polygon: CollisionDispatchTableT<ShapeType.LINE>[Shap
         const pts = polygon.pts,
             len = pts.length;
         const temp = new Vec2();
-        for (var i = 0, j = len - 1; i < len; j = i++) {
+        for (let i = 0, j = len - 1; i < len; j = i++) {
             if (
                 Line_raycast(
                     line,
@@ -379,6 +389,9 @@ export const Line_collides_Rect: CollisionDispatchTableT<ShapeType.LINE>[ShapeTy
     (line, rect) =>
         Rect_raycast(rect, line.p1, Vec2_sub(line.p2, line.p1)) !== null;
 
+export const Line_collides_Compound: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.COMPOUND] =
+    (line, compound) => Compound_collides_Shape(compound, line);
+
 const Line_collidesDispatchTable: CollisionDispatchTableT<ShapeType.LINE> = {
     [ShapeType.CIRCLE]: Line_collides_Circle,
     [ShapeType.ELLIPSE]: Line_collides_Ellipse,
@@ -386,6 +399,7 @@ const Line_collidesDispatchTable: CollisionDispatchTableT<ShapeType.LINE> = {
     [ShapeType.POINT]: Line_collides_Point,
     [ShapeType.POLYGON]: Line_collides_Polygon,
     [ShapeType.RECTANGLE]: Line_collides_Rect,
+    [ShapeType.COMPOUND]: Line_collides_Compound,
 };
 
 export const Line_collides_Shape: CollisionDispatchTable[ShapeType.LINE] = (
@@ -409,6 +423,9 @@ export const Point_collides_Polygon: CollisionDispatchTableT<ShapeType.POINT>[Sh
 export const Point_collides_Rect: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.RECTANGLE] =
     (point, rect) => Rect_contains(rect, point.pt);
 
+export const Point_collides_Compound: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.COMPOUND] =
+    (point, compound) => Compound_collides_Shape(compound, point);
+
 const Point_collidesDispatchTable: CollisionDispatchTableT<ShapeType.POINT> = {
     [ShapeType.CIRCLE]: Point_collides_Circle,
     [ShapeType.ELLIPSE]: Point_collides_Ellipse,
@@ -416,6 +433,7 @@ const Point_collidesDispatchTable: CollisionDispatchTableT<ShapeType.POINT> = {
     [ShapeType.POINT]: Point_collides_Point,
     [ShapeType.POLYGON]: Point_collides_Polygon,
     [ShapeType.RECTANGLE]: Point_collides_Rect,
+    [ShapeType.COMPOUND]: Point_collides_Compound,
 };
 
 export const Point_collides_Shape: CollisionDispatchTable[ShapeType.POINT] = (
@@ -438,7 +456,7 @@ export const Polygon_collides_Polygon: CollisionDispatchTableT<ShapeType.POLYGON
     (p1, p2) => {
         const pts = p1.pts,
             len = pts.length;
-        for (var i = 0, j = len - 1; i < p1.pts.length; j = i++) {
+        for (let i = 0, j = len - 1; i < p1.pts.length; j = i++) {
             if (Line_collides_Polygon(new Line(pts[i]!, pts[j]!), p2))
                 return true;
         }
@@ -452,6 +470,9 @@ export const Polygon_collides_Polygon: CollisionDispatchTableT<ShapeType.POLYGON
 export const Polygon_collides_Rect: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.RECTANGLE] =
     (polygon, rect) => Rect_collides_Polygon(rect, polygon);
 
+export const Polygon_collides_Compound: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.COMPOUND] =
+    (polygon, compound) => Compound_collides_Shape(compound, polygon);
+
 const Polygon_collidesDispatchTable: CollisionDispatchTableT<ShapeType.POLYGON> =
     {
         [ShapeType.CIRCLE]: Polygon_collides_Circle,
@@ -460,6 +481,7 @@ const Polygon_collidesDispatchTable: CollisionDispatchTableT<ShapeType.POLYGON> 
         [ShapeType.POINT]: Polygon_collides_Point,
         [ShapeType.POLYGON]: Polygon_collides_Polygon,
         [ShapeType.RECTANGLE]: Polygon_collides_Rect,
+        [ShapeType.COMPOUND]: Polygon_collides_Compound,
     };
 
 export const Polygon_collides_Shape: CollisionDispatchTable[ShapeType.POLYGON] =
@@ -495,6 +517,9 @@ export const Rect_collides_Rect = (r1: Rect, r2: Rect, includeEdge = true) => {
     );
 };
 
+export const Rect_collides_Compound: CollisionDispatchTableT<ShapeType.RECTANGLE>[ShapeType.COMPOUND] =
+    (rect, compound) => Compound_collides_Shape(compound, rect);
+
 const Rect_collidesDispatchTable: CollisionDispatchTableT<ShapeType.RECTANGLE> =
     {
         [ShapeType.CIRCLE]: Rect_collides_Circle,
@@ -503,11 +528,27 @@ const Rect_collidesDispatchTable: CollisionDispatchTableT<ShapeType.RECTANGLE> =
         [ShapeType.POINT]: Rect_collides_Point,
         [ShapeType.POLYGON]: Rect_collides_Polygon,
         [ShapeType.RECTANGLE]: Rect_collides_Rect,
+        [ShapeType.COMPOUND]: Rect_collides_Compound,
     };
 
 export const Rect_collides_Shape: CollisionDispatchTable[ShapeType.RECTANGLE] =
     (rect, shape) => {
         return Rect_collidesDispatchTable[shape.type](rect, shape as any);
+    };
+
+// MARK: Compound-X
+export const Compound_collides_Shape: CollisionDispatchTable[ShapeType.COMPOUND] =
+    (compound, shape) => {
+        let temp: Shape | undefined;
+        for (const part of compound.parts)
+            if (
+                Shape_collides_Shape(
+                    (temp = Shape_transform(part, compound.transform, temp)),
+                    shape,
+                )
+            )
+                return true;
+        return false;
     };
 
 // MARK: Bottom
@@ -518,6 +559,7 @@ const Shape_collidesDispatchTable: CollisionDispatchTable = {
     [ShapeType.POINT]: Point_collides_Shape,
     [ShapeType.POLYGON]: Polygon_collides_Shape,
     [ShapeType.RECTANGLE]: Rect_collides_Shape,
+    [ShapeType.COMPOUND]: Compound_collides_Shape,
 };
 
 export const Shape_collides_Shape = (a: Shape, b: Shape) => {

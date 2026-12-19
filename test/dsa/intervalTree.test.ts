@@ -8,7 +8,7 @@ import {
 import { compareNumbers } from "../../src/dsa/sort";
 
 test("finds intervals that intersect with range", () => {
-    var tree: IntervalTree<string> = null;
+    let tree: IntervalTree<string> = null;
 
     // Insert intervals: [start, end] => data
     // [0,   5] => "A"
@@ -48,7 +48,7 @@ test("finds intervals that intersect with range", () => {
 });
 
 test("returns empty when no intervals intersect", () => {
-    var tree: IntervalTree<string> = null;
+    let tree: IntervalTree<string> = null;
 
     tree = AVLTree_set<IntervalNode<string>>(
         tree,
@@ -70,7 +70,7 @@ test("returns empty when no intervals intersect", () => {
 });
 
 test("finds intervals when it touches lower or upper boundary", () => {
-    var tree: IntervalTree<string> = null;
+    let tree: IntervalTree<string> = null;
 
     tree = AVLTree_set<IntervalNode<string>>(
         tree,
@@ -96,7 +96,7 @@ test("on empty tree returns empty array", () => {
 });
 
 test("large range finds all intervals", () => {
-    var tree: IntervalNode<number> | null = null;
+    let tree: IntervalNode<number> | null = null;
 
     for (let i = 0; i < 5; i++) {
         tree = AVLTree_set<IntervalNode<number>>(
@@ -113,7 +113,7 @@ test("large range finds all intervals", () => {
 });
 
 test("single point on boundary", () => {
-    var tree: IntervalTree<string> = null;
+    let tree: IntervalTree<string> = null;
 
     tree = AVLTree_set<IntervalNode<string>>(
         tree,
@@ -144,7 +144,7 @@ test("single point on boundary", () => {
 });
 
 test("works ok with negative time values", () => {
-    var tree: IntervalTree<string> = null;
+    let tree: IntervalTree<string> = null;
 
     tree = AVLTree_set<IntervalNode<string>>(
         tree,
@@ -173,7 +173,7 @@ test("works ok with negative time values", () => {
 });
 
 test("partial overlap", () => {
-    var tree: IntervalTree<string> = null;
+    let tree: IntervalTree<string> = null;
 
     tree = AVLTree_set<IntervalNode<string>>(
         tree,

@@ -17,12 +17,12 @@ const getRandomSeeds = () => {
 const TWO_TO_32 = 0x100000000;
 
 const getMash = () => {
-    var n = 0xefc8249d;
+    let n = 0xefc8249d;
 
     return (seed: string): number => {
-        for (var i = 0; i < seed.length; i++) {
+        for (let i = 0; i < seed.length; i++) {
             n += seed.charCodeAt(i);
-            var h = 0.02519603282416938 * n;
+            let h = 0.02519603282416938 * n;
             n = h >>> 0;
             h -= n;
             h *= n;
@@ -37,7 +37,7 @@ const getMash = () => {
 export const alea = (...seeds: string[]): RandomSource => {
     const mash = getMash();
     const s = [mash(" "), mash(" "), mash(" ")];
-    var c = 1;
+    let c = 1;
 
     seeds = seeds.length > 0 ? seeds : getRandomSeeds();
 

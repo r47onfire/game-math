@@ -3,8 +3,8 @@ import { asin, PI, sin } from "./common";
 import { Vec2 } from "./linearAlgebra/Vec2";
 
 export const javaHash = (s: string) => {
-    var hash = 0;
-    for (var i = 0; i < s.length; i++)
+    let hash = 0;
+    for (let i = 0; i < s.length; i++)
         hash = (imul(hash, 31) + s.charCodeAt(i)) | 0;
     return hash;
 };

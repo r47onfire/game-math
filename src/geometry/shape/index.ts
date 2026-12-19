@@ -1,4 +1,5 @@
 export * from "./Circle";
+export * from "./CompoundShape";
 export * from "./Ellipse";
 export * from "./Line";
 export * from "./ops";

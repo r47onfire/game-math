@@ -5,7 +5,7 @@ import { orient } from "./utils";
 /** Graham scan to calculate the convex hull of a polygon */
 export const convexHull = (points: Vec2[]) => {
     // Find the point with lowest y, then lowest x
-    var first = 0;
+    let first = 0;
     for (var i = 1; i < points.length; i++) {
         if (
             points[i]!.y < points[first]!.y ||

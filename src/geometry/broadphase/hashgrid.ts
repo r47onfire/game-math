@@ -27,7 +27,7 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
         // Remove the object from all cells it is contained in
         const hashes = this.#hashesForObject.get(obj);
         if (hashes) {
-            for (var i = 0; i < hashes.length; i++) {
+            for (let i = 0; i < hashes.length; i++) {
                 this.#removeObjectFromGridByHash(obj, hashes[i]!);
             }
         }
@@ -128,7 +128,7 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
         for (const [obj1, hashes] of this.#hashesForObject) {
             if (!checkCB(obj1)) continue;
             checked.add(obj1);
-            for (var i = 0; i < hashes.length; i++) {
+            for (let i = 0; i < hashes.length; i++) {
                 const hash = hashes[i]!;
                 for (const obj2 of this.#grid[hash]!) {
                     if (checkCB(obj2) && !checked.has(obj2)) {
@@ -195,12 +195,12 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
 
         // Calculate hashes
         const w = floor(this.#bounds.width / this.#cellSize);
-        var hash = this.#hashPoint(rect.pos);
+        let hash = this.#hashPoint(rect.pos);
         const hashes = [];
         const rw = ceil(rect.width / this.#cellSize);
         const rh = ceil(rect.height / this.#cellSize);
-        for (var y = 0; y <= rh; y++) {
-            for (var x = 0; x <= rw; x++) {
+        for (let y = 0; y <= rh; y++) {
+            for (let x = 0; x <= rw; x++) {
                 hashes.push(hash);
                 hash++;
             }

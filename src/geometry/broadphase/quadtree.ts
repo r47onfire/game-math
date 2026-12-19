@@ -64,7 +64,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
             new Vec2(x, y + height),
         ];
 
-        for (var i = 0; i < 4; i++) {
+        for (let i = 0; i < 4; i++) {
             this.nodes[i] = new Quadtree(
                 new Rect(pos[i]!, width, height),
                 this.maxObjects,
@@ -77,8 +77,8 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
     /** Tries to merge and collapse nodes which are no longer overpopulated. */
     #merge() {
         if (this.nodes.length > 0) {
-            var count = this.#objects.length;
-            var allLeaves = true;
+            let count = this.#objects.length;
+            let allLeaves = true;
             for (var i = 0; i < 4; i++) {
                 this.nodes[i]!.#merge();
                 allLeaves &&= this.nodes[i]!.#isLeaf;
@@ -179,8 +179,8 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
             if (this.nodes.length === 0 && this.level < this.maxLevels) {
                 this.subdivide();
                 // Redistribute objects
-                var j = 0;
-                for (var i = 0; i < this.#objects.length; i++) {
+                let j = 0;
+                for (let i = 0; i < this.#objects.length; i++) {
                     const obj = this.#objects[i]!;
                     const bbox = this.#objectToBboxMap.get(obj)!;
                     const index = this.#getQuadrant(bbox);
@@ -243,7 +243,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
      * @returns True if it was removed
      */
     remove(obj: T, fast = false): boolean {
-        var index = this.#objects.indexOf(obj);
+        const index = this.#objects.indexOf(obj);
         if (index > -1) {
             this.#objects.splice(index, 1);
             if (!fast) {
@@ -252,7 +252,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
             return true;
         }
 
-        for (var i = 0; i < this.nodes.length; i++) {
+        for (let i = 0; i < this.nodes.length; i++) {
             if (this.nodes[i]!.remove(obj, fast)) {
                 if (!fast) {
                     this.#merge();
@@ -357,7 +357,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         this.#objects.length = 0;
 
         // Do we need this? It only makes sense if someone is still holding a reference to a node
-        for (var i = 0; i < this.nodes.length; i++) {
+        for (let i = 0; i < this.nodes.length; i++) {
             this.nodes[i]!.clear();
         }
 

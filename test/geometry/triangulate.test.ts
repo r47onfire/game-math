@@ -3,8 +3,8 @@ import { triangulate } from "../../src/geometry/triangulate";
 import { Vec2 } from "../../src/linearAlgebra";
 
 const area = (pts: Vec2[], indices: number[]) => {
-    var total = 0;
-    for (var i = 0; i < indices.length; i += 3) {
+    let total = 0;
+    for (let i = 0; i < indices.length; i += 3) {
         const a = pts[indices[i]!]!;
         const b = pts[indices[i + 1]!]!;
         const c = pts[indices[i + 2]!]!;
@@ -35,7 +35,7 @@ test("concave vertex exactly on an ear diagonal", () => {
 });
 
 test("notch apex anywhere on the anti-diagonal", () => {
-    for (var t = 10; t <= 90; t += 10) {
+    for (let t = 10; t <= 90; t += 10) {
         const pts = [
             new Vec2(0, 0),
             new Vec2(100, 0),

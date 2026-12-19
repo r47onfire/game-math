@@ -10,6 +10,7 @@ import { deg2rad } from "../../../misc";
 import { Rect, Rect_fromPoints } from "../Rect";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
 import { Rect_clone } from "./clone";
+import { Shape_transform } from "./transform";
 
 type BboxDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>, out?: Rect) => Rect;
@@ -23,7 +24,7 @@ export const Circle_bbox: BboxDispatchTable[ShapeType.CIRCLE] = (circle, r) => {
         return r;
     } else {
         return new Rect(
-            Vec2_subC_m(center, -radius, -radius, new Vec2()),
+            Vec2_subC_m(center, radius, radius, new Vec2()),
             radius * 2,
             radius * 2,
         );
@@ -44,7 +45,7 @@ export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (
             return r;
         } else {
             return new Rect(
-                Vec2_subC_m(center, -radiusX, -radiusY, new Vec2()),
+                Vec2_subC_m(center, radiusX, radiusY, new Vec2()),
                 radiusX * 2,
                 radiusY * 2,
             );
@@ -70,7 +71,7 @@ export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (
             return r;
         } else {
             return new Rect(
-                Vec2_subC_m(center, -halfwidth, -halfheight, new Vec2()),
+                Vec2_subC_m(center, halfwidth, halfheight, new Vec2()),
                 halfwidth * 2,
                 halfheight * 2,
             );
@@ -134,6 +135,39 @@ export const Rect_bbox: BboxDispatchTable[ShapeType.RECTANGLE] = (rect, r) => {
     }
 };
 
+export const Compound_bbox: BboxDispatchTable[ShapeType.COMPOUND] = (
+    compound,
+    r,
+) => {
+    const out = r ?? new Rect(new Vec2(), 0, 0);
+    let temp: Shape | undefined;
+    let x1 = Infinity,
+        y1 = Infinity,
+        x2 = -Infinity,
+        y2 = -Infinity;
+    for (const part of compound.parts) {
+        const b = Shape_bbox(
+            (temp = Shape_transform(part, compound.transform, temp)),
+        );
+        x1 = min(x1, b.pos.x);
+        y1 = min(y1, b.pos.y);
+        x2 = max(x2, b.pos.x + b.width);
+        y2 = max(y2, b.pos.y + b.height);
+    }
+    if (compound.parts.length === 0) {
+        // Empty compound: a zero-size box at the transform origin.
+        out.pos.x = compound.transform.e;
+        out.pos.y = compound.transform.f;
+        out.width = out.height = 0;
+        return out;
+    }
+    out.pos.x = x1;
+    out.pos.y = y1;
+    out.width = x2 - x1;
+    out.height = y2 - y1;
+    return out;
+};
+
 const bboxDispatchTable: BboxDispatchTable = {
     [ShapeType.CIRCLE]: Circle_bbox,
     [ShapeType.ELLIPSE]: Ellipse_bbox,
@@ -141,6 +175,7 @@ const bboxDispatchTable: BboxDispatchTable = {
     [ShapeType.POINT]: Point_bbox,
     [ShapeType.POLYGON]: Polygon_bbox,
     [ShapeType.RECTANGLE]: Rect_bbox,
+    [ShapeType.COMPOUND]: Compound_bbox,
 };
 
 export const Shape_bbox = (shape: Shape, out?: Rect): Rect => {

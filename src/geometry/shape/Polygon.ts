@@ -42,10 +42,10 @@ export const Polygon_cut = (
     const right: Vec2[] = [];
     const ab = Vec2_sub(b, a);
     const pts = polygon.pts;
-    var ap = Vec2_sub(last(pts), a);
-    var wasLeft = Vec2_cross(ab, ap) > 0;
+    const ap = Vec2_sub(last(pts), a);
+    let wasLeft = Vec2_cross(ab, ap) > 0;
     const line = new Line(new Vec2(), new Vec2());
-    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
         const p = pts[i]!,
             q = pts[j]!;
         Vec2_sub_m(p, a, ap);

@@ -57,7 +57,7 @@ export class BinaryHeap<T> {
 
     #moveDown(pos: number) {
         while (pos < floor(this.#items.length / 2)) {
-            var child = 2 * pos + 1;
+            let child = 2 * pos + 1;
             if (
                 child < this.#items.length - 1 &&
                 !this.#compareFn(this.#items[child]!, this.#items[child + 1]!)

@@ -11,12 +11,12 @@ import {
 import { compareNumbers } from "../../src/dsa/sort";
 
 test("AVLTree_walk keeps things in sorted order", () => {
-    var tree: AVLTree<number, number> = null;
-    var elements = [
+    let tree: AVLTree<number, number> = null;
+    const elements = [
         3, 5, 2, 4, 7, 8, 1, 0, 9, 6, 10, 11, 20, 19, 16, 17, 12, 13, 15, 14,
         18,
     ];
-    for (var i of elements) {
+    for (const i of elements) {
         tree = AVLTree_set(tree, i, i, AVLNode, compareNumbers);
     }
     const list: number[] = [];
@@ -25,7 +25,7 @@ test("AVLTree_walk keeps things in sorted order", () => {
 });
 
 test("AVLTree_set replaces existing values", () => {
-    var tree: AVLTree<number, number> = null;
+    let tree: AVLTree<number, number> = null;
     tree = AVLTree_set(tree, 5 as number, 10, AVLNode, compareNumbers);
     tree = AVLTree_set(tree, 3 as number, 20, AVLNode, compareNumbers);
     tree = AVLTree_set(tree, 7 as number, 30, AVLNode, compareNumbers);
@@ -40,9 +40,9 @@ test("AVLTree_set replaces existing values", () => {
 
 describe("AVLTree_updateByMapping", () => {
     test("updates values at specific keys", () => {
-        var tree: AVLTree<number, number> = null;
-        var elements = [1, 3, 5, 7, 9];
-        for (var i of elements) {
+        let tree: AVLTree<number, number> = null;
+        const elements = [1, 3, 5, 7, 9];
+        for (const i of elements) {
             tree = AVLTree_set(tree, i, i * 10, AVLNode, compareNumbers);
         }
 
@@ -61,7 +61,7 @@ describe("AVLTree_updateByMapping", () => {
     });
 
     test("with no matching key returns original tree", () => {
-        var tree: AVLTree<number, number> = null;
+        let tree: AVLTree<number, number> = null;
         tree = AVLTree_set(tree, 5 as number, 50, AVLNode, compareNumbers);
 
         expect(
@@ -76,7 +76,7 @@ describe("AVLTree_updateByMapping", () => {
     });
 
     test("identity mapper returns original tree", () => {
-        var tree: AVLTree<number, number> = null;
+        let tree: AVLTree<number, number> = null;
         tree = AVLTree_set(tree, 5 as number, 50, AVLNode, compareNumbers);
 
         expect(
@@ -93,9 +93,9 @@ describe("AVLTree_updateByMapping", () => {
 
 describe("AVLTree_delete", () => {
     test("removes matching keys from tree", () => {
-        var tree: AVLTree<number, number> = null;
-        var elements = [5, 3, 7, 1, 9, 4, 6];
-        for (var i of elements) {
+        let tree: AVLTree<number, number> = null;
+        const elements = [5, 3, 7, 1, 9, 4, 6];
+        for (const i of elements) {
             tree = AVLTree_set(tree, i, i * 10, AVLNode, compareNumbers);
         }
 
@@ -118,7 +118,7 @@ describe("AVLTree_delete", () => {
     });
 
     test("remove non-existent time returns original tree", () => {
-        var tree: AVLTree<number, number> = null;
+        let tree: AVLTree<number, number> = null;
         tree = AVLTree_set(tree, 5, 50, AVLNode, compareNumbers);
 
         expect(
@@ -127,7 +127,7 @@ describe("AVLTree_delete", () => {
     });
 
     test("remove the only element from a tree returns a null tree", () => {
-        var tree: AVLTree<number, number> = null;
+        let tree: AVLTree<number, number> = null;
         tree = AVLTree_set(tree, 5, 10, AVLNode, compareNumbers);
 
         expect(
@@ -141,9 +141,9 @@ describe("AVLTree_delete", () => {
 });
 describe("AVLTree_getBookends", () => {
     test("exact match uses the matched as the left of the interval", () => {
-        var tree: AVLTree<number, number> = null;
-        var elements = [1, 3, 5, 7, 9];
-        for (var i of elements) {
+        let tree: AVLTree<number, number> = null;
+        const elements = [1, 3, 5, 7, 9];
+        for (const i of elements) {
             tree = AVLTree_set(tree, i, i * 10, AVLNode, compareNumbers);
         }
 
@@ -161,7 +161,7 @@ describe("AVLTree_getBookends", () => {
     });
 
     test("finds value between nodes", () => {
-        var tree: AVLTree<number, number> = null;
+        let tree: AVLTree<number, number> = null;
         tree = AVLTree_set(tree, 1 as number, 10, AVLNode, compareNumbers);
         tree = AVLTree_set(tree, 5 as number, 50, AVLNode, compareNumbers);
         tree = AVLTree_set(tree, 9 as number, 90, AVLNode, compareNumbers);
@@ -180,7 +180,7 @@ describe("AVLTree_getBookends", () => {
     });
 
     test("finds value before all nodes", () => {
-        var tree: AVLTree<number, number> = null;
+        let tree: AVLTree<number, number> = null;
         tree = AVLTree_set(tree, 5 as number, 50, AVLNode, compareNumbers);
         tree = AVLTree_set(tree, 9 as number, 90, AVLNode, compareNumbers);
 
@@ -196,7 +196,7 @@ describe("AVLTree_getBookends", () => {
     });
 
     test("finds value after all nodes", () => {
-        var tree: AVLTree<number, number> = null;
+        let tree: AVLTree<number, number> = null;
         tree = AVLTree_set(tree, 1 as number, 10, AVLNode, compareNumbers);
         tree = AVLTree_set(tree, 5 as number, 50, AVLNode, compareNumbers);
 

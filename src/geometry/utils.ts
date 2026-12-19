@@ -19,11 +19,11 @@ export const isConvex = (pts: Vec2[]) => {
     // a polygon is convex if all corners turn in the same direction
     // turning direction can be determined using the cross-product of
     // the forward difference vectors
-    var i = len - 2;
-    var j = len - 1;
-    var k = 0;
-    var p = Vec2_sub(pts[j]!, pts[i]!);
-    var q = Vec2_sub(pts[k]!, pts[j]!);
+    let i = len - 2;
+    let j = len - 1;
+    let k = 0;
+    const p = Vec2_sub(pts[j]!, pts[i]!);
+    const q = Vec2_sub(pts[k]!, pts[j]!);
     const winding = Vec2_cross(p, q);
 
     while (k + 1 < len) {

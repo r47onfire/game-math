@@ -114,8 +114,8 @@ export const Mat4_rotateX_i = (m: Mat4, a: number): Mat4 => {
 // TODO: in-place variant
 export const Mat4_mul_Mat4 = (m: Mat4, other: Mat4): Mat4 => {
     const out = [];
-    for (var i = 0; i < 4; i++) {
-        for (var j = 0; j < 4; j++) {
+    for (let i = 0; i < 4; i++) {
+        for (let j = 0; j < 4; j++) {
             out[i * 4 + j] =
                 m.m[0 * 4 + j]! * other.m[i * 4 + 0]! +
                 m.m[1 * 4 + j]! * other.m[i * 4 + 1]! +
@@ -224,7 +224,7 @@ export const Mat4_invert = (m: Mat4): Mat4 => {
     const det =
         m.m[0] * out[0] + m.m[1] * out[4] + m.m[2] * out[8] + m.m[3] * out[12];
 
-    for (var i = 0; i < 16; i++) {
+    for (let i = 0; i < 16; i++) {
         out[i]! /= det;
     }
 

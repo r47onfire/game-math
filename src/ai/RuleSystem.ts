@@ -145,7 +145,7 @@ export class RuleSystem {
     /** Executes all rules for which the predicate evaluates to true. */
     execute() {
         this.#rules.sort((a, b) => a.sv - b.sv);
-        for (var rule of this.#rules) {
+        for (const rule of this.#rules) {
             if (rule.check(this)) {
                 rule.do(this);
             }

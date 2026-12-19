@@ -94,8 +94,8 @@ const evolveSimplex = (
             const bc = Vec2_sub(simplex[1]!, simplex[2]!);
             const ca = Vec2_sub(simplex[0]!, simplex[2]!);
 
-            var bcNorm = tripleProduct(ca, bc, bc);
-            var caNorm = tripleProduct(bc, ca, ca);
+            const bcNorm = tripleProduct(ca, bc, bc);
+            const caNorm = tripleProduct(bc, ca, ca);
 
             if (Vec2_dot(bcNorm, c0) > 0) {
                 // The origin does not lie within the triangle
@@ -132,7 +132,7 @@ const evolveSimplex = (
 export const gjkIntersects = (shapeA: Shape, shapeB: Shape): boolean => {
     const vertices: Vec2[] = [];
     const direction = new Vec2();
-    var result: EvolveResult;
+    let result: EvolveResult;
     do {
         result = evolveSimplex(vertices, shapeA, shapeB, direction);
     } while (result === EvolveResult.INCONCLUSIVE);
@@ -159,12 +159,12 @@ type GjkEdge = {
  * @returns The edge closest to the origin.
  */
 const findClosestEdge = (simplex: Vec2[], winding: PolygonWinding): GjkEdge => {
-    var minDistance: number = Infinity;
-    var minNormal = new Vec2();
-    var minIndex = 0;
-    var line = new Vec2();
-    var norm = new Vec2();
-    for (var i = 0, j = simplex.length - 1; i < simplex.length; j = i++) {
+    let minDistance: number = Infinity;
+    const minNormal = new Vec2();
+    let minIndex = 0;
+    const line = new Vec2();
+    const norm = new Vec2();
+    for (let i = 0, j = simplex.length - 1; i < simplex.length; j = i++) {
         Vec2_sub_m(simplex[j]!, simplex[i]!, line);
 
         // The normal of the edge depends on the polygon winding of the simplex
@@ -181,7 +181,7 @@ const findClosestEdge = (simplex: Vec2[], winding: PolygonWinding): GjkEdge => {
         Vec2_unit_i(norm);
 
         // Only keep the edge closest to the origin
-        var dist: number = Vec2_dot(norm, simplex[i]!);
+        const dist: number = Vec2_dot(norm, simplex[i]!);
         if (dist < minDistance) {
             minDistance = dist;
             Vec2_copy(norm, minNormal);
@@ -205,13 +205,13 @@ const getIntersection = (
         (simplex[2]!.x - simplex[1]!.x) * (simplex[2]!.y + simplex[1]!.y);
     const e2: number =
         (simplex[0]!.x - simplex[2]!.x) * (simplex[0]!.y + simplex[2]!.y);
-    var winding: PolygonWinding =
+    const winding: PolygonWinding =
         e0 + e1 + e2 >= 0
             ? PolygonWinding.CLOCKWISE
             : PolygonWinding.COUNTERCLOCKWISE;
 
-    var intersection = new Vec2();
-    for (var i = 0; i < 20; i++) {
+    const intersection = new Vec2();
+    for (let i = 0; i < 20; i++) {
         const {
             normal,
             distance: edgeDistance,
@@ -258,7 +258,7 @@ export const gjkIntersection = (shapeA: Shape, shapeB: Shape): Vec2 | null => {
     const vertices: Vec2[] = [];
     const direction = new Vec2();
 
-    var result: EvolveResult;
+    let result: EvolveResult;
     do {
         result = evolveSimplex(vertices, shapeA, shapeB, direction);
     } while (result === EvolveResult.INCONCLUSIVE);

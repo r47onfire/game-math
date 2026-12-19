@@ -8,7 +8,7 @@ const buildPath = (
     cameFrom: Map<number, number>,
 ) => {
     const path = [];
-    var node: number | undefined = goal;
+    let node: number | undefined = goal;
     path.push(node);
     while (node !== start) {
         node = cameFrom.get(node);
@@ -23,19 +23,19 @@ export const breadthFirstSearch = (
     start: number,
     goal: number,
 ) => {
-    var frontier = [];
+    const frontier = [];
     frontier.push(start);
 
-    var cameFrom = new Map<number, number>();
+    const cameFrom = new Map<number, number>();
     cameFrom.set(start, start);
 
     while (frontier.length) {
-        var current = frontier.pop();
+        const current = frontier.pop();
 
         if (current === goal) break;
 
         // TODO: Remove non-null assertion
-        for (var next of graph.getNeighbors(current!)) {
+        for (const next of graph.getNeighbors(current!)) {
             if (!cameFrom.get(next)) {
                 frontier.push(next);
                 // TODO: Remove non-null assertion
@@ -67,7 +67,7 @@ export const dijkstraSearch = (graph: Graph, start: number, goal: number) => {
         }
 
         // TODO: Remove non-null assertion
-        for (var next of graph.getNeighbors(current!)) {
+        for (const next of graph.getNeighbors(current!)) {
             const newCost =
                 (costSoFar.get(current!) || 0) +
                 graph.travelCost(current!, next);
@@ -105,7 +105,7 @@ export const aStarSearch = (
         if (current === goal) break;
 
         // TODO: Remove non-null assertion
-        for (var next of graph.getNeighbors(current!)) {
+        for (const next of graph.getNeighbors(current!)) {
             const newCost =
                 (costSoFar.get(current!) || 0) +
                 graph.travelCost(current!, next) +
@@ -134,7 +134,7 @@ export const floodFill = (
         if (!predicate(node)) continue;
         // Fill
         fill.add(node);
-        for (var neighbor of graph.getNeighbors(node)) {
+        for (const neighbor of graph.getNeighbors(node)) {
             // If not filled and fillable
             if (!fill.has(neighbor) && predicate(neighbor)) {
                 // We need to look around nn later
@@ -147,14 +147,14 @@ export const floodFill = (
 
 export const buildConnectivityMap = (graph: Graph) => {
     const map: Map<number, number> = new Map();
-    var index = 0;
-    for (var node of graph.nodes) {
+    let index = 0;
+    for (const node of graph.nodes) {
         if (map.get(node) !== undefined) {
             // This node has been processed
             continue;
         }
         // Fill all connected nodes
-        for (var fill of floodFill(graph, node)) {
+        for (const fill of floodFill(graph, node)) {
             map.set(fill, index);
         }
         index++;

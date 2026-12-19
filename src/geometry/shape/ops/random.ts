@@ -1,4 +1,4 @@
-import { abs, sqrt } from "lib0/math";
+import { abs, add, sqrt } from "lib0/math";
 import {
     Vec2,
     Vec2_addScaled_m,
@@ -7,10 +7,16 @@ import {
     Vec2_lerp,
 } from "../../../linearAlgebra";
 import { RandomSource } from "../../../random";
-import { Random_floatBelow, Random_indexWeighted } from "../../../random/ops";
+import {
+    Random_floatBelow,
+    Random_indexWeighted,
+    Random_intBelow,
+} from "../../../random/ops";
 import { triangulate } from "../../triangulate";
 import { Point } from "../Point";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
+import { Shape_area } from "./area";
+import { Shape_transform } from "./transform";
 
 type RandomDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>, rng: RandomSource) => Vec2;
@@ -73,7 +79,7 @@ export const Polygon_random: RandomDispatchTable[ShapeType.POLYGON] = (
     const pts = polygon.pts;
     const tri = triangulate(pts);
     const weights: number[] = [];
-    for (var i = 0; i < tri.length; i += 3) {
+    for (let i = 0; i < tri.length; i += 3) {
         weights.push(
             triangle_area(pts[tri[i]!]!, pts[tri[i + 1]!]!, pts[tri[i + 2]!]!),
         );
@@ -97,6 +103,25 @@ export const Rect_random: RandomDispatchTable[ShapeType.RECTANGLE] = (
         rect.pos.y + Random_floatBelow(rng, rect.height),
     );
 
+export const Compound_random: RandomDispatchTable[ShapeType.COMPOUND] = (
+    compound,
+    rng,
+) => {
+    if (compound.parts.length === 0)
+        return new Vec2(compound.transform.e, compound.transform.f);
+    const worldParts = compound.parts.map((part) =>
+        Shape_transform(part, compound.transform),
+    );
+    const weights = worldParts.map(Shape_area);
+    // All-zero areas (lines/points): pick uniformly.
+    const total = weights.reduce(add, 0);
+    const index =
+        total > 0
+            ? Random_indexWeighted(rng, weights)
+            : Random_intBelow(rng, worldParts.length);
+    return Shape_random(worldParts[index]!, rng);
+};
+
 const randomDispatchTable: RandomDispatchTable = {
     [ShapeType.CIRCLE]: Circle_random,
     [ShapeType.ELLIPSE]: Ellipse_random,
@@ -104,6 +129,7 @@ const randomDispatchTable: RandomDispatchTable = {
     [ShapeType.POINT]: Point_random,
     [ShapeType.POLYGON]: Polygon_random,
     [ShapeType.RECTANGLE]: Rect_random,
+    [ShapeType.COMPOUND]: Compound_random,
 };
 
 export const Shape_random = (shape: Shape, rng: RandomSource) => {

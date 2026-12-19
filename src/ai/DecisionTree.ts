@@ -44,7 +44,7 @@ export class DecisionNode {
             // We need to pick a random node
             if (this.#totalWeight) {
                 const dice = Random_floatBelow(random, this.#totalWeight);
-                var sum = 0;
+                let sum = 0;
                 for (var node of this.#children) {
                     sum += (node as WeightedDecisionNode).weight;
                     if (dice < sum) {
@@ -118,8 +118,8 @@ const distinct = (values: any[]) => {
 };
 
 const entropy = (outcomes: boolean[]) => {
-    var positive = 0;
-    for (var outcome of outcomes) {
+    let positive = 0;
+    for (const outcome of outcomes) {
         if (outcome) {
             positive++;
         }
@@ -134,7 +134,7 @@ const entropy = (outcomes: boolean[]) => {
 
 const gain = (values_: any[], outcomes: boolean[]) => {
     const splitByAttribute: Record<string, boolean[]> = {};
-    for (var i = 0; i < values_.length; i++) {
+    for (let i = 0; i < values_.length; i++) {
         const value = values_[i];
         (splitByAttribute[value] ??= []).push(outcomes[i]!);
     }

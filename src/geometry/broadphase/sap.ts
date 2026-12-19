@@ -97,8 +97,8 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
         // There's an insertionSort() function elsewhere, but inlining it and swap() here
         // offers some speed benefits especially with dumber JS optimizers that
         // won't or can't automatically inline "hot" functions.
-        for (var i = 1; i < this.#edges.length; i++) {
-            for (var j = i - 1; j >= 0; j--) {
+        for (let i = 1; i < this.#edges.length; i++) {
+            for (let j = i - 1; j >= 0; j--) {
                 if (this.#edges[j]!.x < this.#edges[j + 1]!.x) break;
                 const temp = this.#edges[j]!;
                 this.#edges[j] = this.#edges[j + 1]!;

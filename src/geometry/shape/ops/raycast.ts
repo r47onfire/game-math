@@ -25,6 +25,7 @@ import { Circle } from "../Circle";
 import { Ellipse_toMat2 } from "../Ellipse";
 import { Line } from "../Line";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
+import { Shape_transform } from "./transform";
 
 export type RaycastHit = {
     fraction: number;
@@ -62,7 +63,7 @@ export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (
     if (A <= Number.EPSILON || disc < 0) {
         return null;
     }
-    var t: number | null = null;
+    let t: number | null = null;
     // One possible root
     if (disc == 0) {
         const t0 = -B / (2 * A);
@@ -84,8 +85,8 @@ export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (
     if (t != null) {
         const point = Vec2_addScaled_m(a, ab, t, new Vec2());
         const normal = Vec2_unit_i(Vec2_sub(point, c));
-        // The normal faces against the ray,
-        // same convention as the other shapes.
+        // Origin inside the circle: the normal faces against the ray,
+        // same convention as the other shapes. (kaplay #1122)
         if (C < 0) Vec2_scale_sv_m(normal, -1, normal);
         return {
             point: point,
@@ -131,7 +132,7 @@ export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (
             new Vec2(ellipse.radiusY ** 2 * p.x, ellipse.radiusX ** 2 * p.y),
         ),
     );
-    // Origin inside the ellipse: flip, as with the circle.
+    // Origin inside the ellipse: flip, as with the circle. (kaplay #1122)
     if (Vec2_dot(T_origin, T_origin) < 1.0) Vec2_scale_sv_m(normal, -1, normal);
     return {
         point: point,
@@ -173,7 +174,7 @@ export const Line_raycast: RaycastDispatchTable[ShapeType.LINE] = (
     }
 
     return {
-        point: Vec2_addScaled_m(a, ab, s, a),
+        point: Vec2_addScaled_m(a, ab, s, new Vec2()),
         normal,
         fraction: s,
     };
@@ -195,9 +196,9 @@ export const Polygon_raycast: RaycastDispatchTable[ShapeType.POLYGON] = (
     direction,
 ) => {
     const points = polygon.pts;
-    var minHit = null;
-    var prev = last(points);
-    for (var i = 0; i < points.length; i++) {
+    let minHit = null;
+    let prev = last(points);
+    for (let i = 0; i < points.length; i++) {
         const cur = points[i]!;
         const hit = Line_raycast(new Line(prev, cur), origin, direction);
         if (hit && (!minHit || minHit.fraction > hit.fraction)) {
@@ -214,10 +215,10 @@ export const Rect_raycast: RaycastDispatchTable[ShapeType.RECTANGLE] = (
     origin,
     direction,
 ) => {
-    var tMin = -Infinity,
+    let tMin = -Infinity,
         tMax = Infinity;
-    var entryNormal: Vec2 | undefined;
-    var exitNormal: Vec2 | undefined;
+    let entryNormal: Vec2 | undefined;
+    let exitNormal: Vec2 | undefined;
 
     if (direction.x === 0) {
         if (origin.x < rect.pos.x || origin.x > rect.pos.x + rect.width) {
@@ -272,6 +273,24 @@ export const Rect_raycast: RaycastDispatchTable[ShapeType.RECTANGLE] = (
     return null;
 };
 
+export const Compound_raycast: RaycastDispatchTable[ShapeType.COMPOUND] = (
+    compound,
+    origin,
+    direction,
+) => {
+    let best: RaycastResult = null;
+    let temp: Shape | undefined;
+    for (const part of compound.parts) {
+        const hit = Shape_raycast(
+            (temp = Shape_transform(part, compound.transform, temp)),
+            origin,
+            direction,
+        );
+        if (hit && (!best || hit.fraction < best.fraction)) best = hit;
+    }
+    return best;
+};
+
 const raycastDispatchTable: RaycastDispatchTable = {
     [ShapeType.CIRCLE]: Circle_raycast,
     [ShapeType.ELLIPSE]: Ellipse_raycast,
@@ -279,6 +298,7 @@ const raycastDispatchTable: RaycastDispatchTable = {
     [ShapeType.POINT]: Point_raycast,
     [ShapeType.POLYGON]: Polygon_raycast,
     [ShapeType.RECTANGLE]: Rect_raycast,
+    [ShapeType.COMPOUND]: Compound_raycast,
 };
 
 export const Shape_raycast = (shape: Shape, origin: Vec2, direction: Vec2) => {
@@ -294,7 +314,7 @@ export const raycastGrid = (
     const pos = origin;
     const len = Vec2_length(direction);
     const dir = Vec2_scale_sv(direction, 1 / len);
-    var t = 0;
+    let t = 0;
     const gridPos = new Vec2(floor(origin.x), floor(origin.y));
     const step = new Vec2(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1);
     const tDelta = new Vec2(abs(1 / dir.x), abs(1 / dir.y));
@@ -306,7 +326,7 @@ export const raycastGrid = (
         tDelta.x < Infinity ? tDelta.x * dist.x : Infinity,
         tDelta.y < Infinity ? tDelta.y * dist.y : Infinity,
     );
-    var steppedIndex = -1;
+    let steppedIndex = -1;
     while (t <= maxDistance) {
         const hit = gridPosHit(gridPos);
         if (hit === true) {

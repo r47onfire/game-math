@@ -18,7 +18,7 @@ const lexComparator = (a: Key, b: Key) => {
 };
 
 test("avl supports 2-tuple keys with primary ordering", () => {
-    var tree: AVLTree<Key, string> = null;
+    let tree: AVLTree<Key, string> = null;
 
     const k1: Key = [1, 0];
     const k2: Key = [2, 0];

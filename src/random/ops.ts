@@ -94,7 +94,7 @@ export const Random_shuffle_inPlace = <T>(
     random: RandomSource,
     list: T[],
 ): T[] => {
-    for (var i = list.length - 1; i > 0; i--) {
+    for (let i = list.length - 1; i > 0; i--) {
         swap(list, i, Random_intBelow(random, i + 1));
     }
     return list;
@@ -123,8 +123,8 @@ export const Random_indexWeighted = (
     // Make a random number
     const value = Random_floatBelow(random, sum);
     // Search for the first index for which the cumulative probability is greater
-    var index = 0;
-    var probabilitySum = probabilities[0]!;
+    let index = 0;
+    let probabilitySum = probabilities[0]!;
     while (value > probabilitySum) {
         probabilitySum += probabilities[++index]!;
     }

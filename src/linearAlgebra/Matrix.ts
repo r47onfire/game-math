@@ -31,8 +31,8 @@ export const Matrix_equals = (m: Matrix, other: Matrix) => {
     if (other.rows != m.rows || other.cols != m.cols) return false;
     const r = other.rows,
         c = other.cols;
-    for (var i = 0; i < r; i++)
-        for (var j = 0; j < c; j++)
+    for (let i = 0; i < r; i++)
+        for (let j = 0; j < c; j++)
             if (Matrix_get(m, i, j) != Matrix_get(other, i, j)) return false;
     return true;
 };
@@ -89,7 +89,7 @@ export const Matrix_from2DList = (xs: number[][]) => {
     const rows = xs.length;
     const cols = xs.reduce((m, r) => (r.length > m ? r.length : m), 0);
     const m = new Matrix(rows, cols);
-    for (var r = 0; r < rows; r++) {
+    for (let r = 0; r < rows; r++) {
         m.data.set(xs[r]!, r * cols);
     }
     return m;
@@ -132,12 +132,12 @@ export const Matrix_cut = (
             `not enough room to cut from ${clipboard.rows}x${clipboard.cols} matrix into ${source.rows}x${source.cols} at ${top},${left}`,
         );
     for (
-        var selfRow = 0, sourceRow = top;
+        let selfRow = 0, sourceRow = top;
         selfRow < clipboard.rows;
         selfRow++, sourceRow++
     )
         for (
-            var selfCol = 0, sourceCol = left;
+            let selfCol = 0, sourceCol = left;
             selfCol < clipboard.cols;
             selfCol++, sourceCol++
         )
@@ -162,12 +162,12 @@ export const Matrix_paste = (
             `not enough room to paste ${clipboard.rows}x${clipboard.cols} matrix into ${target.rows}x${target.cols} at ${top},${left}`,
         );
     for (
-        var selfRow = 0, targetRow = top;
+        let selfRow = 0, targetRow = top;
         selfRow < clipboard.rows;
         selfRow++, targetRow++
     )
         for (
-            var selfCol = 0, targetCol = left;
+            let selfCol = 0, targetCol = left;
             selfCol < clipboard.cols;
             selfCol++, targetCol++
         )
@@ -187,8 +187,8 @@ export const Matrix_applyUnary = (
     m: Matrix,
     op: (x: number, row: number, col: number) => number,
 ): Matrix => {
-    for (var i = 0; i < m.rows; i++)
-        for (var j = 0; j < m.cols; j++)
+    for (let i = 0; i < m.rows; i++)
+        for (let j = 0; j < m.cols; j++)
             Matrix_put(m, i, j, op(Matrix_get(m, i, j), i, j));
     return m;
 };
@@ -200,8 +200,8 @@ export const Matrix_applyBinary = (
     zipsize(m, [right]);
     const rows = m.rows,
         cols = m.cols;
-    for (var i = 0; i < rows; i++)
-        for (var j = 0; j < cols; j++)
+    for (let i = 0; i < rows; i++)
+        for (let j = 0; j < cols; j++)
             Matrix_put(
                 m,
                 i,
@@ -218,9 +218,9 @@ export const Matrix_applyMulti = <A extends number[]>(
 ): Matrix => {
     zipsize(m, rest);
     argArray ??= rest.map((_) => 0) as A;
-    for (var i = 0; i < m.rows; i++) {
-        for (var j = 0; j < m.cols; j++) {
-            for (var a = 0; a <= rest.length; a++) {
+    for (let i = 0; i < m.rows; i++) {
+        for (let j = 0; j < m.cols; j++) {
+            for (let a = 0; a <= rest.length; a++) {
                 argArray[a] = Matrix_get(rest[a]!, i, j);
             }
             Matrix_put(m, i, j, op(Matrix_get(m, i, j), argArray, i, j));
@@ -238,10 +238,10 @@ export const Matrix_mul_Matrix = (m: Matrix, right: Matrix): Matrix => {
         aNumCols = m.cols,
         bNumCols = right.cols,
         out = new Matrix(aNumRows, bNumCols);
-    for (var r = 0; r < aNumRows; r++) {
-        for (var c = 0; c < bNumCols; c++) {
-            var sum = 0;
-            for (var i = 0; i < aNumCols; i++)
+    for (let r = 0; r < aNumRows; r++) {
+        for (let c = 0; c < bNumCols; c++) {
+            let sum = 0;
+            for (let i = 0; i < aNumCols; i++)
                 sum += Matrix_get(m, r, i) * Matrix_get(right, i, c);
             Matrix_put(out, r, c, sum);
         }
@@ -254,7 +254,7 @@ const _transposePermutationCache: Map<
     Map<number, number[]>
 > = new Map();
 const _getPermuter = (r: number, c: number): number[] => {
-    var colcache = _transposePermutationCache.get(r);
+    let colcache = _transposePermutationCache.get(r);
     if (colcache) {
         const cached = colcache.get(c);
         if (cached) return cached;
@@ -264,8 +264,8 @@ const _getPermuter = (r: number, c: number): number[] => {
     }
     const n = r * c;
     const map = new Array(n);
-    for (var ri = 0; ri < r; ri++)
-        for (var ci = 0; ci < c; ci++) map[ci * r + ri] = ri * c + ci;
+    for (let ri = 0; ri < r; ri++)
+        for (let ci = 0; ci < c; ci++) map[ci * r + ri] = ri * c + ci;
     colcache.set(c, map);
     return map;
 };
@@ -278,7 +278,7 @@ export const Matrix_transpose = (m: Matrix): Matrix => {
     } else if (r == c) {
         // special case for square matrix
         for (var i = 0; i < r; i++) {
-            for (var j = i + 1; j < r; j++) {
+            for (let j = i + 1; j < r; j++) {
                 const a = i * r + j;
                 const b = j * r + i;
                 const tmp = data[a]!;
@@ -299,8 +299,8 @@ export const Matrix_transpose = (m: Matrix): Matrix => {
 };
 // For debugging
 export const Matrix_dump = (m: Matrix): string => {
-    var out = "";
-    for (var row = 0; row < m.rows; row++) {
+    let out = "";
+    for (let row = 0; row < m.rows; row++) {
         if (row > 0) out += "\n";
         out += m.data.subarray(row * m.cols, (row + 1) * m.cols).join("\t");
     }
@@ -309,7 +309,7 @@ export const Matrix_dump = (m: Matrix): string => {
 
 /** Ensures all of the matrices are all the same size or expands 1x1s to match */
 const zipsize = (m1: Matrix, l: Matrix[]) => {
-    var w = m1.cols,
+    let w = m1.cols,
         h = m1.rows,
         i = 0,
         len1 = l.length;
@@ -317,7 +317,7 @@ const zipsize = (m1: Matrix, l: Matrix[]) => {
         w = max(l[i]!.cols, w);
         h = max(l[i]!.rows, h);
     }
-    var len = l.length;
+    const len = l.length;
     for (i = 0; i <= len; i++) {
         const m = i === len ? m1 : l[i]!;
         if (m.rows === 1 && m.cols === 1) Matrix_smear_i(m, h, w);

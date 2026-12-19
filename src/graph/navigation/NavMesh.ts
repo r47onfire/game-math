@@ -50,10 +50,10 @@ class NavPolygon {
 
     set edges(edges: NavEdge[]) {
         this.#edges = edges;
-        var centerX = 0;
-        var centerY = 0;
-        var area = 0;
-        for (var edge of this.#edges) {
+        let centerX = 0;
+        let centerY = 0;
+        let area = 0;
+        for (const edge of this.#edges) {
             edge.polygon = new WeakRef(this);
             const cross = edge.a.x * edge.b.y - edge.a.y * edge.b.x;
             centerX += (edge.a.x + edge.b.x) * cross;
@@ -95,9 +95,9 @@ class NavPolygon {
     }*/
 
     contains(p: Vec2) {
-        var c = false;
+        let c = false;
 
-        for (var e of this.edges) {
+        for (const e of this.edges) {
             if (
                 e.b.y > p.y != e.a.y > p.y &&
                 p.x <
@@ -123,7 +123,7 @@ export class NavMesh implements Graph {
     }
 
     #addPoint(p: Vec2) {
-        var point = this.#pointCache[`${p.x}_${p.y}`];
+        let point = this.#pointCache[`${p.x}_${p.y}`];
         if (point) {
             return point;
         }
@@ -144,7 +144,7 @@ export class NavMesh implements Graph {
     }
 
     #findCommonEdge(a: NavPolygon, b: NavPolygon): NavEdge | null {
-        for (var edge of a.edges) {
+        for (const edge of a.edges) {
             const e = this.#findEdge(edge.b, edge.a);
             // TODO: Remove non-null assertion
             if (e && e.polygon.deref()!.id === b.id) {
@@ -169,7 +169,7 @@ export class NavMesh implements Graph {
         );
         polygon.edges = edges;
         this.#polygons.push(polygon);
-        for (var edge of polygon.edges) {
+        for (const edge of polygon.edges) {
             this.#addEdge(edge);
         }
         return polygon;
@@ -184,7 +184,7 @@ export class NavMesh implements Graph {
     }
 
     #getLocation(p: Vec2): NavPolygon | null {
-        for (var polygon of this.#polygons) {
+        for (const polygon of this.#polygons) {
             if (polygon.contains(p)) {
                 return polygon;
             }
@@ -194,7 +194,7 @@ export class NavMesh implements Graph {
 
     getNeighbors(index: number): number[] {
         const neighbors = [];
-        for (var edge of this.#polygons[index]!.edges) {
+        for (const edge of this.#polygons[index]!.edges) {
             // Lookup polygons with reverse edge
             const pairEdge = this.#findEdge(edge.b, edge.a);
             if (pairEdge) {
@@ -253,7 +253,7 @@ export class NavMesh implements Graph {
 
         if (edges) {
             const edges = [];
-            for (var i = 1; i < path.length; i++) {
+            for (let i = 1; i < path.length; i++) {
                 const p1 = this.#polygons[path[i - 1]!]!;
                 const p2 = this.#polygons[path[i]!]!;
                 const edge = this.#findCommonEdge(p1, p2);

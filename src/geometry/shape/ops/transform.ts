@@ -2,6 +2,7 @@ import {
     Mat23,
     Mat23_getRotation,
     Mat23_getScale,
+    Mat23_mul_Mat23,
     Mat23_transformPoint_m,
     Mat23_transformPointV_m,
     Mat3_fromMat2,
@@ -10,6 +11,7 @@ import {
     Mat3_toMat2,
     Vec2,
 } from "../../../linearAlgebra";
+import { CompoundShape } from "../CompoundShape";
 import { Ellipse, Ellipse_fromMat2, Ellipse_toMat2 } from "../Ellipse";
 import { Line } from "../Line";
 import { Point } from "../Point";
@@ -103,7 +105,7 @@ export const Polygon_transform: TransformDispatchTable[ShapeType.POLYGON] = (
 ) => {
     if (s && s instanceof Polygon) {
         s.pts.length = polygon.pts.length;
-        for (var i = 0; i < polygon.pts.length; i++) {
+        for (let i = 0; i < polygon.pts.length; i++) {
             Mat23_transformPointV_m(
                 tr,
                 polygon.pts[i]!,
@@ -136,6 +138,21 @@ export const Rect_transform: TransformDispatchTable[ShapeType.RECTANGLE] = (
     return p;
 };
 
+export const Compound_transform: TransformDispatchTable[ShapeType.COMPOUND] = (
+    compound,
+    tr,
+    s,
+) => {
+    // Compose: the parts stay local, only the placement changes.
+    const composed = Mat23_mul_Mat23(tr, compound.transform);
+    if (s && s instanceof CompoundShape) {
+        s.parts = compound.parts;
+        s.transform = composed;
+        return s;
+    }
+    return new CompoundShape(compound.parts, composed);
+};
+
 const transformDispatchTable: TransformDispatchTable = {
     [ShapeType.CIRCLE]: Circle_transform,
     [ShapeType.ELLIPSE]: Ellipse_transform,
@@ -143,6 +160,7 @@ const transformDispatchTable: TransformDispatchTable = {
     [ShapeType.POINT]: Point_transform,
     [ShapeType.POLYGON]: Polygon_transform,
     [ShapeType.RECTANGLE]: Rect_transform,
+    [ShapeType.COMPOUND]: Compound_transform,
 };
 
 export const Shape_transform = (
