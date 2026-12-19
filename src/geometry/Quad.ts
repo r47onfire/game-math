@@ -24,3 +24,5 @@ export const Quad_equals = (q: Quad, other: Quad): boolean => {
         && q.w === other.w
         && q.h === other.h;
 }
+
+export const Quad_UNIT = /* @__PURE__ */ Object.freeze(new Quad());
