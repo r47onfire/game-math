@@ -68,3 +68,19 @@ test("L shape with collinear edge midpoints", () => {
     expect(indices.length).toBe(3 * (pts.length - 2));
     expect(area(pts, indices)).toBe(7500);
 });
+
+test("out array is reused and cleared", () => {
+    const out = [99, 99, 99, 99];
+    const square = [
+        new Vec2(0, 0),
+        new Vec2(10, 0),
+        new Vec2(10, 10),
+        new Vec2(0, 10),
+    ];
+    const result = triangulate(square, out);
+    expect(result).toBe(out);
+    expect(out.length).toBe(6);
+    const again = triangulate([new Vec2(0, 0)], out);
+    expect(again).toBe(out);
+    expect(out.length).toBe(0);
+});

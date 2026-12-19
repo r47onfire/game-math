@@ -68,19 +68,31 @@ const isEar = (
     );
 };
 
+// Scratch work arrays, reused across calls (triangulate does not recurse).
+const scratchNextIdx: number[] = [];
+const scratchPrevIdx: number[] = [];
+const scratchConcave = new Set<number>();
+
 /**
  * Returns the indices of the polygon decomposition into triangles. result is
  * always a multiple of 3 length. triangles many not necessarily be the same
- * winding
+ * winding. Pass `out` to reuse an array instead of allocating a new one (it is
+ * cleared first); the returned array is `out` when given.
  */
-export const triangulate = (pts: Vec2[]): number[] => {
+export const triangulate = (pts: Vec2[], out: number[] = []): number[] => {
     const len = pts.length;
+    out.length = 0;
 
-    if (len < 3) return [];
-    if (len === 3) return [0, 1, 2];
+    if (len < 3) return out;
+    if (len === 3) {
+        out.push(0, 1, 2);
+        return out;
+    }
 
-    let nextIdx: number[] = [];
-    let prevIdx: number[] = [];
+    let nextIdx = scratchNextIdx;
+    let prevIdx = scratchPrevIdx;
+    nextIdx.length = len;
+    prevIdx.length = len;
     for (var i = 0; i < len; i++) {
         nextIdx[i] = i + 1;
         prevIdx[i] = i - 1;
@@ -93,8 +105,9 @@ export const triangulate = (pts: Vec2[]): number[] => {
         nextIdx = temp;
     }
 
-    const triangles: number[] = [];
-    const concaveIndices = new Set<number>();
+    const triangles = out;
+    const concaveIndices = scratchConcave;
+    concaveIndices.clear();
     const updateVertexConvexity = (i: number) => {
         const prev = prevIdx[i]!;
         const next = nextIdx[i]!;
@@ -126,7 +139,8 @@ export const triangulate = (pts: Vec2[]): number[] => {
             skipped = 0;
         } else if (++skipped > nVertices) {
             // give up
-            return [];
+            triangles.length = 0;
+            return triangles;
         }
         current = next;
     }
