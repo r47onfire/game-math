@@ -540,7 +540,8 @@ export const Rect_collides_Shape: CollisionDispatchTable[ShapeType.RECTANGLE] =
 export const Compound_collides_Shape: CollisionDispatchTable[ShapeType.COMPOUND] =
     (compound, shape) => {
         let temp: Shape | undefined;
-        for (const part of compound.parts)
+        for (let i = 0; i < compound.parts.length; i++) {
+            const part = compound.parts[i]!;
             if (
                 Shape_collides_Shape(
                     (temp = Shape_transform(part, compound.transform, temp)),
@@ -548,6 +549,7 @@ export const Compound_collides_Shape: CollisionDispatchTable[ShapeType.COMPOUND]
                 )
             )
                 return true;
+        }
         return false;
     };
 

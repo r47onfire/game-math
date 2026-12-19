@@ -69,7 +69,8 @@ export type Manifold = {
 const flip = (m: Manifold | null): Manifold | null => {
     if (!m) return null;
     m.normal = Vec2_scale_sv(m.normal, -1);
-    for (const p of m.points) p.normal = Vec2_scale_sv(p.normal, -1);
+    for (let i = 0; i < m.points.length; i++)
+        m.points[i]!.normal = Vec2_scale_sv(m.points[i]!.normal, -1);
     return m;
 };
 
@@ -251,7 +252,8 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
     if (clipped.length < 2) return null;
 
     const points: ManifoldPoint[] = [];
-    for (const c of clipped) {
+    for (let i = 0; i < clipped.length; i++) {
+        const c = clipped[i]!;
         Vec2_sub_m(c.p, refP1, scratchDelta);
         const separation = Vec2_dot(scratchDelta, refNormal);
         if (separation <= 0) {
@@ -299,20 +301,28 @@ const collideConcave = (
 /** Merge part manifolds: all points, normal from the deepest. */
 const mergeManifolds = (manifolds: Manifold[]): Manifold | null => {
     const points: ManifoldPoint[] = [];
-    for (const m of manifolds) points.push(...m.points);
+    for (let i = 0; i < manifolds.length; i++) {
+        const mp = manifolds[i]!.points;
+        for (let j = 0; j < mp.length; j++) points.push(mp[j]!);
+    }
     if (!points.length) return null;
     // Dedupe coincident points (shared triangle edges), keep deepest.
     points.sort((p, q) => p.separation - q.separation);
     const kept: ManifoldPoint[] = [];
-    for (const p of points) {
-        if (
-            !kept.some(
-                (k) =>
-                    abs(k.point.x - p.point.x) < 1e-9 &&
-                    abs(k.point.y - p.point.y) < 1e-9,
-            )
-        )
-            kept.push(p);
+    for (let i = 0; i < points.length; i++) {
+        const p = points[i]!;
+        let duplicate = false;
+        for (let j = 0; j < kept.length; j++) {
+            const k = kept[j]!;
+            if (
+                abs(k.point.x - p.point.x) < 1e-9 &&
+                abs(k.point.y - p.point.y) < 1e-9
+            ) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) kept.push(p);
     }
     return { normal: kept[0]!.normal, points: kept };
 };
@@ -322,6 +332,19 @@ const mergeManifolds = (manifolds: Manifold[]): Manifold | null => {
 
 /** Circle (A) vs polygonal (B): closest point on the polygon, no transform. */
 const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
+    if (pts.length >= 3 && !isConvex(pts)) {
+        const indices = triangulate(pts);
+        const manifolds: Manifold[] = [];
+        for (let i = 0; i < indices.length; i += 3) {
+            const m = collideCirclePoly(c, [
+                pts[indices[i]!]!,
+                pts[indices[i + 1]!]!,
+                pts[indices[i + 2]!]!,
+            ]);
+            if (m) manifolds.push(m);
+        }
+        return mergeManifolds(manifolds);
+    }
     let closestEdge = 0,
         closestD2 = Infinity;
     const closest = new Vec2();
@@ -364,10 +387,7 @@ const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
 };
 
 /** Ellipse (A) vs polygonal (B), via unit-circle space. */
-const collideEllipsePoly = (
-    e: Ellipse | Circle,
-    pts: Vec2[],
-): Manifold | null => {
+const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
     // TODO: don't use triangulate here.
     if (pts.length >= 3 && !isConvex(pts)) {
         const indices = triangulate(pts);
@@ -382,7 +402,6 @@ const collideEllipsePoly = (
         }
         return mergeManifolds(manifolds);
     }
-    if (e.type === ShapeType.CIRCLE) return collideCirclePoly(e, pts);
     // Transform polygon into ellipse space, where the ellipse is the unit
     // circle at the origin. Scratch array, reused across calls (the
     // concave recursion above returns before this point, so no nesting).
@@ -499,7 +518,8 @@ const collideCompound = (
         if (m) {
             // Namespace point ids by part so warm-start matching is stable.
             // Clone points: to prevent aliasing
-            for (const p of m.points) {
+            for (let j = 0; j < m.points.length; j++) {
+                const p = m.points[j]!;
                 p.id = szudzikPair(i, p.id);
                 p.point = Vec2_clone(p.point);
             }
@@ -527,9 +547,13 @@ type ManifoldDispatchTable = {
 
 const polyPoly: ManifoldFn<Shape, Shape> = (a, b) =>
     collidePolys(polyPts(a)!, polyPts(b)!);
-const smoothPoly: ManifoldFn<Ellipse | Circle, Shape> = (a, b) =>
+const circlePoly: ManifoldFn<Circle, Shape> = (a, b) =>
+    collideCirclePoly(a, polyPts(b)!);
+const polyCircle: ManifoldFn<Shape, Circle> = (a, b) =>
+    flip(collideCirclePoly(b, polyPts(a)!));
+const ellipsePoly: ManifoldFn<Ellipse, Shape> = (a, b) =>
     collideEllipsePoly(a, polyPts(b)!);
-const polySmooth: ManifoldFn<Shape, Ellipse | Circle> = (a, b) =>
+const polyEllipse: ManifoldFn<Shape, Ellipse> = (a, b) =>
     flip(collideEllipsePoly(b, polyPts(a)!));
 const smoothSmooth: ManifoldFn<Ellipse | Circle, Ellipse | Circle> = (a, b) =>
     collideEllipses(a, b);
@@ -542,24 +566,24 @@ const manifoldDispatchTable: ManifoldDispatchTable = {
     [ShapeType.CIRCLE]: {
         [ShapeType.CIRCLE]: smoothSmooth,
         [ShapeType.ELLIPSE]: smoothSmooth,
-        [ShapeType.LINE]: smoothPoly,
-        [ShapeType.POINT]: smoothPoly,
-        [ShapeType.POLYGON]: smoothPoly,
-        [ShapeType.RECTANGLE]: smoothPoly,
+        [ShapeType.LINE]: circlePoly,
+        [ShapeType.POINT]: circlePoly,
+        [ShapeType.POLYGON]: circlePoly,
+        [ShapeType.RECTANGLE]: circlePoly,
         [ShapeType.COMPOUND]: anyCompound,
     },
     [ShapeType.ELLIPSE]: {
         [ShapeType.CIRCLE]: smoothSmooth,
         [ShapeType.ELLIPSE]: smoothSmooth,
-        [ShapeType.LINE]: smoothPoly,
-        [ShapeType.POINT]: smoothPoly,
-        [ShapeType.POLYGON]: smoothPoly,
-        [ShapeType.RECTANGLE]: smoothPoly,
+        [ShapeType.LINE]: ellipsePoly,
+        [ShapeType.POINT]: ellipsePoly,
+        [ShapeType.POLYGON]: ellipsePoly,
+        [ShapeType.RECTANGLE]: ellipsePoly,
         [ShapeType.COMPOUND]: anyCompound,
     },
     [ShapeType.LINE]: {
-        [ShapeType.CIRCLE]: polySmooth,
-        [ShapeType.ELLIPSE]: polySmooth,
+        [ShapeType.CIRCLE]: polyCircle,
+        [ShapeType.ELLIPSE]: polyEllipse,
         [ShapeType.LINE]: polyPoly,
         [ShapeType.POINT]: polyPoly,
         [ShapeType.POLYGON]: polyPoly,
@@ -567,8 +591,8 @@ const manifoldDispatchTable: ManifoldDispatchTable = {
         [ShapeType.COMPOUND]: anyCompound,
     },
     [ShapeType.POINT]: {
-        [ShapeType.CIRCLE]: polySmooth,
-        [ShapeType.ELLIPSE]: polySmooth,
+        [ShapeType.CIRCLE]: polyCircle,
+        [ShapeType.ELLIPSE]: polyEllipse,
         [ShapeType.LINE]: polyPoly,
         [ShapeType.POINT]: polyPoly,
         [ShapeType.POLYGON]: polyPoly,
@@ -576,8 +600,8 @@ const manifoldDispatchTable: ManifoldDispatchTable = {
         [ShapeType.COMPOUND]: anyCompound,
     },
     [ShapeType.POLYGON]: {
-        [ShapeType.CIRCLE]: polySmooth,
-        [ShapeType.ELLIPSE]: polySmooth,
+        [ShapeType.CIRCLE]: polyCircle,
+        [ShapeType.ELLIPSE]: polyEllipse,
         [ShapeType.LINE]: polyPoly,
         [ShapeType.POINT]: polyPoly,
         [ShapeType.POLYGON]: polyPoly,
@@ -585,8 +609,8 @@ const manifoldDispatchTable: ManifoldDispatchTable = {
         [ShapeType.COMPOUND]: anyCompound,
     },
     [ShapeType.RECTANGLE]: {
-        [ShapeType.CIRCLE]: polySmooth,
-        [ShapeType.ELLIPSE]: polySmooth,
+        [ShapeType.CIRCLE]: polyCircle,
+        [ShapeType.ELLIPSE]: polyEllipse,
         [ShapeType.LINE]: polyPoly,
         [ShapeType.POINT]: polyPoly,
         [ShapeType.POLYGON]: polyPoly,
@@ -631,9 +655,14 @@ export const cached_collideToManifold = (
         idA <= idB ? collideToManifold(a, b) : flip(collideToManifold(b, a));
     const previous = cache.get(key);
     if (manifold && previous) {
-        for (const p of manifold.points) {
-            const old = previous.points.find((q) => q.id === p.id);
-            if (old) p.impulse = old.impulse;
+        for (let i = 0; i < manifold.points.length; i++) {
+            const p = manifold.points[i]!;
+            for (let j = 0; j < previous.points.length; j++) {
+                if (previous.points[j]!.id === p.id) {
+                    p.impulse = previous.points[j]!.impulse;
+                    break;
+                }
+            }
         }
     }
     if (manifold) cache.set(key, manifold);

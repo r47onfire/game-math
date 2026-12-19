@@ -116,7 +116,8 @@ export const Compound_contains: ContainsDispatchTable[ShapeType.COMPOUND] = (
     includeBorder = true,
 ) => {
     let temp: Shape | undefined;
-    for (const part of compound.parts)
+    for (let i = 0; i < compound.parts.length; i++) {
+        const part = compound.parts[i]!;
         if (
             Shape_contains(
                 (temp = Shape_transform(part, compound.transform, temp)),
@@ -125,6 +126,7 @@ export const Compound_contains: ContainsDispatchTable[ShapeType.COMPOUND] = (
             )
         )
             return true;
+    }
     return false;
 };
 

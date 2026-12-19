@@ -280,7 +280,8 @@ export const Compound_raycast: RaycastDispatchTable[ShapeType.COMPOUND] = (
 ) => {
     let best: RaycastResult = null;
     let temp: Shape | undefined;
-    for (const part of compound.parts) {
+    for (let i = 0; i < compound.parts.length; i++) {
+        const part = compound.parts[i]!;
         const hit = Shape_raycast(
             (temp = Shape_transform(part, compound.transform, temp)),
             origin,

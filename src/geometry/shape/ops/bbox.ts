@@ -110,7 +110,8 @@ export const Polygon_bbox: BboxDispatchTable[ShapeType.POLYGON] = (
         y1 = Infinity,
         x2 = -Infinity,
         y2 = -Infinity;
-    for (const pt of polygon.pts) {
+    for (let i = 0; i < polygon.pts.length; i++) {
+        const pt = polygon.pts[i]!;
         x1 = min(x1, pt.x);
         x2 = max(x2, pt.x);
         y1 = min(y1, pt.y);
@@ -149,7 +150,8 @@ export const Compound_bbox: BboxDispatchTable[ShapeType.COMPOUND] = (
         y1 = Infinity,
         x2 = -Infinity,
         y2 = -Infinity;
-    for (const part of compound.parts) {
+    for (let i = 0; i < compound.parts.length; i++) {
+        const part = compound.parts[i]!;
         const b = Shape_bbox(
             (temp = Shape_transform(part, compound.transform, temp)),
             partBox,

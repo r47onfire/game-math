@@ -131,7 +131,8 @@ export const Compound_closestPoint: ClosestPointDispatchTable[ShapeType.COMPOUND
         const best = new Vec2(compound.transform.e, compound.transform.f);
         let bestDistance = Infinity;
         let temp: Shape | undefined;
-        for (const part of compound.parts) {
+        for (let i = 0; i < compound.parts.length; i++) {
+            const part = compound.parts[i]!;
             const closest = Shape_closestPoint(
                 (temp = Shape_transform(part, compound.transform, temp)),
                 pt,

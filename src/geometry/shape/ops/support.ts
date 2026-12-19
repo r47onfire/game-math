@@ -114,7 +114,8 @@ export const Compound_support: SupportDispatchTable[ShapeType.COMPOUND] = (
     const best = new Vec2();
     let bestDistance = -Infinity;
     let temp: Shape | undefined;
-    for (const part of compound.parts) {
+    for (let i = 0; i < compound.parts.length; i++) {
+        const part = compound.parts[i]!;
         const support = Shape_support(
             (temp = Shape_transform(part, compound.transform, temp)),
             direction,

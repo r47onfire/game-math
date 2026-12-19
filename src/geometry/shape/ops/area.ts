@@ -38,8 +38,10 @@ export const Compound_area: AreaDispatchTable[ShapeType.COMPOUND] = (
     // Sum of the transformed parts, so transform scale counts. Overlapping
     // parts double-count, same as summing fixture areas in Box2D.
     let total = 0;
-    for (const part of compound.parts)
+    for (let i = 0; i < compound.parts.length; i++) {
+        const part = compound.parts[i]!;
         total += Shape_area(Shape_transform(part, compound.transform));
+    }
     return total;
 };
 
