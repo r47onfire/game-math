@@ -25,7 +25,7 @@ const onSameSide = (a: Vec2, b: Vec2, c: Vec2, d: Vec2) => {
     // return det(p, a-c) * det(p, b-c) >= 0
     const l = px * (a.y - c.y) - py * (a.x - c.x);
     const m = px * (b.y - c.y) - py * (b.x - c.x);
-    return l * m > 0;
+    return l * m >= 0;
 };
 
 /** True if p is contained in the triangle abc */

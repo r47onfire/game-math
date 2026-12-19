@@ -28,9 +28,7 @@ export const Color_fromArray = (arr: [number, number, number]) => {
  * Create color from hex literal.
  *
  * @example
- *     ```js
- *     Color.fromHex(0xfcef8d);
- *     ```
+ *     Color_fromHexN(0xfcef8d);
  */
 export const Color_fromHexN = (hex: number) => {
     return new Color((hex >> 16) & 0xff, (hex >> 8) & 0xff, (hex >> 0) & 0xff);
@@ -39,10 +37,8 @@ export const Color_fromHexN = (hex: number) => {
  * Create color from hex string.
  *
  * @example
- *     ```js
- *     Color.fromHex("#5ba675");
- *     Color.fromHex("d46eb3");
- *     ```
+ *     Color_fromHexStr("#5ba675");
+ *     Color_fromHexStr("d46eb3");
  */
 export const Color_fromHexStr = (hex: string) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -83,25 +79,8 @@ export const Color_fromHSL = (h: number, s: number, l: number) => {
 /**
  * Create a color from a CSS color name
  *
- * @example
- *     ```js
- *     loadHappy();
- *
- *     add([
- *         rect(512, 512, {
- *             radius: [0, 96, 96, 96],
- *         }),
- *         color("#663399"),
- *         pos(40, 40),
- *     ]);
- *
- *     add([text("css", { size: 192, font: "happy" }), pos(90, 310)]);
- *     ```
- *
  * @param cssColor - The color name.
  * @returns The color.
- * @static
- * @experimental This feature is in experimental phase, it will be fully released in v3001.1.0
  */
 export const Color_fromCSS = (cssColor: CSSColorKeywords) => {
     const color = CSS_COLOR_MAP[cssColor];

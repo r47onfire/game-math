@@ -13,7 +13,7 @@ import { swap } from "../dsa/sort";
  *     ```js
  *     const rng = ...;
  *     const value = Random_floatBetween(rng, 10, 20) // Returns number between 10-20
- *     ```
+ *     ```;
  *
  * @param a - The minimum value.
  * @param b - The maximum value.
@@ -50,7 +50,7 @@ export const Random_intBelow = (random: RandomSource, a: number): number => {
  *     ```js
  *     const rng = new RNG(Date.now());
  *     const vec = Random_vec2(rng, vec2(0, 0), vec2(100, 100));
- *     ```
+ *     ```;
  *
  * @param a - The minimum vector.
  * @param b - The maximum vector.
@@ -67,7 +67,7 @@ export const Random_vec2 = (random: RandomSource, a: Vec2, b: Vec2): Vec2 => {
  *     ```js
  *     const rng = ...;
  *     const color = Random_color(rng, new Color(0,0,0), new Color(255,255,255))
- *     ```
+ *     ```;
  *
  * @param a - The first color.
  * @param b - The second color.

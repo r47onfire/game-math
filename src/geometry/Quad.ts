@@ -1,3 +1,4 @@
+import { freeze } from "lib0/object";
 import { Vec2 } from "../linearAlgebra";
 
 export class Quad {
@@ -28,4 +29,4 @@ export const Quad_equals = (q: Quad, other: Quad): boolean => {
     );
 };
 
-export const Quad_UNIT = /* @__PURE__ */ Object.freeze(new Quad());
+export const Quad_UNIT = /* @__PURE__ */ freeze(new Quad());
