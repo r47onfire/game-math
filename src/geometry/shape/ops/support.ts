@@ -109,7 +109,9 @@ export const Compound_support: SupportDispatchTable[ShapeType.COMPOUND] = (
     compound,
     direction,
 ) => {
-    let best: Vec2 | undefined;
+    // Owned copy: support points can reference the reused temp shape,
+    // which the next part's transform would mutate.
+    const best = new Vec2();
     let bestDistance = -Infinity;
     let temp: Shape | undefined;
     for (const part of compound.parts) {
@@ -120,11 +122,16 @@ export const Compound_support: SupportDispatchTable[ShapeType.COMPOUND] = (
         const distance = Vec2_dot(support, direction);
         if (distance > bestDistance) {
             bestDistance = distance;
-            best = support;
+            best.x = support.x;
+            best.y = support.y;
         }
     }
-    // Empty compound: the transform origin.
-    return best ?? new Vec2(compound.transform.e, compound.transform.f);
+    if (bestDistance === -Infinity) {
+        // Empty compound: the transform origin.
+        best.x = compound.transform.e;
+        best.y = compound.transform.f;
+    }
+    return best;
 };
 export const Compound_gjkCenter: GJKCenterDispatchTable[ShapeType.COMPOUND] = (
     compound,

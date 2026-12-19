@@ -11,6 +11,7 @@ import {
     Vec2_clone,
 } from "../../linearAlgebra";
 import { deg2rad, rad2deg } from "../../misc";
+import { Circle } from "./Circle";
 import { ShapeType, TaggedWithShape } from "./Shape";
 
 export class Ellipse implements TaggedWithShape {
@@ -48,7 +49,10 @@ export const Ellipse_fromMat2 = (tr: Mat2) => {
     }
 };
 
-export const Ellipse_toMat2 = (ellipse: Ellipse) => {
+export const Ellipse_toMat2 = (ellipse: Ellipse | Circle) => {
+    if (ellipse.type === ShapeType.CIRCLE) {
+        return new Mat2(ellipse.radius, 0, 0, ellipse.radius);
+    }
     const a = deg2rad(ellipse.angle);
     const c = cos(a);
     const s = sin(a);

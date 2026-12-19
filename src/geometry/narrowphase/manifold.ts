@@ -6,12 +6,16 @@ import {
     Mat2_transpose,
     Vec2,
     Vec2_add,
+    Vec2_clone,
     Vec2_dot,
     Vec2_length,
     Vec2_scale_sv,
+    Vec2_set,
     Vec2_sub,
-    Vec2_unit,
+    Vec2_sub_m,
+    Vec2_unit
 } from "../../linearAlgebra";
+import { clamp } from "../../misc";
 import { Circle } from "../shape/Circle";
 import { CompoundShape } from "../shape/CompoundShape";
 import { Ellipse, Ellipse_toMat2 } from "../shape/Ellipse";
@@ -112,8 +116,20 @@ const winding = (pts: Vec2[]): number => {
     return total;
 };
 
+// Scratch vectors for the functions below (don't reuse these)
+const scratchLocal: Vec2[] = [];
+const scratchOrigin: Vec2[] = [new Vec2(0, 0)];
+const scratchN = new Vec2();
+const scratchDir = new Vec2();
+const scratchDelta = new Vec2();
+
 /** Outward unit normal of edge i (pts[i] -> pts[i+1]), either winding. */
-const edgeNormal = (pts: Vec2[], i: number, sign: number): Vec2 => {
+const edgeNormal = (
+    pts: Vec2[],
+    i: number,
+    sign: number,
+    out: Vec2 = new Vec2(),
+): Vec2 => {
     const a = pts[i]!,
         b = pts[(i + 1) % pts.length]!;
     const ex = b.x - a.x,
@@ -121,7 +137,8 @@ const edgeNormal = (pts: Vec2[], i: number, sign: number): Vec2 => {
     const len = sqrt(ex * ex + ey * ey) || 1;
     // y-down coordinates: for CCW-in-math winding (signed area < 0 here)
     // outward is (ey, -ex); flip with the winding sign.
-    return new Vec2((sign * ey) / len, (-sign * ex) / len);
+    Vec2_set(out, (sign * ey) / len, (-sign * ex) / len);
+    return out;
 };
 
 const supportIndex = (pts: Vec2[], dir: Vec2): number => {
@@ -145,9 +162,12 @@ const maxSeparation = (a: Vec2[], b: Vec2[], signA: number) => {
     let bestSep = -Infinity,
         bestEdge = 0;
     for (let i = 0; i < a.length; i++) {
-        const n = edgeNormal(a, i, signA);
-        const s = b[supportIndex(b, Vec2_scale_sv(n, -1))]!;
-        const sep = Vec2_dot(Vec2_sub(s, a[i]!), n);
+        const n = edgeNormal(a, i, signA, scratchN);
+        scratchDir.x = -n.x;
+        scratchDir.y = -n.y;
+        const s = b[supportIndex(b, scratchDir)]!;
+        Vec2_sub_m(s, a[i]!, scratchDelta);
+        const sep = Vec2_dot(scratchDelta, n);
         if (sep > bestSep) {
             bestSep = sep;
             bestEdge = i;
@@ -207,7 +227,7 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
         bestDot = Infinity;
     for (let i = 0; i < inc.length; i++) {
         const d = Vec2_dot(
-            edgeNormal(inc, i, refIsA ? signB : signA),
+            edgeNormal(inc, i, refIsA ? signB : signA, scratchN),
             refNormal,
         );
         if (d < bestDot) {
@@ -223,18 +243,17 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
     const refP1 = ref[refEdge]!;
     const refP2 = ref[(refEdge + 1) % ref.length]!;
     const tangent = Vec2_unit(Vec2_sub(refP2, refP1));
-    clipped = clipSegment(
-        clipped,
-        Vec2_scale_sv(tangent, -1),
-        -Vec2_dot(tangent, refP1),
-    );
+    scratchDir.x = -tangent.x;
+    scratchDir.y = -tangent.y;
+    clipped = clipSegment(clipped, scratchDir, -Vec2_dot(tangent, refP1));
     if (clipped.length < 2) return null;
     clipped = clipSegment(clipped, tangent, Vec2_dot(tangent, refP2));
     if (clipped.length < 2) return null;
 
     const points: ManifoldPoint[] = [];
     for (const c of clipped) {
-        const separation = Vec2_dot(Vec2_sub(c.p, refP1), refNormal);
+        Vec2_sub_m(c.p, refP1, scratchDelta);
+        const separation = Vec2_dot(scratchDelta, refNormal);
         if (separation <= 0) {
             points.push({
                 point: c.p,
@@ -247,17 +266,6 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
         }
     }
     return points.length ? { normal, points } : null;
-};
-
-/** Closest point on segment ab to p, with segment parameter. */
-const closestOnSegment = (p: Vec2, a: Vec2, b: Vec2) => {
-    const ab = Vec2_sub(b, a);
-    const t = Vec2_dot(Vec2_sub(p, a), ab) / (Vec2_dot(ab, ab) || 1);
-    const clamped = max(0, min(1, t));
-    return {
-        point: Vec2_add(a, Vec2_scale_sv(ab, clamped)),
-        t: clamped,
-    };
 };
 
 const collidePolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
@@ -312,12 +320,55 @@ const mergeManifolds = (manifolds: Manifold[]): Manifold | null => {
 // --- smooth shapes ----------------------------------------------------------
 // Ellipse is the general smooth shape; circle is its fast path.
 
+/** Circle (A) vs polygonal (B): closest point on the polygon, no transform. */
+const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
+    let closestEdge = 0,
+        closestD2 = Infinity;
+    const closest = new Vec2();
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!,
+            b = pts[(i + 1) % pts.length]!;
+        const abx = b.x - a.x,
+            aby = b.y - a.y;
+        let t =
+            ((c.center.x - a.x) * abx + (c.center.y - a.y) * aby) /
+            (abx * abx + aby * aby || 1);
+        t = clamp(t, 0, 1);
+        scratchDir.x = a.x + t * abx;
+        scratchDir.y = a.y + t * aby;
+        scratchDelta.x = scratchDir.x - c.center.x;
+        scratchDelta.y = scratchDir.y - c.center.y;
+        const d2 = Vec2_dot(scratchDelta, scratchDelta);
+        if (d2 < closestD2) {
+            closestD2 = d2;
+            closest.x = scratchDir.x;
+            closest.y = scratchDir.y;
+            closestEdge = i;
+        }
+    }
+    const dist = sqrt(closestD2);
+    const insideSep =
+        pts.length >= 3
+            ? maxSeparation(pts, [c.center], winding(pts) < 0 ? 1 : -1)
+            : null;
+    const inside = insideSep !== null && insideSep.sep <= 0;
+    if (!inside && dist > c.radius) return null;
+    scratchDelta.x = closest.x - c.center.x;
+    scratchDelta.y = closest.y - c.center.y;
+    const normal =
+        dist > 0
+            ? Vec2_scale_sv(scratchDelta, (inside ? -1 : 1) / dist)
+            : new Vec2(1, 0);
+    const separation = inside ? insideSep!.sep - c.radius : dist - c.radius;
+    return single(normal, closest, separation, szudzikPair(0, closestEdge));
+};
+
 /** Ellipse (A) vs polygonal (B), via unit-circle space. */
 const collideEllipsePoly = (
     e: Ellipse | Circle,
     pts: Vec2[],
 ): Manifold | null => {
-    // TODO: fast path for circle in separate function.
+    // TODO: don't use triangulate here.
     if (pts.length >= 3 && !isConvex(pts)) {
         const indices = triangulate(pts);
         const manifolds: Manifold[] = [];
@@ -331,30 +382,41 @@ const collideEllipsePoly = (
         }
         return mergeManifolds(manifolds);
     }
+    if (e.type === ShapeType.CIRCLE) return collideCirclePoly(e, pts);
     // Transform polygon into ellipse space, where the ellipse is the unit
-    // circle at the origin.
+    // circle at the origin. Scratch array, reused across calls (the
+    // concave recursion above returns before this point, so no nesting).
     const T = Ellipse_toMat2(e);
     const inv = Mat2_inverse(T);
-    const local = pts.map((p) =>
-        Mat2_transformPoint(inv, Vec2_sub(p, e.center)),
-    );
+    const local = scratchLocal;
+    local.length = pts.length;
+    for (var i = 0; i < pts.length; i++) {
+        const v = (local[i] ??= new Vec2());
+        scratchDelta.x = pts[i]!.x - e.center.x;
+        scratchDelta.y = pts[i]!.y - e.center.y;
+        const t = Mat2_transformPoint(inv, scratchDelta);
+        v.x = t.x;
+        v.y = t.y;
+    }
     // Closest point on the (filled) polygon to the origin.
     let closest: Vec2 | null = null,
         closestEdge = 0,
         closestD2 = Infinity;
     for (var i = 0; i < local.length; i++) {
-        const c =
-            local.length >= 2
-                ? closestOnSegment(
-                      new Vec2(0, 0),
-                      local[i]!,
-                      local[(i + 1) % local.length]!,
-                  ).point
-                : local[i]!;
-        const d2 = Vec2_dot(c, c);
+        const a = local[i]!,
+            b = local[(i + 1) % local.length]!;
+        const abx = b.x - a.x,
+            aby = b.y - a.y;
+        let t = (-a.x * abx - a.y * aby) / (abx * abx + aby * aby || 1);
+        t = max(0, min(1, t));
+        scratchDir.x = a.x + t * abx;
+        scratchDir.y = a.y + t * aby;
+        const d2 = Vec2_dot(scratchDir, scratchDir);
         if (d2 < closestD2) {
             closestD2 = d2;
-            closest = c;
+            closest = closest ??= new Vec2();
+            closest.x = scratchDir.x;
+            closest.y = scratchDir.y;
             closestEdge = i;
         }
     }
@@ -364,11 +426,7 @@ const collideEllipsePoly = (
     // the manifold normal flips (push polygon out the way it came).
     const insideSep =
         local.length >= 3
-            ? maxSeparation(
-                  local,
-                  [new Vec2(0, 0)],
-                  winding(local) < 0 ? 1 : -1,
-              )
+            ? maxSeparation(local, scratchOrigin, winding(local) < 0 ? 1 : -1)
             : null;
     const inside = insideSep !== null && insideSep.sep <= 0;
     if (!inside && dist > 1) return null;
@@ -389,7 +447,7 @@ const collideEllipsePoly = (
     // unit space. Outside: signed gap along the normal.
     const separation = inside
         ? -(1 - insideSep!.sep) *
-          (Vec2_length(Vec2_sub(pointWorld, e.center)) / (dist || 1))
+        (Vec2_length(Vec2_sub(pointWorld, e.center)) / (dist || 1))
         : Vec2_dot(Vec2_sub(pointWorld, surface), normal);
     if (!inside && separation > 0) return null;
     return single(normal, pointWorld, separation, szudzikPair(0, closestEdge));
@@ -440,7 +498,11 @@ const collideCompound = (
             : collideToManifold(other, temp);
         if (m) {
             // Namespace point ids by part so warm-start matching is stable.
-            for (const p of m.points) p.id = szudzikPair(i, p.id);
+            // Clone points: to prevent aliasing
+            for (const p of m.points) {
+                p.id = szudzikPair(i, p.id);
+                p.point = Vec2_clone(p.point);
+            }
             manifolds.push(m);
         }
     }

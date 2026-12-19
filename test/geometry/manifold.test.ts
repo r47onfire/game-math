@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { last } from "lib0/array";
 import {
-    collideToManifold,
     cached_collideToManifold,
+    collideToManifold,
     Manifold,
 } from "../../src/geometry/narrowphase/manifold";
 import { Circle } from "../../src/geometry/shape/Circle";
@@ -137,5 +138,19 @@ describe("collideToManifold", () => {
         expect(
             cached_collideToManifold(cache, 1, rect(0, 0, 5, 5), 2, b),
         ).toBeNull();
+    });
+});
+
+describe("temp-reuse aliasing", () => {
+    test("compound part points survive later part transforms", () => {
+        const compound = new CompoundShape(
+            [rect(0, 0, 10, 10), rect(20, 0, 10, 10)],
+            Mat23_fromTranslation(new Vec2(0, 90)),
+        );
+        const m = collideToManifold(compound, rect(0, 96, 100, 20));
+        const xs = m!.points.map((p) => p.point.x).sort((a, b) => a - b);
+        // Points from both feet, not both overwritten by the second part.
+        expect(xs[0]).toBeLessThan(10);
+        expect(last(xs)).toBeGreaterThan(20);
     });
 });

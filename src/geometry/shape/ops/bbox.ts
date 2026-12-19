@@ -3,6 +3,7 @@ import { cos, sin } from "../../../common";
 import {
     Vec2,
     Vec2_addComponents_m,
+    Vec2_clone,
     Vec2_copy,
     Vec2_subC_m,
 } from "../../../linearAlgebra";
@@ -98,29 +99,31 @@ export const Point_bbox: BboxDispatchTable[ShapeType.POINT] = (point, r) => {
         r.height = 0;
         return r;
     }
-    return new Rect(point.pt, 0, 0);
+    return new Rect(Vec2_clone(point.pt), 0, 0);
 };
 
 export const Polygon_bbox: BboxDispatchTable[ShapeType.POLYGON] = (
     polygon,
     r,
 ) => {
-    const p1 = new Vec2(Infinity);
-    const p2 = new Vec2(-Infinity);
+    let x1 = Infinity,
+        y1 = Infinity,
+        x2 = -Infinity,
+        y2 = -Infinity;
     for (const pt of polygon.pts) {
-        p1.x = min(p1.x, pt.x);
-        p2.x = max(p2.x, pt.x);
-        p1.y = min(p1.y, pt.y);
-        p2.y = max(p2.y, pt.y);
+        x1 = min(x1, pt.x);
+        x2 = max(x2, pt.x);
+        y1 = min(y1, pt.y);
+        y2 = max(y2, pt.y);
     }
     if (r) {
-        r.pos.x = p1.x;
-        r.pos.y = p1.y;
-        r.width = p2.x - p1.x;
-        r.height = p2.y - p1.y;
+        r.pos.x = x1;
+        r.pos.y = y1;
+        r.width = x2 - x1;
+        r.height = y2 - y1;
         return r;
     } else {
-        return new Rect(p1, p2.x - p1.x, p2.y - p1.y);
+        return new Rect(new Vec2(x1, y1), x2 - x1, y2 - y1);
     }
 };
 
@@ -141,6 +144,7 @@ export const Compound_bbox: BboxDispatchTable[ShapeType.COMPOUND] = (
 ) => {
     const out = r ?? new Rect(new Vec2(), 0, 0);
     let temp: Shape | undefined;
+    const partBox = new Rect(new Vec2(), 0, 0);
     let x1 = Infinity,
         y1 = Infinity,
         x2 = -Infinity,
@@ -148,6 +152,7 @@ export const Compound_bbox: BboxDispatchTable[ShapeType.COMPOUND] = (
     for (const part of compound.parts) {
         const b = Shape_bbox(
             (temp = Shape_transform(part, compound.transform, temp)),
+            partBox,
         );
         x1 = min(x1, b.pos.x);
         y1 = min(y1, b.pos.y);
