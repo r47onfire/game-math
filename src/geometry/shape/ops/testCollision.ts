@@ -14,7 +14,6 @@ import {
 } from "../../../linearAlgebra";
 import { deg2rad } from "../../../misc";
 import { Circle, Circle_UNIT_DISC } from "../Circle";
-import { CompoundShape } from "../CompoundShape";
 import { Ellipse, Ellipse_toMat2 } from "../Ellipse";
 import { Line } from "../Line";
 import { Polygon } from "../Polygon";

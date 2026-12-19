@@ -1,10 +1,9 @@
 import { sqrt } from "lib0/math";
+import { freeze } from "lib0/object.js";
 import { atan2, cos, sin, tan } from "../common";
 import { deg2rad, rad2deg } from "../misc";
 import { Mat2 } from "./Mat2";
 import { Vec2 } from "./Vec2";
-import { freeze } from "lib0/object.js";
-import { Mat4 } from "./Mat4";
 
 export class Mat23 {
     // 2x3 matrix, 2 rows and 3 columns, the last row is implicitly (0, 0, 1)

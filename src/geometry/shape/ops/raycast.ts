@@ -181,9 +181,9 @@ export const Line_raycast: RaycastDispatchTable[ShapeType.LINE] = (
 };
 
 export const Point_raycast: RaycastDispatchTable[ShapeType.POINT] = (
-    point,
-    origin,
-    direction,
+    _point,
+    _origin,
+    _direction,
 ) => {
     // TODO: if it's a direct hit, return the point
     // but normal will be undefined???

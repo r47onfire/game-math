@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import {
-    LinkedList,
-    LinkedList_toArray,
     LinkedList_fromArray,
     LinkedList_popN,
+    LinkedList_toArray,
 } from "../../src/dsa/linkedList";
 
 test("linked list from array to array roundtrips", () => {

@@ -93,7 +93,7 @@ export const triangulate = (pts: Vec2[], out: number[] = []): number[] => {
     let prevIdx = scratchPrevIdx;
     nextIdx.length = len;
     prevIdx.length = len;
-    for (var i = 0; i < len; i++) {
+    for (let i = 0; i < len; i++) {
         nextIdx[i] = i + 1;
         prevIdx[i] = i - 1;
     }
@@ -115,7 +115,7 @@ export const triangulate = (pts: Vec2[], out: number[] = []): number[] => {
             concaveIndices.add(i);
         else concaveIndices.delete(i);
     };
-    for (var i = 0; i < pts.length; i++) updateVertexConvexity(i);
+    for (let i = 0; i < pts.length; i++) updateVertexConvexity(i);
 
     let nVertices = pts.length,
         current = 0,

@@ -6,7 +6,9 @@ import {
     Mat2_transpose,
     Vec2,
     Vec2_add,
+    Vec2_addComponents_m,
     Vec2_clone,
+    Vec2_copy,
     Vec2_dot,
     Vec2_length,
     Vec2_scale_sv,
@@ -392,7 +394,7 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
     if (pts.length >= 3 && !isConvex(pts)) {
         const indices = triangulate(pts);
         const manifolds: Manifold[] = [];
-        for (var i = 0; i < indices.length; i += 3) {
+        for (let i = 0; i < indices.length; i += 3) {
             const m = collideEllipsePoly(e, [
                 pts[indices[i]!]!,
                 pts[indices[i + 1]!]!,
@@ -409,33 +411,30 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
     const inv = Mat2_inverse(T);
     const local = scratchLocal;
     local.length = pts.length;
-    for (var i = 0; i < pts.length; i++) {
+    for (let i = 0; i < pts.length; i++) {
         const v = (local[i] ??= new Vec2());
         scratchDelta.x = pts[i]!.x - e.center.x;
         scratchDelta.y = pts[i]!.y - e.center.y;
         const t = Mat2_transformPoint(inv, scratchDelta);
-        v.x = t.x;
-        v.y = t.y;
+        Vec2_copy(v, t);
     }
     // Closest point on the (filled) polygon to the origin.
     let closest: Vec2 | null = null,
         closestEdge = 0,
         closestD2 = Infinity;
-    for (var i = 0; i < local.length; i++) {
+    for (let i = 0; i < local.length; i++) {
         const a = local[i]!,
             b = local[(i + 1) % local.length]!;
         const abx = b.x - a.x,
             aby = b.y - a.y;
         let t = (-a.x * abx - a.y * aby) / (abx * abx + aby * aby || 1);
-        t = max(0, min(1, t));
-        scratchDir.x = a.x + t * abx;
-        scratchDir.y = a.y + t * aby;
+        t = clamp(t, 0, 1);
+        Vec2_addComponents_m(a, t * abx, t * aby, scratchDir);
         const d2 = Vec2_dot(scratchDir, scratchDir);
         if (d2 < closestD2) {
             closestD2 = d2;
-            closest = closest ??= new Vec2();
-            closest.x = scratchDir.x;
-            closest.y = scratchDir.y;
+            closest ??= new Vec2();
+            Vec2_copy(scratchDir, closest);
             closestEdge = i;
         }
     }

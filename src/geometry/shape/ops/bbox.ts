@@ -5,6 +5,7 @@ import {
     Vec2_addComponents_m,
     Vec2_clone,
     Vec2_copy,
+    Vec2_set,
     Vec2_subC_m,
 } from "../../../linearAlgebra";
 import { deg2rad } from "../../../misc";
@@ -102,31 +103,29 @@ export const Point_bbox: BboxDispatchTable[ShapeType.POINT] = (point, r) => {
     return new Rect(Vec2_clone(point.pt), 0, 0);
 };
 
+export const Points_bbox = (pts: Vec2[], out?: Rect) => {
+    if (!out) out = new Rect(new Vec2(), 0, 0);
+    let x0 = Infinity,
+        y0 = Infinity,
+        x1 = -Infinity,
+        y1 = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+        const p = pts[i]!;
+        if (p.x < x0) x0 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.x > x1) x1 = p.x;
+        if (p.y > y1) y1 = p.y;
+    }
+    Vec2_set(out.pos, x0, y0);
+    out.width = x1 - x0;
+    out.height = y1 - y0;
+    return out;
+};
+
 export const Polygon_bbox: BboxDispatchTable[ShapeType.POLYGON] = (
     polygon,
     r,
-) => {
-    let x1 = Infinity,
-        y1 = Infinity,
-        x2 = -Infinity,
-        y2 = -Infinity;
-    for (let i = 0; i < polygon.pts.length; i++) {
-        const pt = polygon.pts[i]!;
-        x1 = min(x1, pt.x);
-        x2 = max(x2, pt.x);
-        y1 = min(y1, pt.y);
-        y2 = max(y2, pt.y);
-    }
-    if (r) {
-        r.pos.x = x1;
-        r.pos.y = y1;
-        r.width = x2 - x1;
-        r.height = y2 - y1;
-        return r;
-    } else {
-        return new Rect(new Vec2(x1, y1), x2 - x1, y2 - y1);
-    }
-};
+) => Points_bbox(polygon.pts, r);
 
 export const Rect_bbox: BboxDispatchTable[ShapeType.RECTANGLE] = (rect, r) => {
     if (r) {

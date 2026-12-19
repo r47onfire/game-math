@@ -149,7 +149,7 @@ export const Color_toHSL = (c: Color): [h: number, s: number, l: number] => {
     const max_ = max(r, max(g, b)),
         min_ = min(r, min(g, b));
     let h = (max_ + min_) / 2;
-    let s = h;
+    let s;
     const l = h;
     if (max_ == min_) {
         h = s = 0;

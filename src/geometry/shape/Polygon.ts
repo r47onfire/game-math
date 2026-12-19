@@ -2,7 +2,6 @@ import { last } from "lib0/array";
 import {
     Vec2,
     Vec2_clone,
-    Vec2_copy,
     Vec2_cross,
     Vec2_dot,
     Vec2_length_squared,
@@ -10,9 +9,9 @@ import {
     Vec2_sub,
     Vec2_sub_m,
 } from "../../linearAlgebra";
+import { Line } from "./Line";
 import { ShapeType, TaggedWithShape } from "./Shape";
 import { Line_raycast } from "./ops";
-import { Line } from "./Line";
 
 export class Polygon implements TaggedWithShape {
     readonly type = ShapeType.POLYGON;
@@ -24,7 +23,7 @@ export class Polygon implements TaggedWithShape {
         }
         this.pts = pts.map(Vec2_clone) as [Vec2, Vec2, Vec2, ...Vec2[]];
         // const center = this.center = new Vec2();
-        // for (var i = 1; i < pts.length; i++) {
+        // for (let i = 1; i < pts.length; i++) {
         //     Vec2_add_m(center, pts[i]!, center);
         // }
         // Vec2_scale_sv_m(center, 1 / pts.length, center);

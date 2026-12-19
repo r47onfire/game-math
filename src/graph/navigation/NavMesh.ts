@@ -74,9 +74,9 @@ class NavPolygon {
 
     // https://web.archive.org/web/20130126163405/http://geomalgorithms.com/a03-_inclusion.html
     /*contains(x: number, y: number) {
-        var wn = 0;
+        let wn = 0;
 
-        for (var edge of this._edges) {
+        for (let edge of this._edges) {
             if (edge.a.y <= y) {
                 if (edge.b.y > y) {
                     if (edge.isLeft(x, y) > 0) {

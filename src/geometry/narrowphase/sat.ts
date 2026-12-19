@@ -36,14 +36,14 @@ export const sat = (p1: Polygon, p2: Polygon): SatResult | null => {
             const axisProj = Vec2_unit_i(Vec2_normal(Vec2_sub(b, a)));
             let min1 = Infinity;
             let max1 = -Infinity;
-            for (var k = 0; k < p1.pts.length; k++) {
+            for (let k = 0; k < p1.pts.length; k++) {
                 const q = Vec2_dot(p1.pts[k]!, axisProj);
                 min1 = min(min1, q);
                 max1 = max(max1, q);
             }
             let min2 = Infinity;
             let max2 = -Infinity;
-            for (var k = 0; k < p2.pts.length; k++) {
+            for (let k = 0; k < p2.pts.length; k++) {
                 const q = Vec2_dot(p2.pts[k]!, axisProj);
                 min2 = min(min2, q);
                 max2 = max(max2, q);

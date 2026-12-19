@@ -45,7 +45,7 @@ export class DecisionNode {
             if (this.#totalWeight) {
                 const dice = Random_floatBelow(random, this.#totalWeight);
                 let sum = 0;
-                for (var node of this.#children) {
+                for (const node of this.#children) {
                     sum += (node as WeightedDecisionNode).weight;
                     if (dice < sum) {
                         return node.evaluate(answers, random);
@@ -55,7 +55,7 @@ export class DecisionNode {
             // We need to evaluate until a node asserts true
             else {
                 const value = answers[this.#attribute];
-                for (var node of this.#children) {
+                for (const node of this.#children) {
                     if (node.assert(value)) {
                         return node.evaluate(answers, random);
                     }
@@ -65,7 +65,7 @@ export class DecisionNode {
         throw new Error("Corrupted decision tree");
     }
 
-    assert(value: any): boolean {
+    assert(_value: any): boolean {
         return false;
     }
 }
@@ -104,7 +104,7 @@ class WeightedDecisionNode extends DecisionNode {
         this.weight = weight;
     }
 
-    assert(value: any): boolean {
+    assert(_value: any): boolean {
         return false;
     }
 }
@@ -198,7 +198,7 @@ export const DecisionTree_fromExamples = (
         const a = attributes.filter((_, i) => i != index);
         data = data.filter((_, i) => i != index);
         // Create a branch for each possible value of the attribute
-        for (var value of values) {
+        for (const value of values) {
             // Only filter the outcome for now, if the entropy is small, we will create a leaf
             const o = outcomes.filter(
                 (_, index) => attributeColumn[index] === value,

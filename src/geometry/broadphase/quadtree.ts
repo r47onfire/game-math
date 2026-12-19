@@ -79,14 +79,14 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         if (this.nodes.length > 0) {
             let count = this.#objects.length;
             let allLeaves = true;
-            for (var i = 0; i < 4; i++) {
+            for (let i = 0; i < 4; i++) {
                 this.nodes[i]!.#merge();
                 allLeaves &&= this.nodes[i]!.#isLeaf;
                 count += this.nodes[i]!.#objects.length;
             }
 
             if (allLeaves && count <= this.maxObjects) {
-                for (var i = 0; i < 4; i++) {
+                for (let i = 0; i < 4; i++) {
                     this.#objects.push(...this.nodes[i]!.#objects);
                 }
                 this.nodes = [];
@@ -223,13 +223,13 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
      * @returns A set of objects potentially intersecting the rectangle
      */
     retrieve(rect: Rect, retrieveCb: (obj: T) => boolean): void {
-        for (var i = 0; i < this.#objects.length; i++) {
+        for (let i = 0; i < this.#objects.length; i++) {
             retrieveCb(this.#objects[i]!);
         }
 
         if (this.nodes.length) {
             const indices = this.#getQuadrants(rect);
-            for (var i = 0; i < indices.length; i++) {
+            for (let i = 0; i < indices.length; i++) {
                 this.nodes[indices[i]!]!.retrieve(rect, retrieveCb);
             }
         }
@@ -284,7 +284,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
      * @param root - The tree root, since insertion happens from the root
      */
     updateNode(orphans: [T, Rect][], dataCB: BroadphaseDataCallback<T>) {
-        var i = 0;
+        let i = 0;
         while (i < this.#objects.length) {
             const obj = this.#objects[i]!;
             // Check if this world area changed since last frame
@@ -328,7 +328,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
             i++;
         }
         // Update sub quadrants
-        for (var i = 0; i < this.nodes.length; i++) {
+        for (let i = 0; i < this.nodes.length; i++) {
             this.nodes[i]!.updateNode(orphans, dataCB);
         }
     }
@@ -338,11 +338,11 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         const orphans: [T, Rect][] = [];
         this.updateNode(orphans, dataCB);
         // Reinsert all objects that were removed because they went outside the bounds of their quadrant
-        for (var i = 0; i < orphans.length; i++) {
+        for (let i = 0; i < orphans.length; i++) {
             this.insert(orphans[i]![0], orphans[i]![1]);
         }
         // Insert all the objects that are new
-        for (var i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
+        for (let i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
             const obj = this.#objectsToAddOnNextUpdate[i]!;
             const bbox = dataCB(obj, undefined);
             if (!bbox) continue;
@@ -376,10 +376,10 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         pairCb: (obj1: T, obj2: T) => void,
     ) {
         // The objects in this node potentially collide with each other
-        for (var i = 0; i < this.#objects.length; i++) {
+        for (let i = 0; i < this.#objects.length; i++) {
             if (!checkCB(this.#objects[i]!)) continue;
             // Note that we don't create doubles, since j = i + 1
-            for (var j = i + 1; j < this.#objects.length; j++) {
+            for (let j = i + 1; j < this.#objects.length; j++) {
                 if (checkCB(this.#objects[j]!)) {
                     pairCb(this.#objects[i]!, this.#objects[j]!);
                 }
@@ -387,10 +387,10 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         }
 
         // The objects in this node potentially collide with ancestor objects
-        for (var i = 0; i < this.#objects.length; i++) {
+        for (let i = 0; i < this.#objects.length; i++) {
             if (!checkCB(this.#objects[i]!)) continue;
             // Note that we don't create doubles, since the lists are disjoint
-            for (var j = 0; j < ancestorObjects.length; j++) {
+            for (let j = 0; j < ancestorObjects.length; j++) {
                 if (checkCB(ancestorObjects[j]!)) {
                     pairCb(this.#objects[i]!, ancestorObjects[j]!);
                 }
@@ -401,7 +401,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         if (this.nodes.length) {
             // Add the local objects to the ancestors
             ancestorObjects = ancestorObjects.concat(this.#objects);
-            for (var i = 0; i < this.nodes.length; i++) {
+            for (let i = 0; i < this.nodes.length; i++) {
                 this.nodes[i]!.#gatherPairs(ancestorObjects, checkCB, pairCb);
             }
         }
@@ -563,11 +563,11 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
         const orphans: [T, Rect][] = [];
         this.#root.updateNode(orphans, dataCB);
         // Reinsert all objects that were removed because they went outside the bounds of their quadrant
-        for (var i = 0; i < orphans.length; i++) {
+        for (let i = 0; i < orphans.length; i++) {
             this.add(orphans[i]![0]);
         }
         // Insert all the objects that are new
-        for (var i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
+        for (let i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
             const obj = this.#objectsToAddOnNextUpdate[i]!;
             const bbox = dataCB(obj, undefined);
             if (!bbox) continue;

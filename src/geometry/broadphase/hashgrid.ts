@@ -72,12 +72,12 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
             if (!newBbox) continue;
             this.#objectToShape.set(obj, newBbox);
             // Retrieve the old hashes
-            for (var i = 0; i < oldHashes.length; i++) {
+            for (let i = 0; i < oldHashes.length; i++) {
                 oldSet.add(oldHashes[i]!);
             }
             // Get the hashes of the updated world bbox
             const newHashes = this.#hashRect(newBbox);
-            for (var i = 0; i < newHashes.length; i++) {
+            for (let i = 0; i < newHashes.length; i++) {
                 newSet.add(newHashes[i]!);
             }
             // Check if there is a difference between old and new hashes
@@ -92,7 +92,7 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
                 });
                 // Replace the hashes
                 oldHashes.length = 0;
-                for (var i = 0; i < newHashes.length; i++) {
+                for (let i = 0; i < newHashes.length; i++) {
                     oldHashes.push(newHashes[i]!);
                 }
             }
@@ -100,7 +100,7 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
             newSet.clear();
         }
         // add all new things
-        for (var i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
+        for (let i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
             const obj = this.#objectsToAddOnNextUpdate[i]!;
             const bbox = dataCB(obj, undefined);
             if (!bbox) continue;
@@ -110,7 +110,7 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
             }
             // Add the object to all cells covered by its bbox
             const hashes = this.#hashRect(bbox);
-            for (var i = 0; i < hashes.length; i++) {
+            for (let i = 0; i < hashes.length; i++) {
                 this.#addObjectToGridByHash(obj, hashes[i]!);
             }
             this.#hashesForObject.set(obj, hashes);
@@ -148,10 +148,10 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
         const hashes = this.#hashRect(rect);
         // Collect the objects inside the cells
         const hits = new Set<T>();
-        for (var i = 0; i < hashes.length; i++) {
+        for (let i = 0; i < hashes.length; i++) {
             const cell = this.#grid[hashes[i]!];
             if (cell) {
-                for (var i = 0; i < cell.length; i++) {
+                for (let i = 0; i < cell.length; i++) {
                     const obj = cell[i]!;
                     if (!hits.has(obj)) {
                         hits.add(obj);

@@ -277,7 +277,7 @@ export const Matrix_transpose = (m: Matrix): Matrix => {
         // special case for row / column vector: do nothing
     } else if (r == c) {
         // special case for square matrix
-        for (var i = 0; i < r; i++) {
+        for (let i = 0; i < r; i++) {
             for (let j = i + 1; j < r; j++) {
                 const a = i * r + j;
                 const b = j * r + i;
@@ -289,7 +289,7 @@ export const Matrix_transpose = (m: Matrix): Matrix => {
     } else {
         const order = _getPermuter(r, c);
         const temp = new Float32Array(m.data);
-        for (var i = 0; i < order.length; i++) {
+        for (let i = 0; i < order.length; i++) {
             m.data[i] = temp[order[i]!]!;
         }
     }
@@ -311,8 +311,8 @@ export const Matrix_dump = (m: Matrix): string => {
 const zipsize = (m1: Matrix, l: Matrix[]) => {
     let w = m1.cols,
         h = m1.rows,
-        i = 0,
-        len1 = l.length;
+        i = 0;
+    const len1 = l.length;
     for (; i < len1; i++) {
         w = max(l[i]!.cols, w);
         h = max(l[i]!.rows, h);
