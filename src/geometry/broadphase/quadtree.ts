@@ -2,11 +2,15 @@ import type { BroadphaseAlgorithm, BroadphaseDataCallback } from ".";
 import { Vec2, Vec2_subC } from "../../linearAlgebra";
 import { Rect } from "../shape";
 
-const enum Quadrant { NW = 0, NE = 1, SE = 2, SW = 3, NONE = -1 }
+const enum Quadrant {
+    NW = 0,
+    NE = 1,
+    SE = 2,
+    SW = 3,
+    NONE = -1,
+}
 
-/**
- * A quadtree structure
- */
+/** A quadtree structure */
 export class Quadtree<T> implements BroadphaseAlgorithm<T> {
     readonly bounds: Rect;
     readonly maxObjects: number;
@@ -20,9 +24,12 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Creates a new quadtree
+     *
      * @param bounds - The bounds of this node.
-     * @param maxObjects - The maximum amount of objects before triggering a split.
-     * @param maxLevels - The maximum amount of levels before no more splits are made.
+     * @param maxObjects - The maximum amount of objects before triggering a
+     *   split.
+     * @param maxLevels - The maximum amount of levels before no more splits are
+     *   made.
      * @param level - The current level.
      */
     constructor(
@@ -37,16 +44,12 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         this.level = level;
     }
 
-    /**
-     * True if this node is a leaf node.
-     */
+    /** True if this node is a leaf node. */
     get #isLeaf() {
         return this.nodes.length === 0;
     }
 
-    /**
-     * Splits the node, but doesn't redistribute objects
-     */
+    /** Splits the node, but doesn't redistribute objects */
     subdivide() {
         const level = this.level + 1;
         const width = this.bounds.width / 2;
@@ -71,9 +74,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         }
     }
 
-    /**
-     * Tries to merge and collapse nodes which are no longer overpopulated.
-     */
+    /** Tries to merge and collapse nodes which are no longer overpopulated. */
     #merge() {
         if (this.nodes.length > 0) {
             var count = this.#objects.length;
@@ -94,14 +95,16 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
     }
 
     /**
-     * Returns the quadrant this rect fits in or -1 if it doesn't fit any quadrant
-     * @param rect - The rect to test with.
+     * Returns the quadrant this rect fits in or -1 if it doesn't fit any
+     * quadrant
      *
-     * @returns The index of the quadrant fitting the rect completely, or -1 if none.
+     * @param rect - The rect to test with.
+     * @returns The index of the quadrant fitting the rect completely, or -1 if
+     *   none.
      */
     #getQuadrant(rect: Rect): Quadrant {
-        const boundsCenterX = this.bounds.pos.x + (this.bounds.width / 2);
-        const boundsCenterY = this.bounds.pos.y + (this.bounds.height / 2);
+        const boundsCenterX = this.bounds.pos.x + this.bounds.width / 2;
+        const boundsCenterY = this.bounds.pos.y + this.bounds.height / 2;
         // West - If the right side is left of the center
         if (rect.pos.x + rect.width < boundsCenterX) {
             // Northwest - If the bottom side is above the center
@@ -129,13 +132,14 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Returns the quadrants this rect intersects
-     * @param rect - The rect to test with. Note that this rect is assumed to be within the node.
      *
-     * @returns the list of quadrant indices
+     * @param rect - The rect to test with. Note that this rect is assumed to be
+     *   within the node.
+     * @returns The list of quadrant indices
      */
     #getQuadrants(rect: Rect): Quadrant[] {
-        const boundsCenterX = this.bounds.pos.x + (this.bounds.width / 2);
-        const boundsCenterY = this.bounds.pos.y + (this.bounds.height / 2);
+        const boundsCenterX = this.bounds.pos.x + this.bounds.width / 2;
+        const boundsCenterY = this.bounds.pos.y + this.bounds.height / 2;
         const quadrants: number[] = [];
 
         // West - The left side is left of the center
@@ -165,6 +169,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Inserts the object with the given rectangle
+     *
      * @param obj - The object to add
      * @param bbox - The bounding box of the object
      */
@@ -181,8 +186,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
                     const index = this.#getQuadrant(bbox);
                     if (index !== Quadrant.NONE) {
                         this.nodes[index]!.insert(obj, bbox);
-                    }
-                    else {
+                    } else {
                         this.#objects[j++] = obj;
                     }
                 }
@@ -205,6 +209,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Add the object
+     *
      * @param obj - The object to add
      */
     add(obj: T) {
@@ -213,8 +218,8 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Retrieves all objects potentially intersecting the rectangle
-     * @param rect - The rect to test with
      *
+     * @param rect - The rect to test with
      * @returns A set of objects potentially intersecting the rectangle
      */
     retrieve(rect: Rect, retrieveCb: (obj: T) => boolean): void {
@@ -232,9 +237,10 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Removes the object
+     *
      * @param obj - The object to remove
      * @param fast - No node collapse if true
-     * @returns true if it was removed
+     * @returns True if it was removed
      */
     remove(obj: T, fast = false): boolean {
         var index = this.#objects.indexOf(obj);
@@ -260,18 +266,21 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * True if the rectangle is completely outside this node's bounds
+     *
      * @param bbox - The bounding box to test
      */
     #isInside(bbox: Rect) {
-        return bbox.pos.x >= this.bounds.pos.x
-            && bbox.pos.y >= this.bounds.pos.y
-            && bbox.pos.x + bbox.width <= this.bounds.pos.x + this.bounds.width
-            && bbox.pos.y + bbox.height
-            <= this.bounds.pos.y + this.bounds.height;
+        return (
+            bbox.pos.x >= this.bounds.pos.x &&
+            bbox.pos.y >= this.bounds.pos.y &&
+            bbox.pos.x + bbox.width <= this.bounds.pos.x + this.bounds.width &&
+            bbox.pos.y + bbox.height <= this.bounds.pos.y + this.bounds.height
+        );
     }
 
     /**
      * Updates all objects in this node and the objects of its children
+     *
      * @param root - The tree root, since insertion happens from the root
      */
     updateNode(orphans: [T, Rect][], dataCB: BroadphaseDataCallback<T>) {
@@ -306,8 +315,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
                 orphans.push([obj, newBbox]);
                 this.#objects.splice(i, 1);
                 continue; // Don't increase i, the object at i was removed
-            }
-            else if (this.nodes.length > 0) {
+            } else if (this.nodes.length > 0) {
                 // If the object fits in a quadrant, remove it and add it to the quadrant
                 const index = this.#getQuadrant(newBbox);
                 if (index !== Quadrant.NONE) {
@@ -325,9 +333,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         }
     }
 
-    /**
-     * Update this tree
-     */
+    /** Update this tree */
     update(dataCB: BroadphaseDataCallback<T>) {
         const orphans: [T, Rect][] = [];
         this.updateNode(orphans, dataCB);
@@ -346,9 +352,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         }
     }
 
-    /**
-     * Clears this node and collapses it
-     */
+    /** Clears this node and collapses it */
     clear() {
         this.#objects.length = 0;
 
@@ -362,6 +366,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Gathers all collision pairs in this node and child nodes
+     *
      * @param ancestorObjects - Objects in one of the node's ancestors
      * @param pairs - The pairs being gathered
      */
@@ -413,11 +418,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
 export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
     #root: Quadtree<T>;
     #objectsToAddOnNextUpdate: T[] = [];
-    constructor(
-        bounds: Rect,
-        maxObjects: number = 8,
-        maxLevels: number = 4,
-    ) {
+    constructor(bounds: Rect, maxObjects: number = 8, maxLevels: number = 4) {
         this.#root = new Quadtree(bounds, maxObjects, maxLevels, 0);
     }
 
@@ -434,27 +435,27 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
         const rootbounds = this.#root.bounds;
         const isLeft = bbox.pos.x < rootbounds.pos.x;
         // Note: Even though an object can be so large that it extends to the right as well, we prioritize left
-        const isRight = !isLeft
-            && bbox.pos.x + bbox.width
-            > rootbounds.pos.x + rootbounds.width;
+        const isRight =
+            !isLeft &&
+            bbox.pos.x + bbox.width > rootbounds.pos.x + rootbounds.width;
         const isCenter = !(isLeft || isRight);
         const isTop = bbox.pos.y < rootbounds.pos.y;
         // Note: Even though an object can be so large that it extends to the bottom as well, we prioritize top
-        const isBottom = !isTop
-            && bbox.pos.y + bbox.height
-            > rootbounds.pos.y + rootbounds.height;
+        const isBottom =
+            !isTop &&
+            bbox.pos.y + bbox.height > rootbounds.pos.y + rootbounds.height;
         const isMiddle = !(isTop || isBottom);
         if (isTop && (isLeft || isCenter)) {
-            /**
-             * X X O => N N
-             * O O O    N O
-             * O O O
-             */
+            /** X X O => N N O O O N O O O O */
             // Create new root
             const node = new Quadtree<T>(
                 // New bounds
                 new Rect(
-                    Vec2_subC(rootbounds.pos, rootbounds.width, rootbounds.height),
+                    Vec2_subC(
+                        rootbounds.pos,
+                        rootbounds.width,
+                        rootbounds.height,
+                    ),
                     rootbounds.width * 2,
                     rootbounds.height * 2,
                 ),
@@ -472,20 +473,15 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
 
             // Retry
             return this.#addAndMaybeResize(obj, bbox);
-        }
-        else if (isLeft && (isMiddle || isBottom)) {
-            /**
-             * O O O => N O
-             * X O O    N N
-             * X O O
-             */
+        } else if (isLeft && (isMiddle || isBottom)) {
+            /** O O O => N O X O O N N X O O */
             // Create new root
             const node = new Quadtree<T>(
                 // New bounds
                 new Rect(
                     Vec2_subC(rootbounds.pos, rootbounds.width, 0),
                     rootbounds.width * 2,
-                    rootbounds.height * 2
+                    rootbounds.height * 2,
                 ),
                 this.#root.maxObjects,
                 this.#root.maxLevels,
@@ -501,20 +497,15 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
 
             // Retry
             return this.#addAndMaybeResize(obj, bbox);
-        }
-        else if (isRight && (isTop || isMiddle)) {
-            /**
-             * O O X => N N
-             * O O X    O N
-             * O O O
-             */
+        } else if (isRight && (isTop || isMiddle)) {
+            /** O O X => N N O O X O N O O O */
             // Create new root
             const node = new Quadtree<T>(
                 // New bounds
                 new Rect(
                     Vec2_subC(rootbounds.pos, 0, rootbounds.height),
                     rootbounds.width * 2,
-                    rootbounds.height * 2
+                    rootbounds.height * 2,
                 ),
                 this.#root.maxObjects,
                 this.#root.maxLevels,
@@ -530,20 +521,15 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
 
             // Retry
             return this.#addAndMaybeResize(obj, bbox);
-        }
-        else if (isBottom && (isCenter || isRight)) {
-            /**
-             * O O O => O N
-             * O O O    N N
-             * O X X
-             */
+        } else if (isBottom && (isCenter || isRight)) {
+            /** O O O => O N O O O N N O X X */
             // Create new root
             const node = new Quadtree<T>(
                 // New bounds
                 new Rect(
                     rootbounds.pos,
                     rootbounds.width * 2,
-                    rootbounds.height * 2
+                    rootbounds.height * 2,
                 ),
                 this.#root.maxObjects,
                 this.#root.maxLevels,
@@ -559,8 +545,7 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
 
             // Retry
             return this.add(obj);
-        }
-        else {
+        } else {
             this.#root.insert(obj, bbox);
         }
     }
@@ -593,7 +578,8 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
     }
 
     iterPairs(
-        checkCB: (obj: T) => boolean, pairCb: (obj1: T, obj2: T) => void,
+        checkCB: (obj: T) => boolean,
+        pairCb: (obj1: T, obj2: T) => void,
     ): void {
         this.#root.iterPairs(checkCB, pairCb);
     }
@@ -625,8 +611,7 @@ export const makeQuadtree = <T>(
             maxObjects,
             maxLevels,
         );
-    }
-    else {
+    } else {
         return new Quadtree<T>(
             new Rect(pos, width, height),
             maxObjects,
@@ -634,4 +619,4 @@ export const makeQuadtree = <T>(
             0,
         );
     }
-}
+};

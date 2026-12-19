@@ -24,7 +24,9 @@ export class NavGrid implements Graph {
         width: number,
         height: number,
         isConnected: (a: number, b: number) => boolean,
-        diagonals = false, tileWidth = 1, tileHeight = 1,
+        diagonals = false,
+        tileWidth = 1,
+        tileHeight = 1,
     ) {
         this.#columns = width;
         this.#rows = height;
@@ -34,7 +36,9 @@ export class NavGrid implements Graph {
         this.#connMap = new Array(this.#columns * this.#rows).fill(-1);
         this.#isConnected = isConnected;
 
-        buildConnectivityMap(this).forEach((index, node) => this.#connMap[node] = index);
+        buildConnectivityMap(this).forEach(
+            (index, node) => (this.#connMap[node] = index),
+        );
     }
 
     #getTile(x: number, y: number): number {
@@ -91,7 +95,7 @@ export class NavGrid implements Graph {
             }
         }
 
-        return neighbors.filter(other => this.#isConnected(tile, other));
+        return neighbors.filter((other) => this.#isConnected(tile, other));
     }
 
     travelCost(a: number, b: number) {
@@ -112,8 +116,12 @@ export class NavGrid implements Graph {
         // Tiles are not within the grid
         const maxNode = this.#columns * this.#rows;
         if (
-            start === null || goal === null || start < 0 || start >= maxNode
-            || goal < 0 || goal >= maxNode
+            start === null ||
+            goal === null ||
+            start < 0 ||
+            start >= maxNode ||
+            goal < 0 ||
+            goal >= maxNode
         ) {
             return [];
         }
@@ -131,10 +139,7 @@ export class NavGrid implements Graph {
         return [start, ...aStarSearch(this, start, goal), goal];
     }
 
-    getWaypointPath(
-        start: Vec2,
-        goal: Vec2,
-    ): Vec2[] {
+    getWaypointPath(start: Vec2, goal: Vec2): Vec2[] {
         const path = this.getPath(
             this.#getTile(start.x, start.y),
             this.#getTile(goal.x, goal.y),
@@ -149,10 +154,15 @@ export class NavGrid implements Graph {
         const dy = floor(this.#tileHeight / 2);
         return [
             start,
-            ...path.slice(1, -1).map(tile => new Vec2(
-                this.#getTileX(tile) * this.#tileWidth + dx,
-                this.#getTileY(tile) * this.#tileWidth + dy,
-            )),
+            ...path
+                .slice(1, -1)
+                .map(
+                    (tile) =>
+                        new Vec2(
+                            this.#getTileX(tile) * this.#tileWidth + dx,
+                            this.#getTileY(tile) * this.#tileWidth + dy,
+                        ),
+                ),
             goal,
         ];
     }

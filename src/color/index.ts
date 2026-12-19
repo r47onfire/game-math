@@ -22,31 +22,27 @@ export class Color {
 
 export const Color_fromArray = (arr: [number, number, number]) => {
     return new Color(arr[0], arr[1], arr[2]);
-}
+};
 
 /**
  * Create color from hex literal.
  *
  * @example
- * ```js
- * Color.fromHex(0xfcef8d)
- * ```
+ *     ```js
+ *     Color.fromHex(0xfcef8d);
+ *     ```
  */
 export const Color_fromHexN = (hex: number) => {
-    return new Color(
-        (hex >> 16) & 0xff,
-        (hex >> 8) & 0xff,
-        (hex >> 0) & 0xff,
-    );
-}
+    return new Color((hex >> 16) & 0xff, (hex >> 8) & 0xff, (hex >> 0) & 0xff);
+};
 /**
  * Create color from hex string.
  *
  * @example
- * ```js
- * Color.fromHex("#5ba675")
- * Color.fromHex("d46eb3")
- * ```
+ *     ```js
+ *     Color.fromHex("#5ba675");
+ *     Color.fromHex("d46eb3");
+ *     ```
  */
 export const Color_fromHexStr = (hex: string) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -58,7 +54,7 @@ export const Color_fromHexStr = (hex: string) => {
         parseInt(result[2]!, 16),
         parseInt(result[3]!, 16),
     );
-}
+};
 
 // TODO: use range of [0, 360] [0, 100] [0, 100]?
 export const Color_fromHSL = (h: number, s: number, l: number) => {
@@ -81,38 +77,30 @@ export const Color_fromHSL = (h: number, s: number, l: number) => {
     const g = hue2rgb(p, q, h);
     const b = hue2rgb(p, q, h - 1 / 3);
 
-    return new Color(
-        round(r * 255),
-        round(g * 255),
-        round(b * 255),
-    );
-}
+    return new Color(round(r * 255), round(g * 255), round(b * 255));
+};
 
 /**
  * Create a color from a CSS color name
  *
- * @param cssColor - The color name.
- *
  * @example
- * ```js
- * loadHappy();
+ *     ```js
+ *     loadHappy();
  *
- * add([
- *     rect(512, 512, {
- *         radius: [0, 96, 96, 96]
- *     }),
- *     color("#663399"),
- *     pos(40, 40),
- * ]);
+ *     add([
+ *         rect(512, 512, {
+ *             radius: [0, 96, 96, 96],
+ *         }),
+ *         color("#663399"),
+ *         pos(40, 40),
+ *     ]);
  *
- * add([
- *     text("css", { size: 192, font: "happy" }),
- *     pos(90, 310)
- * ]);
- * ```
+ *     add([text("css", { size: 192, font: "happy" }), pos(90, 310)]);
+ *     ```
  *
- * @static
+ * @param cssColor - The color name.
  * @returns The color.
+ * @static
  * @experimental This feature is in experimental phase, it will be fully released in v3001.1.0
  */
 export const Color_fromCSS = (cssColor: CSSColorKeywords) => {
@@ -120,7 +108,7 @@ export const Color_fromCSS = (cssColor: CSSColorKeywords) => {
     if (!color) throw new Error("Invalid CSS color name " + cssColor);
 
     return Color_fromHexStr(color);
-}
+};
 
 export const COLOR_RED = /* @__PURE__ */ freeze(new Color(255, 0, 0));
 export const COLOR_GREEN = /* @__PURE__ */ freeze(new Color(0, 255, 0));
@@ -133,34 +121,34 @@ export const COLOR_BLACK = /* @__PURE__ */ freeze(new Color(0, 0, 0));
 
 export const Color_clone = (c: Color): Color => {
     return new Color(c.r, c.g, c.b);
-}
+};
 
 /** Lighten the color (adds RGB by n). */
 export const Color_lighten = (c: Color, a: number): Color => {
     return new Color(c.r + a, c.g + a, c.b + a);
-}
+};
 
 /** Darkens the color (subtracts RGB by n). */
 export const Color_darken = (c: Color, a: number): Color => {
     return Color_lighten(c, -a);
-}
+};
 
 export const Color_inverse = (c: Color): Color => {
     return new Color(255 - c.r, 255 - c.g, 255 - c.b);
-}
+};
 
 export const Color_mul = (c: Color, other: Color): Color => {
     return new Color(
-        c.r * other.r / 255,
-        c.g * other.g / 255,
-        c.b * other.b / 255,
+        (c.r * other.r) / 255,
+        (c.g * other.g) / 255,
+        (c.b * other.b) / 255,
     );
-}
+};
 
 /**
  * Linear interpolate to a destination color.
  *
- * @since v3000.0
+ * @since V3000.0
  */
 export const Color_lerp = (from: Color, to: Color, t: number): Color => {
     return new Color(
@@ -168,25 +156,25 @@ export const Color_lerp = (from: Color, to: Color, t: number): Color => {
         lerpNumber(from.g, to.g, t),
         lerpNumber(from.b, to.b, t),
     );
-}
+};
 
 /**
  * Convert color into HSL format.
  *
- * @since v3001.0
+ * @since V3001.0
  */
 export const Color_toHSL = (c: Color): [h: number, s: number, l: number] => {
     const r = c.r / 255;
     const g = c.g / 255;
     const b = c.b / 255;
-    const max_ = max(r, max(g, b)), min_ = min(r, min(g, b));
+    const max_ = max(r, max(g, b)),
+        min_ = min(r, min(g, b));
     var h = (max_ + min_) / 2;
     var s = h;
     const l = h;
     if (max_ == min_) {
         h = s = 0;
-    }
-    else {
+    } else {
         const d = max_ - min_;
         s = l > 0.5 ? d / (2 - max_ - min_) : d / (max_ + min_);
         switch (max_) {
@@ -203,24 +191,20 @@ export const Color_toHSL = (c: Color): [h: number, s: number, l: number] => {
         h /= 6;
     }
     return [h, s, l];
-}
+};
 
 export const Color_eq = (c: Color, other: Color): boolean => {
-    return c.r === other.r
-        && c.g === other.g
-        && c.b === other.b;
-}
+    return c.r === other.r && c.g === other.g && c.b === other.b;
+};
 
-/**
- * Return the hex string of color.
- */
+/** Return the hex string of color. */
 export const Color_toHex = (c: Color): string => {
-    return "#" + ((1 << 24) + (c.r << 16) + (c.g << 8) + c.b).toString(16).slice(1);
-}
+    return (
+        "#" + ((1 << 24) + (c.r << 16) + (c.g << 8) + c.b).toString(16).slice(1)
+    );
+};
 
-/**
- * Return the color converted to an array.
- */
+/** Return the color converted to an array. */
 export const Color_toArray = (c: Color): [r: number, g: number, b: number] => {
     return [c.r, c.g, c.b];
-}
+};

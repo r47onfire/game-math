@@ -1,23 +1,37 @@
 import { sqrt } from "lib0/math";
 import { aStarSearch, type Graph } from "..";
-import { Vec2, Vec2_add, Vec2_addC, Vec2_clone, Vec2_scale_sv, Vec2_sub, Vec2_unit } from "../../linearAlgebra";
+import {
+    Vec2,
+    Vec2_add,
+    Vec2_addC,
+    Vec2_clone,
+    Vec2_scale_sv,
+    Vec2_sub,
+    Vec2_unit,
+} from "../../linearAlgebra";
 
 class NavEdge {
     polygon: WeakRef<NavPolygon>;
 
-    constructor(public a: Vec2, public b: Vec2, polygon: NavPolygon) {
+    constructor(
+        public a: Vec2,
+        public b: Vec2,
+        polygon: NavPolygon,
+    ) {
         this.polygon = new WeakRef(polygon);
     }
 }
 
 const NavEdge_isLeft = (edge: NavEdge, x: number, y: number) => {
-    return ((edge.b.x - edge.a.x) * (y - edge.a.y)
-            - (x - edge.a.x) * (edge.b.y - edge.a.y));
+    return (
+        (edge.b.x - edge.a.x) * (y - edge.a.y) -
+        (x - edge.a.x) * (edge.b.y - edge.a.y)
+    );
 };
 
 const NavEdge_middle = (edge: NavEdge) => {
-    return Vec2_scale_sv(Vec2_add(edge.a, edge.b), .5);
-}
+    return Vec2_scale_sv(Vec2_add(edge.a, edge.b), 0.5);
+};
 
 class NavPolygon {
     // I don't know if set a default affects how the code is did
@@ -85,8 +99,9 @@ class NavPolygon {
 
         for (var e of this.edges) {
             if (
-                ((e.b.y > p.y) != (e.a.y > p.y))
-                && (p.x < (e.a.x - e.b.x) * (p.y - e.b.y) / (e.a.y - e.b.y) + e.b.x)
+                e.b.y > p.y != e.a.y > p.y &&
+                p.x <
+                    ((e.a.x - e.b.x) * (p.y - e.b.y)) / (e.a.y - e.b.y) + e.b.x
             ) {
                 c = !c;
             }
@@ -144,8 +159,13 @@ export class NavMesh implements Graph {
 
     addPolygon(vertices: Vec2[]) {
         const polygon = new NavPolygon(this.#polygons.length);
-        const edges = vertices.map((v, index) =>
-            new NavEdge(v, vertices[(index + 1) % vertices.length]!, polygon)
+        const edges = vertices.map(
+            (v, index) =>
+                new NavEdge(
+                    v,
+                    vertices[(index + 1) % vertices.length]!,
+                    polygon,
+                ),
         );
         polygon.edges = edges;
         this.#polygons.push(polygon);
@@ -213,11 +233,8 @@ export class NavMesh implements Graph {
         return aStarSearch(this, start, goal);
     }
 
-    /**
-     * @param edges true=edges, false=centroids
-     */
+    /** @param edges True=edges, false=centroids */
     getWaypointPath(start: Vec2, goal: Vec2, edges = false): Vec2[] {
-
         const startPolygon = this.#getLocation(start);
         const goalPolygon = this.#getLocation(goal);
 
@@ -242,16 +259,20 @@ export class NavMesh implements Graph {
                 const edge = this.#findCommonEdge(p1, p2);
                 // TODO: Remove non-null assertion
                 const mid = NavEdge_middle(edge!);
-                edges.push(Vec2_add(mid, Vec2_scale_sv(Vec2_unit(Vec2_sub(p2.centroid, mid)), 4)));
+                edges.push(
+                    Vec2_add(
+                        mid,
+                        Vec2_scale_sv(Vec2_unit(Vec2_sub(p2.centroid, mid)), 4),
+                    ),
+                );
             }
             return [start, ...edges, goal];
-        }
-        else {
+        } else {
             return [
                 start,
-                ...path.slice(1, -1).map(index =>
-                    this.#polygons[index]!.centroid
-                ),
+                ...path
+                    .slice(1, -1)
+                    .map((index) => this.#polygons[index]!.centroid),
                 goal,
             ];
         }

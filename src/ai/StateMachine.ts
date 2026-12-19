@@ -9,30 +9,29 @@ class State {
     update?: WhileInStateCallback;
     draw?: WhileInStateCallback;
     exit?: ExitCallback;
-    constructor(public name: string) {
-    }
+    constructor(public name: string) {}
 }
 
-/**
- * A finite state machine
- */
+/** A finite state machine */
 export class StateMachine {
     #stateMap: Record<string, State> = {};
     #currentState: State | undefined;
 
     /**
      * Create a machine given the states and initial state
+     *
      * @param states - The states the machine can be in
      * @param initialState - The initial state it will enter if given
      */
     constructor(states: string[]) {
-        states.forEach(name => {
+        states.forEach((name) => {
             this.#stateMap[name] = new State(name);
         });
     }
 
     /**
      * Make the machine enter a state
+     *
      * @param name - The new state
      */
     enterState(name: string) {
@@ -61,6 +60,7 @@ export class StateMachine {
 
     /**
      * Set a callback for when the machine enters a state
+     *
      * @param name - The state
      * @param cb - The callback
      */
@@ -73,6 +73,7 @@ export class StateMachine {
 
     /**
      * Set a callback for when the machine updates while in a state
+     *
      * @param name - The state
      * @param cb - The callback
      */
@@ -85,6 +86,7 @@ export class StateMachine {
 
     /**
      * Set a callback for when the machine draws while in a state
+     *
      * @param name - The state
      * @param cb - The callback
      */
@@ -97,6 +99,7 @@ export class StateMachine {
 
     /**
      * Set a callback for when the machine exits a state
+     *
      * @param name - The state
      * @param cb - The callback
      */
@@ -108,7 +111,9 @@ export class StateMachine {
     }
 
     /**
-     * Set a callback for when the machine transitions from one state to the other state
+     * Set a callback for when the machine transitions from one state to the
+     * other state
+     *
      * @param from - The state which is exited
      * @param to - The state which is entered
      * @param cb - The callback

@@ -40,8 +40,7 @@ export class DecisionNode {
     evaluate(answers: any, random: RandomSource): string {
         if (this.#children.length === 0) {
             return this.#attribute;
-        }
-        else {
+        } else {
             // We need to pick a random node
             if (this.#totalWeight) {
                 const dice = Random_floatBelow(random, this.#totalWeight);
@@ -112,11 +111,11 @@ class WeightedDecisionNode extends DecisionNode {
 
 const sum = (values: number[]) => {
     return values.reduce(add, 0);
-}
+};
 
 const distinct = (values: any[]) => {
     return [...new Set(values)];
-}
+};
 
 const entropy = (outcomes: boolean[]) => {
     var positive = 0;
@@ -127,9 +126,11 @@ const entropy = (outcomes: boolean[]) => {
     }
     const negative = (outcomes.length - positive) / outcomes.length;
     positive = positive / outcomes.length;
-    return -(positive * (positive ? log2(positive) : 0)
-        + negative * (negative ? log2(negative) : 0));
-}
+    return -(
+        positive * (positive ? log2(positive) : 0) +
+        negative * (negative ? log2(negative) : 0)
+    );
+};
 
 const gain = (values_: any[], outcomes: boolean[]) => {
     const splitByAttribute: Record<string, boolean[]> = {};
@@ -137,8 +138,15 @@ const gain = (values_: any[], outcomes: boolean[]) => {
         const value = values_[i];
         (splitByAttribute[value] ??= []).push(outcomes[i]!);
     }
-    return entropy(outcomes) - sum(values(splitByAttribute).map(o => entropy(o) * o.length / outcomes.length));
-}
+    return (
+        entropy(outcomes) -
+        sum(
+            values(splitByAttribute).map(
+                (o) => (entropy(o) * o.length) / outcomes.length,
+            ),
+        )
+    );
+};
 
 export class DecisionTree {
     root: DecisionNode;
@@ -154,7 +162,9 @@ export class DecisionTree {
 
 /**
  * Computes a decision tree from example data
- * @param data - Example data, a list of columns, where each column contains values for an attribute in attributes.
+ *
+ * @param data - Example data, a list of columns, where each column contains
+ *   values for an attribute in attributes.
  * @param attributes - The names of the columns.
  * @param outcomes - The outcomes for each row.
  */
@@ -169,12 +179,12 @@ export const DecisionTree_fromExamples = (
         outcomes: boolean[],
     ) => {
         const gains = attributes.map((_, index) =>
-            gain(data[index]!, outcomes)
+            gain(data[index]!, outcomes),
         );
         const maxGain = gains.reduce(max, -Infinity);
         const index = gains.indexOf(maxGain);
         return index;
-    }
+    };
     const createBranches = (
         node: DecisionNode,
         data: any[][],
@@ -190,15 +200,19 @@ export const DecisionTree_fromExamples = (
         // Create a branch for each possible value of the attribute
         for (var value of values) {
             // Only filter the outcome for now, if the entropy is small, we will create a leaf
-            const o = outcomes.filter((_, index) => attributeColumn[index] === value);
-            if (entropy(o) === 0) { // Or very small??
+            const o = outcomes.filter(
+                (_, index) => attributeColumn[index] === value,
+            );
+            if (entropy(o) === 0) {
+                // Or very small??
                 // Leaf
                 node.addValueNode(value, o[0] ? "true" : "false");
-            }
-            else {
+            } else {
                 // Branch
-                const d = data.map(column =>
-                    column.filter((_, index) => attributeColumn[index] === value)
+                const d = data.map((column) =>
+                    column.filter(
+                        (_, index) => attributeColumn[index] === value,
+                    ),
                 );
                 // Split on the attribute with the most information gain
                 const index = indexOfAttributeToSplitOn(d, a, o);
@@ -206,10 +220,10 @@ export const DecisionTree_fromExamples = (
                 createBranches(n, d, a, o, index);
             }
         }
-    }
+    };
     // Split on the attribute with the most information gain
     const index = indexOfAttributeToSplitOn(data, attributes, outcomes);
     const tree = new DecisionTree(attributes[index]!);
     createBranches(tree.root, data, attributes, outcomes, index);
     return tree;
-}
+};

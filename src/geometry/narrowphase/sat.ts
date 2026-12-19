@@ -1,5 +1,12 @@
 import { abs, max, min, sign } from "lib0/math";
-import { Vec2, Vec2_dot, Vec2_normal, Vec2_scale_sv, Vec2_sub, Vec2_unit_i } from "../../linearAlgebra";
+import {
+    Vec2,
+    Vec2_dot,
+    Vec2_normal,
+    Vec2_scale_sv,
+    Vec2_sub,
+    Vec2_unit_i,
+} from "../../linearAlgebra";
 import { Polygon, Rect_points, Shape, Shape_bbox, ShapeType } from "../shape";
 
 export type SatResult = {
@@ -8,18 +15,21 @@ export type SatResult = {
 };
 
 const ensurePolygon = (shape: Shape): Polygon => {
-    return shape.type === ShapeType.POLYGON ? shape as Polygon : new Polygon(Rect_points(Shape_bbox(shape)));
-}
+    return shape.type === ShapeType.POLYGON
+        ? (shape as Polygon)
+        : new Polygon(Rect_points(Shape_bbox(shape)));
+};
 
 export const satShapeIntersection = (shape1: Shape, shape2: Shape) => {
     return sat(ensurePolygon(shape1), ensurePolygon(shape2));
-}
+};
 
 export const sat = (p1: Polygon, p2: Polygon): SatResult | null => {
     var overlap = Infinity;
     var result: SatResult | null = null;
     for (const poly of [p1, p2]) {
-        const pts = poly.pts, len = pts.length;
+        const pts = poly.pts,
+            len = pts.length;
         for (var i = 0, j = len - 1; i < len; j = i++) {
             const a = poly.pts[j]!;
             const b = poly.pts[i]!;
@@ -48,16 +58,14 @@ export const sat = (p1: Polygon, p2: Polygon): SatResult | null => {
                 overlap = abs(o1) < abs(o2) ? o1 : o2;
                 if (!result) {
                     result = {
-                        normal: overlap !== 0
-                            ? Vec2_scale_sv(axisProj, sign(overlap))
-                            : Vec2_scale_sv(axisProj, sign(min1 - max2)),
+                        normal:
+                            overlap !== 0
+                                ? Vec2_scale_sv(axisProj, sign(overlap))
+                                : Vec2_scale_sv(axisProj, sign(min1 - max2)),
                         distance: abs(overlap),
                     };
-                }
-                else {
-                    const s = overlap !== 0
-                        ? sign(overlap)
-                        : sign(min1 - max2);
+                } else {
+                    const s = overlap !== 0 ? sign(overlap) : sign(min1 - max2);
                     result.normal.x = s * axisProj.x;
                     result.normal.y = s * axisProj.y;
                     result.distance = abs(overlap);
@@ -66,4 +74,4 @@ export const sat = (p1: Polygon, p2: Polygon): SatResult | null => {
         }
     }
     return result;
-}
+};

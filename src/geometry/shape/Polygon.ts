@@ -1,5 +1,15 @@
 import { last } from "lib0/array";
-import { Vec2, Vec2_clone, Vec2_copy, Vec2_cross, Vec2_dot, Vec2_length_squared, Vec2_lerp, Vec2_sub, Vec2_sub_m } from "../../linearAlgebra";
+import {
+    Vec2,
+    Vec2_clone,
+    Vec2_copy,
+    Vec2_cross,
+    Vec2_dot,
+    Vec2_length_squared,
+    Vec2_lerp,
+    Vec2_sub,
+    Vec2_sub_m,
+} from "../../linearAlgebra";
 import { ShapeType, TaggedWithShape } from "./Shape";
 import { Line_raycast } from "./ops";
 import { Line } from "./Line";
@@ -36,7 +46,8 @@ export const Polygon_cut = (
     var wasLeft = Vec2_cross(ab, ap) > 0;
     const line = new Line(new Vec2(), new Vec2());
     for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const p = pts[i]!, q = pts[j]!;
+        const p = pts[i]!,
+            q = pts[j]!;
         Vec2_sub_m(p, a, ap);
         const isLeft = Vec2_cross(ab, ap) > 0;
         if (wasLeft != isLeft) {
@@ -67,4 +78,4 @@ export const Polygon_cut = (
         left.length ? new Polygon(left) : null,
         right.length ? new Polygon(right) : null,
     ];
-}
+};

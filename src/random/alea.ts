@@ -35,7 +35,6 @@ const getMash = () => {
 };
 
 export const alea = (...seeds: string[]): RandomSource => {
-
     const mash = getMash();
     const s = [mash(" "), mash(" "), mash(" ")];
     var c = 1;
@@ -57,6 +56,6 @@ export const alea = (...seeds: string[]): RandomSource => {
         c = t | 0; // quicker floor
         s[0] = s[1]!;
         s[1] = s[2]!;
-        return s[2] = t - c;
+        return (s[2] = t - c);
     };
 };

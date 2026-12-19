@@ -1,6 +1,25 @@
 import { last } from "lib0/array";
 import { abs, floor, max, min, sign, sqrt } from "lib0/math";
-import { Mat2_fromRotation, Mat2_fromScale, Mat2_inverse, Mat2_transformPoint, V2_ZERO, Vec2, Vec2_add, Vec2_addScaled_m, Vec2_cross, Vec2_distance, Vec2_dot, Vec2_length, Vec2_length_squared, Vec2_normal, Vec2_scale_sv, Vec2_scale_sv_m, Vec2_sub, Vec2_unit_i } from "../../../linearAlgebra";
+import {
+    Mat2_fromRotation,
+    Mat2_fromScale,
+    Mat2_inverse,
+    Mat2_transformPoint,
+    V2_ZERO,
+    Vec2,
+    Vec2_add,
+    Vec2_addScaled_m,
+    Vec2_cross,
+    Vec2_distance,
+    Vec2_dot,
+    Vec2_length,
+    Vec2_length_squared,
+    Vec2_normal,
+    Vec2_scale_sv,
+    Vec2_scale_sv_m,
+    Vec2_sub,
+    Vec2_unit_i,
+} from "../../../linearAlgebra";
 import { deg2rad } from "../../../misc";
 import { Circle } from "../Circle";
 import { Ellipse_toMat2 } from "../Ellipse";
@@ -17,21 +36,30 @@ export type RaycastHit = {
 export type RaycastResult = RaycastHit | null;
 
 type RaycastDispatchTable = {
-    [T in ShapeType]: (shape: ShapeClassForType<T>, origin: Vec2, direction: Vec2) => RaycastResult;
+    [T in ShapeType]: (
+        shape: ShapeClassForType<T>,
+        origin: Vec2,
+        direction: Vec2,
+    ) => RaycastResult;
 };
 
-export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (circle, origin, direction) => {
+export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (
+    circle,
+    origin,
+    direction,
+) => {
     const a = origin;
     const c = circle.center;
     const ab = direction;
     const A = Vec2_length_squared(ab);
     const centerToOrigin = Vec2_sub(a, c);
     const B = 2 * Vec2_dot(ab, centerToOrigin);
-    const C = Vec2_length_squared(centerToOrigin) - circle.radius * circle.radius;
+    const C =
+        Vec2_length_squared(centerToOrigin) - circle.radius * circle.radius;
     // Calculate the discriminant of ax^2 + bx + c
     const disc = B * B - 4 * A * C;
     // No root
-    if ((A <= Number.EPSILON) || (disc < 0)) {
+    if (A <= Number.EPSILON || disc < 0) {
         return null;
     }
     // One possible root
@@ -69,7 +97,11 @@ export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (circle, o
     return null;
 };
 
-export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (ellipse, origin, direction) => {
+export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (
+    ellipse,
+    origin,
+    direction,
+) => {
     // Transforms from unit circle to rotated ellipse
     const T = Ellipse_toMat2(ellipse);
     // Transforms from rotated ellipse to unit circle
@@ -78,26 +110,43 @@ export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (ellipse
     const T_origin = Mat2_transformPoint(TI, Vec2_sub(origin, ellipse.center));
     const T_direction = Mat2_transformPoint(TI, direction);
     // Raycast as if we have a circle
-    const result = Circle_raycast(new Circle(V2_ZERO, 1), T_origin, T_direction);
+    const result = Circle_raycast(
+        new Circle(V2_ZERO, 1),
+        T_origin,
+        T_direction,
+    );
     if (!result) return null;
     const R = Mat2_fromRotation(deg2rad(-ellipse.angle));
     const S = Mat2_fromScale(ellipse.radiusX, ellipse.radiusY);
     // Scale the point so we have a point on the un-rotated ellipse
     const p = Mat2_transformPoint(S, result.point);
     // transform the result point to the coordinate system of the rotated ellipse
-    const point = Vec2_add(Mat2_transformPoint(T, result.point), ellipse.center);
+    const point = Vec2_add(
+        Mat2_transformPoint(T, result.point),
+        ellipse.center,
+    );
     const fraction = Vec2_distance(point, origin) / Vec2_length(direction);
     return {
         point: point,
         // Calculate the normal at the un-rotated ellipse, then rotate the normal to the rotated ellipse
-        normal: Vec2_unit_i(Mat2_transformPoint(R,
-            new Vec2(ellipse.radiusY ** 2 * p.x, ellipse.radiusX ** 2 * p.y),
-        )),
+        normal: Vec2_unit_i(
+            Mat2_transformPoint(
+                R,
+                new Vec2(
+                    ellipse.radiusY ** 2 * p.x,
+                    ellipse.radiusX ** 2 * p.y,
+                ),
+            ),
+        ),
         fraction,
     };
 };
 
-export const Line_raycast: RaycastDispatchTable[ShapeType.LINE] = (line, origin, direction) => {
+export const Line_raycast: RaycastDispatchTable[ShapeType.LINE] = (
+    line,
+    origin,
+    direction,
+) => {
     const a = origin;
     const c = line.p1;
     const d = line.p2;
@@ -132,13 +181,21 @@ export const Line_raycast: RaycastDispatchTable[ShapeType.LINE] = (line, origin,
     };
 };
 
-export const Point_raycast: RaycastDispatchTable[ShapeType.POINT] = (point, origin, direction) => {
+export const Point_raycast: RaycastDispatchTable[ShapeType.POINT] = (
+    point,
+    origin,
+    direction,
+) => {
     // TODO: if it's a direct hit, return the point
     // but normal will be undefined???
     return null;
 };
 
-export const Polygon_raycast: RaycastDispatchTable[ShapeType.POLYGON] = (polygon, origin, direction) => {
+export const Polygon_raycast: RaycastDispatchTable[ShapeType.POLYGON] = (
+    polygon,
+    origin,
+    direction,
+) => {
     const points = polygon.pts;
     var minHit = null;
     var prev = last(points);
@@ -154,8 +211,13 @@ export const Polygon_raycast: RaycastDispatchTable[ShapeType.POLYGON] = (polygon
     return minHit;
 };
 
-export const Rect_raycast: RaycastDispatchTable[ShapeType.RECTANGLE] = (rect, origin, direction) => {
-    var tMin = -Infinity, tMax = Infinity;
+export const Rect_raycast: RaycastDispatchTable[ShapeType.RECTANGLE] = (
+    rect,
+    origin,
+    direction,
+) => {
+    var tMin = -Infinity,
+        tMax = Infinity;
     var normal!: Vec2;
 
     if (direction.x != 0.0) {
@@ -197,12 +259,11 @@ const raycastDispatchTable: RaycastDispatchTable = {
     [ShapeType.POINT]: Point_raycast,
     [ShapeType.POLYGON]: Polygon_raycast,
     [ShapeType.RECTANGLE]: Rect_raycast,
-}
+};
 
 export const Shape_raycast = (shape: Shape, origin: Vec2, direction: Vec2) => {
     return raycastDispatchTable[shape.type](shape as any, origin, direction);
 };
-
 
 export const raycastGrid = (
     origin: Vec2,
@@ -218,12 +279,12 @@ export const raycastGrid = (
     const step = new Vec2(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1);
     const tDelta = new Vec2(abs(1 / dir.x), abs(1 / dir.y));
     const dist = new Vec2(
-        (step.x > 0) ? (gridPos.x + 1 - origin.x) : (origin.x - gridPos.x),
-        (step.y > 0) ? (gridPos.y + 1 - origin.y) : (origin.y - gridPos.y),
+        step.x > 0 ? gridPos.x + 1 - origin.x : origin.x - gridPos.x,
+        step.y > 0 ? gridPos.y + 1 - origin.y : origin.y - gridPos.y,
     );
     const tMax = new Vec2(
-        (tDelta.x < Infinity) ? tDelta.x * dist.x : Infinity,
-        (tDelta.y < Infinity) ? tDelta.y * dist.y : Infinity,
+        tDelta.x < Infinity ? tDelta.x * dist.x : Infinity,
+        tDelta.y < Infinity ? tDelta.y * dist.y : Infinity,
     );
     var steppedIndex = -1;
     while (t <= maxDistance) {
@@ -238,8 +299,7 @@ export const raycastGrid = (
                 fraction: t / len, // Since dir is normalized, t is len times too large
                 gridPos,
             };
-        }
-        else if (hit) {
+        } else if (hit) {
             return hit;
         }
         if (tMax.x < tMax.y) {
@@ -247,8 +307,7 @@ export const raycastGrid = (
             t = tMax.x;
             tMax.x += tDelta.x;
             steppedIndex = 0;
-        }
-        else {
+        } else {
             gridPos.y += step.y;
             t = tMax.y;
             tMax.y += tDelta.y;
@@ -257,4 +316,4 @@ export const raycastGrid = (
     }
 
     return null;
-}
+};

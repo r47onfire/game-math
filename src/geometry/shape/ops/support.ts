@@ -1,6 +1,24 @@
 import { max, sqrt } from "lib0/math";
 import { atan2 } from "../../../common";
-import { Mat2, Mat2_eigenvalues, Mat2_eigenvectors, Mat2_inverse, Mat2_mul_Mat2, Mat2_transpose, Vec2, Vec2_add_m, Vec2_addC, Vec2_clone, Vec2_dot, Vec2_rotate_a_m, Vec2_scale_sv_m, Vec2_scaleC_m, Vec2_unit, Vec2_unit_i, Vec2_unit_m } from "../../../linearAlgebra";
+import {
+    Mat2,
+    Mat2_eigenvalues,
+    Mat2_eigenvectors,
+    Mat2_inverse,
+    Mat2_mul_Mat2,
+    Mat2_transpose,
+    Vec2,
+    Vec2_add_m,
+    Vec2_addC,
+    Vec2_clone,
+    Vec2_dot,
+    Vec2_rotate_a_m,
+    Vec2_scale_sv_m,
+    Vec2_scaleC_m,
+    Vec2_unit,
+    Vec2_unit_i,
+    Vec2_unit_m,
+} from "../../../linearAlgebra";
 import { deg2rad, rad2deg } from "../../../misc";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
 import { Point } from "../Point";
@@ -13,15 +31,23 @@ type GJKCenterDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>) => Vec2;
 };
 
-export const Circle_support: SupportDispatchTable[ShapeType.CIRCLE] = (circle, direction) => {
+export const Circle_support: SupportDispatchTable[ShapeType.CIRCLE] = (
+    circle,
+    direction,
+) => {
     const s = Vec2_unit_i(Vec2_clone(direction));
     Vec2_scale_sv_m(s, circle.radius, s);
     Vec2_add_m(s, circle.center, s);
     return s;
 };
-export const Circle_gjkCenter: GJKCenterDispatchTable[ShapeType.CIRCLE] = circle => circle.center;
+export const Circle_gjkCenter: GJKCenterDispatchTable[ShapeType.CIRCLE] = (
+    circle,
+) => circle.center;
 
-export const Ellipse_support: SupportDispatchTable[ShapeType.ELLIPSE] = (ellipse, direction) => {
+export const Ellipse_support: SupportDispatchTable[ShapeType.ELLIPSE] = (
+    ellipse,
+    direction,
+) => {
     const { angle, center, radiusX, radiusY } = ellipse;
     // Axis aligned
     if (angle === 0.0) {
@@ -39,18 +65,22 @@ export const Ellipse_support: SupportDispatchTable[ShapeType.ELLIPSE] = (ellipse
         Vec2_add_m(axis, center, axis);
         return axis;
     }
-}
-export const Ellipse_gjkCenter: GJKCenterDispatchTable[ShapeType.ELLIPSE] = ellipse => ellipse.center;
+};
+export const Ellipse_gjkCenter: GJKCenterDispatchTable[ShapeType.ELLIPSE] = (
+    ellipse,
+) => ellipse.center;
 
-export const Line_support: SupportDispatchTable[ShapeType.LINE] = (line, direction) => {
+export const Line_support: SupportDispatchTable[ShapeType.LINE] = (
+    line,
+    direction,
+) => {
     const { p1, p2 } = line;
     return Vec2_dot(p1, direction) > Vec2_dot(p2, direction) ? p1 : p2;
-}
-export const Line_gjkCenter: GJKCenterDispatchTable[ShapeType.LINE] = line => {
-    return new Vec2(
-        (line.p1.x + line.p2.x) / 2,
-        (line.p1.y + line.p2.y) / 2,
-    );
+};
+export const Line_gjkCenter: GJKCenterDispatchTable[ShapeType.LINE] = (
+    line,
+) => {
+    return new Vec2((line.p1.x + line.p2.x) / 2, (line.p1.y + line.p2.y) / 2);
 };
 
 export const Point_support = (p: Point) => p.pt;
@@ -68,16 +98,26 @@ const Polygon_support_helper = (pts: Vec2[], direction: Vec2) => {
         }
     }
     return maxPoint;
-}
-export const Polygon_support: SupportDispatchTable[ShapeType.POLYGON] = (polygon, direction) => {
+};
+export const Polygon_support: SupportDispatchTable[ShapeType.POLYGON] = (
+    polygon,
+    direction,
+) => {
     return Polygon_support_helper(polygon.pts, direction);
-}
-export const Polygon_gjkCenter: GJKCenterDispatchTable[ShapeType.POLYGON] = poly => poly.pts[0];
+};
+export const Polygon_gjkCenter: GJKCenterDispatchTable[ShapeType.POLYGON] = (
+    poly,
+) => poly.pts[0];
 
-export const Rect_support: SupportDispatchTable[ShapeType.RECTANGLE] = (rect, direction) => {
+export const Rect_support: SupportDispatchTable[ShapeType.RECTANGLE] = (
+    rect,
+    direction,
+) => {
     return Polygon_support_helper(Rect_points(rect), direction);
-}
-export const Rect_gjkCenter: GJKCenterDispatchTable[ShapeType.RECTANGLE] = rect => rect.pos;
+};
+export const Rect_gjkCenter: GJKCenterDispatchTable[ShapeType.RECTANGLE] = (
+    rect,
+) => rect.pos;
 
 const supportDispatchTable: SupportDispatchTable = {
     [ShapeType.CIRCLE]: Circle_support,

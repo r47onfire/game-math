@@ -11,16 +11,8 @@
         "strictNullChecks": true,
         "moduleResolution": "Bundler",
         "module": "ESNext",
-        "types": [
-            "bun",
-            "node"
-        ],
-        "lib": [
-            "esnext",
-            "dom"
-        ],
+        "types": ["bun", "node"],
+        "lib": ["esnext", "dom"]
     },
-    "include": [
-        "./**/*.ts"
-    ]
+    "include": ["./**/*.ts"]
 }

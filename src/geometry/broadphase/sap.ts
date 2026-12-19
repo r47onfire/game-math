@@ -1,12 +1,13 @@
 import { BroadphaseAlgorithm, BroadphaseDataCallback } from ".";
 import { Rect } from "../shape";
 
-/**
- * Left or right edge of an object's bbox, or top or bottom in vertical mode
- */
+/** Left or right edge of an object's bbox, or top or bottom in vertical mode */
 class SapEdge<T> {
     x: number;
-    constructor(public obj: T, public isLeft: boolean) {
+    constructor(
+        public obj: T,
+        public isLeft: boolean,
+    ) {
         this.x = 0;
     }
 }
@@ -23,6 +24,7 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Add the object and its edges to the list
+     *
      * @param obj - The object to add
      */
     add(obj: T) {
@@ -35,6 +37,7 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
 
     /**
      * Remove the object and its edges from the list
+     *
      * @param obj - The object to remove
      */
     remove(obj: T) {
@@ -51,13 +54,10 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
         this.#objects.clear();
     }
 
-    /**
-     * Update edges and sort
-     */
+    /** Update edges and sort */
     update(dataCB: BroadphaseDataCallback<T>) {
         // Update edge data
         for (const [obj, edges] of this.#objects.entries()) {
-
             const newBbox = dataCB(obj, this.#objectToBbox.get(obj));
             if (!newBbox) continue;
             this.#objectToBbox.set(obj, newBbox);
@@ -82,7 +82,11 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
             // versions![1] = getRenderAreaVersion(obj);
             // versions![2] = getLocalAreaVersion(obj);
 
-            edges[1].x = (edges[0].x = this.#isVertical ? newBbox.pos.y : newBbox.pos.x) + (this.#isVertical ? newBbox.height : newBbox.width);
+            edges[1].x =
+                (edges[0].x = this.#isVertical
+                    ? newBbox.pos.y
+                    : newBbox.pos.x) +
+                (this.#isVertical ? newBbox.height : newBbox.width);
         }
         // Insertion sort is ~O(n) for nearly-sorted lists - which this will be
         // on all but the first iteration. The builtin Array.sort() can't make
@@ -103,10 +107,11 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
         }
     }
 
-    /**
-     * Iterates all object pairs which potentially collide
-     */
-    iterPairs(checkCB: (obj: T) => boolean, pairCb: (obj1: T, obj2: T) => void) {
+    /** Iterates all object pairs which potentially collide */
+    iterPairs(
+        checkCB: (obj: T) => boolean,
+        pairCb: (obj1: T, obj2: T) => void,
+    ) {
         const touching = new Set<T>();
 
         for (const edge of this.#edges) {
@@ -119,8 +124,7 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
                     }
                 }
                 touching.add(edge.obj);
-            }
-            else {
+            } else {
                 touching.delete(edge.obj);
             }
         }
@@ -135,8 +139,7 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
                 if (edge.x < right) {
                     hits.add(edge.obj);
                 }
-            }
-            else {
+            } else {
                 if (edge.x < left) {
                     hits.delete(edge.obj);
                 }

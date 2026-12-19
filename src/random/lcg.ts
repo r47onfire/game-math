@@ -7,5 +7,5 @@ const M = 2147483648;
 export const LCG = (seed: number): RandomSource => {
     return () => {
         return (seed = (A * seed + C) % M) / M;
-    }
-}
+    };
+};

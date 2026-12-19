@@ -77,8 +77,11 @@ export class RuleSystem {
 
     /**
      * Adds a rule which runs an action if its predicate evaluates to true.
-     * @param predicate - Predicate to evaluate. A function taking the system as parameter.
-     * @param action - Action to execute. A function taking the system as parameter.
+     *
+     * @param predicate - Predicate to evaluate. A function taking the system as
+     *   parameter.
+     * @param action - Action to execute. A function taking the system as
+     *   parameter.
      * @param salience - Priority of the rule.
      */
     addRuleExecutingAction(
@@ -91,7 +94,9 @@ export class RuleSystem {
 
     /**
      * Add a rule which asserts a fact if its predicate evaluates to true.
-     * @param predicate - Predicate to evaluate. A function taking the system as parameter.
+     *
+     * @param predicate - Predicate to evaluate. A function taking the system as
+     *   parameter.
      * @param fact - The fact to assert.
      * @param grade - The optional grade to use when asserting the fact.
      * @param salience - Priority of the rule.
@@ -107,7 +112,9 @@ export class RuleSystem {
 
     /**
      * Add a rule which retracts a fact if its predicate evaluates to true.
-     * @param predicate - Predicate to evaluate. A function taking the system as parameter.
+     *
+     * @param predicate - Predicate to evaluate. A function taking the system as
+     *   parameter.
      * @param fact - The fact to retract.
      * @param grade - The optional grade to use when retracting the fact.
      * @param salience - Priority of the rule.
@@ -123,25 +130,22 @@ export class RuleSystem {
 
     /**
      * Add a custom rule.
+     *
      * @param rule - The rule to add.
      */
     addRule(rule: Rule) {
         this.#rules.push(rule);
     }
 
-    /**
-     * Removes all rules.
-     */
+    /** Removes all rules. */
     removeAllRules() {
         this.#rules.length = 0;
     }
 
-    /**
-     * Executes all rules for which the predicate evaluates to true.
-     */
+    /** Executes all rules for which the predicate evaluates to true. */
     execute() {
         this.#rules.sort((a, b) => a.sv - b.sv);
-        for (var  rule of this.#rules) {
+        for (var rule of this.#rules) {
             if (rule.check(this)) {
                 rule.do(this);
             }
@@ -150,6 +154,7 @@ export class RuleSystem {
 
     /**
      * Asserts a fact.
+     *
      * @param fact - The fact to assert.
      * @param grade - The optional grade to use.
      */
@@ -159,6 +164,7 @@ export class RuleSystem {
 
     /**
      * Retracts a fact.
+     *
      * @param fact - The fact to retract.
      * @param grade - The optional grade to use.
      */
@@ -168,17 +174,15 @@ export class RuleSystem {
 
     /**
      * Returns the grade for the specified fact.
-     * @param fact - The fact to obtain the grade from.
      *
+     * @param fact - The fact to obtain the grade from.
      * @returns The grade for the fact.
      */
     #gradeForFact(fact: string) {
         return this.#facts.get(fact) || 0;
     }
 
-    /**
-     * Resets the facts to empty state.
-     */
+    /** Resets the facts to empty state. */
     reset() {
         this.#facts.clear();
     }

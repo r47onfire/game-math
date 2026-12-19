@@ -6,4 +6,3 @@ export * from "./Point";
 export * from "./Polygon";
 export * from "./Rect";
 export * from "./Shape";
-

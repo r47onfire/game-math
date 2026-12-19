@@ -10,7 +10,7 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
     #grid: T[][] = [];
     #hashesForObject = new Map<T, number[]>();
     #objectsToAddOnNextUpdate: T[] = [];
-    #objectToShape = new Map<T, Rect>;
+    #objectToShape = new Map<T, Rect>();
 
     constructor(bounds: Rect, gridSize = 64) {
         this.#bounds = Rect_clone(bounds);
@@ -32,7 +32,9 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
             }
         }
         this.#hashesForObject.delete(obj);
-        this.#objectsToAddOnNextUpdate = this.#objectsToAddOnNextUpdate.filter(o => o !== obj);
+        this.#objectsToAddOnNextUpdate = this.#objectsToAddOnNextUpdate.filter(
+            (o) => o !== obj,
+        );
     }
 
     clear(clearShapesForObject = true) {
@@ -81,11 +83,11 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
             // Check if there is a difference between old and new hashes
             if (oldSet.symmetricDifference(newSet).size > 0) {
                 // Remove the object from cells it no longer occupies
-                oldSet.difference(newSet).forEach(hash => {
+                oldSet.difference(newSet).forEach((hash) => {
                     this.#removeObjectFromGridByHash(obj, hash);
                 });
                 // Add the object to newly occupied cells
-                newSet.difference(oldSet).forEach(hash => {
+                newSet.difference(oldSet).forEach((hash) => {
                     this.#addObjectToGridByHash(obj, hash);
                 });
                 // Replace the hashes
@@ -184,7 +186,10 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
         if (rect.pos.x + rect.width > this.#bounds.pos.x + this.#bounds.width) {
             rect.width = this.#bounds.pos.x + this.#bounds.width - rect.pos.x;
         }
-        if (rect.pos.y + rect.height > this.#bounds.pos.y + this.#bounds.height) {
+        if (
+            rect.pos.y + rect.height >
+            this.#bounds.pos.y + this.#bounds.height
+        ) {
             rect.height = this.#bounds.pos.y + this.#bounds.height - rect.pos.y;
         }
 
@@ -221,23 +226,27 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
     }
 
     #isInside(bbox: Rect) {
-        return bbox.pos.x >= this.#bounds.pos.x
-            && bbox.pos.y >= this.#bounds.pos.y
-            && bbox.pos.x + bbox.width <= this.#bounds.pos.x + this.#bounds.width
-            && bbox.pos.y + bbox.height
-            <= this.#bounds.pos.y + this.#bounds.height;
+        return (
+            bbox.pos.x >= this.#bounds.pos.x &&
+            bbox.pos.y >= this.#bounds.pos.y &&
+            bbox.pos.x + bbox.width <=
+                this.#bounds.pos.x + this.#bounds.width &&
+            bbox.pos.y + bbox.height <= this.#bounds.pos.y + this.#bounds.height
+        );
     }
 
     #resizeToFit(bbox: Rect) {
         // Rectangle union
-        this.#bounds.width = max(
-            this.#bounds.pos.x + this.#bounds.width,
-            bbox.pos.x + bbox.width,
-        ) - (this.#bounds.pos.x = min(this.#bounds.pos.x, bbox.pos.x));
-        this.#bounds.height = max(
-            this.#bounds.pos.y + this.#bounds.height,
-            bbox.pos.y + bbox.height,
-        ) - (this.#bounds.pos.y = min(this.#bounds.pos.y, bbox.pos.y));
+        this.#bounds.width =
+            max(
+                this.#bounds.pos.x + this.#bounds.width,
+                bbox.pos.x + bbox.width,
+            ) - (this.#bounds.pos.x = min(this.#bounds.pos.x, bbox.pos.x));
+        this.#bounds.height =
+            max(
+                this.#bounds.pos.y + this.#bounds.height,
+                bbox.pos.y + bbox.height,
+            ) - (this.#bounds.pos.y = min(this.#bounds.pos.y, bbox.pos.y));
 
         this.#clampBoundsToCellSize();
         this.#columns = floor(this.#bounds.width / this.#cellSize);
@@ -254,13 +263,13 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
     }
 
     #clampBoundsToCellSize() {
-        this.#bounds.pos.x = floor(this.#bounds.pos.x / this.#cellSize)
-            * this.#cellSize;
-        this.#bounds.pos.y = floor(this.#bounds.pos.y / this.#cellSize)
-            * this.#cellSize;
-        this.#bounds.width = ceil(this.#bounds.width / this.#cellSize)
-            * this.#cellSize;
-        this.#bounds.height = ceil(this.#bounds.height / this.#cellSize)
-            * this.#cellSize;
+        this.#bounds.pos.x =
+            floor(this.#bounds.pos.x / this.#cellSize) * this.#cellSize;
+        this.#bounds.pos.y =
+            floor(this.#bounds.pos.y / this.#cellSize) * this.#cellSize;
+        this.#bounds.width =
+            ceil(this.#bounds.width / this.#cellSize) * this.#cellSize;
+        this.#bounds.height =
+            ceil(this.#bounds.height / this.#cellSize) * this.#cellSize;
     }
 }

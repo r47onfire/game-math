@@ -1,15 +1,13 @@
 import { Vec2_cross, Vec2_sub, Vec2_sub_m, type Vec2 } from "../linearAlgebra";
 
 /**
- * * positive if counter clockwise
- * * negative if clockwise
- * * zero if colinear
+ * - Positive if counter clockwise
+ * - Negative if clockwise
+ * - Zero if colinear
  */
 export const orient = (a: Vec2, b: Vec2, c: Vec2) => {
-    return a.x * (b.y - c.y)
-        + b.x * (c.y - a.y)
-        + c.x * (a.y - b.y);
-}
+    return a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
+};
 
 export const isConvex = (pts: Vec2[]) => {
     const len = pts.length;
@@ -40,4 +38,4 @@ export const isConvex = (pts: Vec2[]) => {
         }
     }
     return true;
-}
+};

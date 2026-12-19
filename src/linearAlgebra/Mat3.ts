@@ -16,32 +16,16 @@ export class Mat3 {
         public m31: number,
         public m32: number,
         public m33: number,
-    ) {
-    }
+    ) {}
 }
 
 export const Mat3_fromMat2 = (m: Mat2) => {
-    return new Mat3(
-        m.a,
-        m.b,
-        0,
-        m.c,
-        m.d,
-        0,
-        0,
-        0,
-        1,
-    );
-}
+    return new Mat3(m.a, m.b, 0, m.c, m.d, 0, 0, 0, 1);
+};
 
 export const Mat3_toMat2 = (m: Mat3) => {
-    return new Mat2(
-        m.m11,
-        m.m12,
-        m.m21,
-        m.m22,
-    );
-}
+    return new Mat2(m.m11, m.m12, m.m21, m.m22);
+};
 
 export const Mat3_mul_Mat3 = (m: Mat3, other: Mat3): Mat3 => {
     return new Mat3(
@@ -55,13 +39,18 @@ export const Mat3_mul_Mat3 = (m: Mat3, other: Mat3): Mat3 => {
         m.m31 * other.m12 + m.m32 * other.m22 + m.m33 * other.m32,
         m.m31 * other.m13 + m.m32 * other.m23 + m.m33 * other.m33,
     );
-}
+};
 
 export const Mat3_det = (m: Mat3): number => {
-    return m.m11 * m.m22 * m.m33 + m.m12 * m.m23 * m.m31
-        + m.m13 * m.m21 * m.m32 - m.m13 * m.m22 * m.m31
-        - m.m12 * m.m21 * m.m33 - m.m11 * m.m23 * m.m32;
-}
+    return (
+        m.m11 * m.m22 * m.m33 +
+        m.m12 * m.m23 * m.m31 +
+        m.m13 * m.m21 * m.m32 -
+        m.m13 * m.m22 * m.m31 -
+        m.m12 * m.m21 * m.m33 -
+        m.m11 * m.m23 * m.m32
+    );
+};
 
 export const Mat3_rotate_i = (m: Mat3, radians: number) => {
     const c = cos(radians);
@@ -73,7 +62,7 @@ export const Mat3_rotate_i = (m: Mat3, radians: number) => {
     m.m21 = c * m.m21 - s * oldA;
     m.m22 = c * m.m22 - s * oldB;
     return m;
-}
+};
 
 export const Mat3_scale_i = (m: Mat3, x: number, y: number) => {
     m.m11 *= x;
@@ -81,7 +70,7 @@ export const Mat3_scale_i = (m: Mat3, x: number, y: number) => {
     m.m21 *= y;
     m.m22 *= y;
     return m;
-}
+};
 
 export const Mat3_inverse = (m: Mat3): Mat3 => {
     const det = Mat3_det(m);
@@ -96,7 +85,7 @@ export const Mat3_inverse = (m: Mat3): Mat3 => {
         (m.m12 * m.m31 - m.m11 * m.m32) / det,
         (m.m11 * m.m22 - m.m12 * m.m21) / det,
     );
-}
+};
 
 export const Mat3_transpose = (m: Mat3): Mat3 => {
     return new Mat3(
@@ -110,4 +99,4 @@ export const Mat3_transpose = (m: Mat3): Mat3 => {
         m.m23,
         m.m33,
     );
-}
+};

@@ -2,7 +2,11 @@ import { isArray } from "lib0/array";
 import { BinaryHeap } from "../BinaryHeap";
 import { Graph } from "../graph";
 
-const buildPath = (start: number, goal: number, cameFrom: Map<number, number>) => {
+const buildPath = (
+    start: number,
+    goal: number,
+    cameFrom: Map<number, number>,
+) => {
     const path = [];
     var node: number | undefined = goal;
     path.push(node);
@@ -12,7 +16,7 @@ const buildPath = (start: number, goal: number, cameFrom: Map<number, number>) =
         path.push(node);
     }
     return path.reverse();
-}
+};
 
 export const breadthFirstSearch = (
     graph: Graph,
@@ -40,13 +44,9 @@ export const breadthFirstSearch = (
         }
     }
     return buildPath(start, goal, cameFrom);
-}
+};
 
-export const dijkstraSearch = (
-    graph: Graph,
-    start: number,
-    goal: number,
-) => {
+export const dijkstraSearch = (graph: Graph, start: number, goal: number) => {
     interface CostNode {
         cost: number;
         node: number;
@@ -68,12 +68,10 @@ export const dijkstraSearch = (
 
         // TODO: Remove non-null assertion
         for (var next of graph.getNeighbors(current!)) {
-            const newCost = (costSoFar.get(current!) || 0)
-                + graph.travelCost(current!, next);
-            if (
-                !costSoFar.has(next)
-                || newCost < costSoFar.get(next)!
-            ) {
+            const newCost =
+                (costSoFar.get(current!) || 0) +
+                graph.travelCost(current!, next);
+            if (!costSoFar.has(next) || newCost < costSoFar.get(next)!) {
                 costSoFar.set(next, newCost);
                 frontier.insert({ cost: newCost, node: next });
                 cameFrom.set(next, current!);
@@ -82,7 +80,7 @@ export const dijkstraSearch = (
     }
 
     return buildPath(start, goal, cameFrom);
-}
+};
 
 export const aStarSearch = (
     graph: Graph,
@@ -108,13 +106,11 @@ export const aStarSearch = (
 
         // TODO: Remove non-null assertion
         for (var next of graph.getNeighbors(current!)) {
-            const newCost = (costSoFar.get(current!) || 0)
-                + graph.travelCost(current!, next)
-                + graph.goalHeuristic(next, goal);
-            if (
-                !costSoFar.has(next)
-                || newCost < costSoFar.get(next)!
-            ) {
+            const newCost =
+                (costSoFar.get(current!) || 0) +
+                graph.travelCost(current!, next) +
+                graph.goalHeuristic(next, goal);
+            if (!costSoFar.has(next) || newCost < costSoFar.get(next)!) {
                 costSoFar.set(next, newCost);
                 frontier.insert({ cost: newCost, node: next });
                 cameFrom.set(next, current!);
@@ -124,7 +120,7 @@ export const aStarSearch = (
 
     // TODO: Remove non-null assertion
     return buildPath(start, goal, cameFrom)!;
-}
+};
 
 export const floodFill = (
     graph: Graph,
@@ -147,7 +143,7 @@ export const floodFill = (
         }
     }
     return [...fill];
-}
+};
 
 export const buildConnectivityMap = (graph: Graph) => {
     const map: Map<number, number> = new Map();
@@ -164,4 +160,4 @@ export const buildConnectivityMap = (graph: Graph) => {
         index++;
     }
     return map;
-}
+};

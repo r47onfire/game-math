@@ -1,9 +1,15 @@
 export const monkeypatch = <T, K extends keyof T>(
     obj: T,
     key: K,
-    cb: (getOriginal: () => T[K], setOriginal: (value: T[K]) => void) => { get(): T[K]; set(value: T[K]): void }
+    cb: (
+        getOriginal: () => T[K],
+        setOriginal: (value: T[K]) => void,
+    ) => { get(): T[K]; set(value: T[K]): void },
 ): (() => void) => {
-    const originalDescriptor = Object.getOwnPropertyDescriptor(obj, key as PropertyKey);
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+        obj,
+        key as PropertyKey,
+    );
 
     // Create a getter that accesses the original value
     const getOriginal = () => {
@@ -40,14 +46,18 @@ export const monkeypatch = <T, K extends keyof T>(
     };
 };
 
-export const watch = <T, K extends keyof T>(obj: T, key: K, cb: (newValue: T[K], oldValue: T[K]) => void) => {
+export const watch = <T, K extends keyof T>(
+    obj: T,
+    key: K,
+    cb: (newValue: T[K], oldValue: T[K]) => void,
+) => {
     return monkeypatch(obj, key, (getOriginal, setOriginal) => {
         return {
             get: getOriginal,
             set(value) {
                 cb(value, getOriginal());
                 setOriginal(value);
-            }
+            },
         };
     });
-}
+};

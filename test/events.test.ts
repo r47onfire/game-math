@@ -23,7 +23,9 @@ test("can be paused", () => {
 });
 test("supports paused owners without depending on GameObj", () => {
     const handler = mock();
-    const event = new SingleEvent<void, { paused: boolean }>(owner => owner.paused);
+    const event = new SingleEvent<void, { paused: boolean }>(
+        (owner) => owner.paused,
+    );
     const controller = event.add(handler);
     controller.owner = { paused: true };
     event.fire();
@@ -45,7 +47,7 @@ test("single events", () => {
     const handler1 = mock();
     const handler2 = mock();
     const event = new SingleEvent<void>();
-    event.add(handler1)
+    event.add(handler1);
     event.add1(handler2);
     event.fire();
     event.fire();

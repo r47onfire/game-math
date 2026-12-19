@@ -1,6 +1,20 @@
 import { last } from "lib0/array";
 import { abs, sqrt } from "lib0/math";
-import { V2_BOTTOM, V2_BOTTOM_LEFT, V2_BOTTOM_RIGHT, V2_LEFT, V2_RIGHT, V2_TOP, V2_TOP_LEFT, V2_TOP_RIGHT, Vec2, Vec2_clone, Vec2_distance, Vec2_equals, Vec2_set } from "../linearAlgebra";
+import {
+    V2_BOTTOM,
+    V2_BOTTOM_LEFT,
+    V2_BOTTOM_RIGHT,
+    V2_LEFT,
+    V2_RIGHT,
+    V2_TOP,
+    V2_TOP_LEFT,
+    V2_TOP_RIGHT,
+    Vec2,
+    Vec2_clone,
+    Vec2_distance,
+    Vec2_equals,
+    Vec2_set,
+} from "../linearAlgebra";
 
 export const traceRegion = (
     width: number,
@@ -44,8 +58,11 @@ export const traceRegion = (
             const nx = current.x + d.x;
             const ny = current.y + d.y;
             if (
-                nx >= 0 && nx < width && ny >= 0 && ny < height
-                && isInRegion(nx, ny)
+                nx >= 0 &&
+                nx < width &&
+                ny >= 0 &&
+                ny < height &&
+                isInRegion(nx, ny)
             ) {
                 Vec2_set(current, nx, ny);
                 prevDir = (dir + i) % 8;
@@ -53,11 +70,13 @@ export const traceRegion = (
             }
         }
     } while (
-        current.x !== start.x || current.y !== start.y || outline.length === 1
+        current.x !== start.x ||
+        current.y !== start.y ||
+        outline.length === 1
     );
 
     return outline;
-}
+};
 
 export const simplifyClosed = (points: Vec2[], epsilon: number): Vec2[] => {
     const open = points.slice();
@@ -68,7 +87,7 @@ export const simplifyClosed = (points: Vec2[], epsilon: number): Vec2[] => {
 
     simplified.push(simplified[0]!);
     return simplified;
-}
+};
 
 // Calculates the perpendicular distance between c and the line formed by a, b
 const perpDistance = (c: Vec2, a: Vec2, b: Vec2): number => {
@@ -77,7 +96,7 @@ const perpDistance = (c: Vec2, a: Vec2, b: Vec2): number => {
     const C = b.x * a.y - a.x * b.y;
 
     return abs(A * c.x + B * c.y + C) / sqrt(A * A + B * B);
-}
+};
 
 // Ramer–Douglas–Peucker algorithm used to simplify the polygons
 // TODO: make this in-place?
@@ -90,7 +109,11 @@ const RDP = (points: Vec2[], epsilon: number): Vec2[] => {
     var max_indx = 0;
 
     for (var i = start_indx + 1; i < end_indx; i++) {
-        var d = perpDistance(points[i]!, points[start_indx]!, points[end_indx]!);
+        var d = perpDistance(
+            points[i]!,
+            points[start_indx]!,
+            points[end_indx]!,
+        );
         if (d > max_dist) {
             max_dist = d;
             max_indx = i;
@@ -106,8 +129,7 @@ const RDP = (points: Vec2[], epsilon: number): Vec2[] => {
         var r = RDP(points.slice(max_indx, end_indx + 1), epsilon);
 
         return [...l.slice(0, -1), ...r];
-    }
-    else {
+    } else {
         return [points[start_indx]!, points[end_indx]!];
     }
-}
+};

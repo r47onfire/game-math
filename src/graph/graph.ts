@@ -1,4 +1,3 @@
-
 export interface Graph {
     /* Returns the reachable neighbors of this location */
     getNeighbors(node: number): number[];

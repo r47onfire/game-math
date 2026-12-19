@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test";
-import { LinkedList, LinkedList_toArray, LinkedList_fromArray, LinkedList_popN } from "../../src/dsa/linkedList";
+import {
+    LinkedList,
+    LinkedList_toArray,
+    LinkedList_fromArray,
+    LinkedList_popN,
+} from "../../src/dsa/linkedList";
 
 test("linked list from array to array roundtrips", () => {
-    expect(LinkedList_toArray(LinkedList_fromArray([1, 2, 3]))).toEqual([1, 2, 3]);
+    expect(LinkedList_toArray(LinkedList_fromArray([1, 2, 3]))).toEqual([
+        1, 2, 3,
+    ]);
 });
 
 test("linked list from array has first element the same as first element of array", () => {

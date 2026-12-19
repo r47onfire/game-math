@@ -19,7 +19,7 @@ export const createRegularPolygon = (
         [x, y] = [x * c - y * s, x * s + y * c];
     }
     return poly;
-}
+};
 
 export const createStarPolygon = (
     radius1: number,
@@ -40,7 +40,7 @@ export const createStarPolygon = (
         [x, y] = [x * c - y * s, x * s + y * c];
     }
     return poly;
-}
+};
 
 export const createCogPolygon = (
     radius1: number,
@@ -62,4 +62,4 @@ export const createCogPolygon = (
         [x, y] = [x * c - y * s, x * s + y * c];
     }
     return poly;
-}
+};

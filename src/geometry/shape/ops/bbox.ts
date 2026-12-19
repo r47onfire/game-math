@@ -1,6 +1,11 @@
 import { abs, max, min, sqrt } from "lib0/math";
 import { cos, sin } from "../../../common";
-import { Vec2, Vec2_addComponents_m, Vec2_copy, Vec2_subC_m } from "../../../linearAlgebra";
+import {
+    Vec2,
+    Vec2_addComponents_m,
+    Vec2_copy,
+    Vec2_subC_m,
+} from "../../../linearAlgebra";
 import { deg2rad } from "../../../misc";
 import { Rect, Rect_fromPoints } from "../Rect";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
@@ -16,13 +21,19 @@ export const Circle_bbox: BboxDispatchTable[ShapeType.CIRCLE] = (circle, r) => {
         Vec2_addComponents_m(center, -radius, -radius, r.pos);
         r.width = r.height = radius * 2;
         return r;
-    }
-    else {
-        return new Rect(Vec2_subC_m(center, -radius, -radius, new Vec2()), radius * 2, radius * 2);
+    } else {
+        return new Rect(
+            Vec2_subC_m(center, -radius, -radius, new Vec2()),
+            radius * 2,
+            radius * 2,
+        );
     }
 };
 
-export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (ellipse, r) => {
+export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (
+    ellipse,
+    r,
+) => {
     const { center, radiusX, radiusY } = ellipse;
     if (ellipse.angle == 0) {
         // No rotation, so the semi-major and semi-minor axis give the extends
@@ -31,12 +42,14 @@ export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (ellipse, r) =
             r.width = radiusX * 2;
             r.height = radiusY * 2;
             return r;
+        } else {
+            return new Rect(
+                Vec2_subC_m(center, -radiusX, -radiusY, new Vec2()),
+                radiusX * 2,
+                radiusY * 2,
+            );
         }
-        else {
-            return new Rect(Vec2_subC_m(center, -radiusX, -radiusY, new Vec2()), radiusX * 2, radiusY * 2);
-        }
-    }
-    else {
+    } else {
         // Rotation. We need to find the maximum x and y distance from the
         // center of the rotated ellipse
         const angle = deg2rad(ellipse.angle);
@@ -55,9 +68,12 @@ export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (ellipse, r) =
             r.width = halfwidth * 2;
             r.height = halfheight * 2;
             return r;
-        }
-        else {
-            return new Rect(Vec2_subC_m(center, -halfwidth, -halfheight, new Vec2()), halfwidth * 2, halfheight * 2);
+        } else {
+            return new Rect(
+                Vec2_subC_m(center, -halfwidth, -halfheight, new Vec2()),
+                halfwidth * 2,
+                halfheight * 2,
+            );
         }
     }
 };
@@ -69,8 +85,7 @@ export const Line_bbox: BboxDispatchTable[ShapeType.LINE] = (line, r) => {
         r.width = abs(line.p2.x - line.p1.x);
         r.height = abs(line.p2.y - line.p1.y);
         return r;
-    }
-    else {
+    } else {
         return Rect_fromPoints(line.p1, line.p2);
     }
 };
@@ -85,7 +100,10 @@ export const Point_bbox: BboxDispatchTable[ShapeType.POINT] = (point, r) => {
     return new Rect(point.pt, 0, 0);
 };
 
-export const Polygon_bbox: BboxDispatchTable[ShapeType.POLYGON] = (polygon, r) => {
+export const Polygon_bbox: BboxDispatchTable[ShapeType.POLYGON] = (
+    polygon,
+    r,
+) => {
     const p1 = new Vec2(Infinity);
     const p2 = new Vec2(-Infinity);
     for (const pt of polygon.pts) {
@@ -100,8 +118,7 @@ export const Polygon_bbox: BboxDispatchTable[ShapeType.POLYGON] = (polygon, r) =
         r.width = p2.x - p1.x;
         r.height = p2.y - p1.y;
         return r;
-    }
-    else {
+    } else {
         return new Rect(p1, p2.x - p1.x, p2.y - p1.y);
     }
 };
@@ -112,8 +129,7 @@ export const Rect_bbox: BboxDispatchTable[ShapeType.RECTANGLE] = (rect, r) => {
         r.width = rect.width;
         r.height = rect.height;
         return r;
-    }
-    else {
+    } else {
         return Rect_clone(rect);
     }
 };
@@ -130,4 +146,3 @@ const bboxDispatchTable: BboxDispatchTable = {
 export const Shape_bbox = (shape: Shape, out?: Rect): Rect => {
     return bboxDispatchTable[shape.type](shape as any, out);
 };
-

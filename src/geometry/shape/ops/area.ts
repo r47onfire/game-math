@@ -6,15 +6,17 @@ type AreaDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>) => number;
 };
 
-export const Circle_area: AreaDispatchTable[ShapeType.CIRCLE] = circle => (circle.radius ** 2) * PI;
+export const Circle_area: AreaDispatchTable[ShapeType.CIRCLE] = (circle) =>
+    circle.radius ** 2 * PI;
 
-export const Ellipse_area: AreaDispatchTable[ShapeType.ELLIPSE] = ellipse => ellipse.radiusX * ellipse.radiusY * PI;
+export const Ellipse_area: AreaDispatchTable[ShapeType.ELLIPSE] = (ellipse) =>
+    ellipse.radiusX * ellipse.radiusY * PI;
 
 export const Line_area = () => 0 as const;
 
 export const Point_area = Line_area;
 
-export const Polygon_area: AreaDispatchTable[ShapeType.POLYGON] = polygon => {
+export const Polygon_area: AreaDispatchTable[ShapeType.POLYGON] = (polygon) => {
     var total = 0;
     const l = polygon.pts.length;
     for (var i = 0; i < l; i++) {
@@ -26,7 +28,8 @@ export const Polygon_area: AreaDispatchTable[ShapeType.POLYGON] = polygon => {
     return abs(total / 2);
 };
 
-export const Rect_area: AreaDispatchTable[ShapeType.RECTANGLE] = rect => rect.width * rect.height;
+export const Rect_area: AreaDispatchTable[ShapeType.RECTANGLE] = (rect) =>
+    rect.width * rect.height;
 
 const areaDispatchTable: AreaDispatchTable = {
     [ShapeType.CIRCLE]: Circle_area,

@@ -19,12 +19,12 @@ export const enum ShapeType {
 }
 
 export type ShapeClassForType<T extends ShapeType> = {
-    [ShapeType.CIRCLE]: Circle,
-    [ShapeType.ELLIPSE]: Ellipse,
-    [ShapeType.LINE]: Line,
-    [ShapeType.POINT]: Point,
-    [ShapeType.POLYGON]: Polygon,
-    [ShapeType.RECTANGLE]: Rect,
+    [ShapeType.CIRCLE]: Circle;
+    [ShapeType.ELLIPSE]: Ellipse;
+    [ShapeType.LINE]: Line;
+    [ShapeType.POINT]: Point;
+    [ShapeType.POLYGON]: Polygon;
+    [ShapeType.RECTANGLE]: Rect;
 }[T];
 
 export type Shape = ShapeClassForType<ShapeType>;
