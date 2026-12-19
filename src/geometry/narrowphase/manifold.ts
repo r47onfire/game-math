@@ -13,7 +13,7 @@ import {
     Vec2_set,
     Vec2_sub,
     Vec2_sub_m,
-    Vec2_unit
+    Vec2_unit,
 } from "../../linearAlgebra";
 import { clamp } from "../../misc";
 import { Circle } from "../shape/Circle";
@@ -447,7 +447,7 @@ const collideEllipsePoly = (
     // unit space. Outside: signed gap along the normal.
     const separation = inside
         ? -(1 - insideSep!.sep) *
-        (Vec2_length(Vec2_sub(pointWorld, e.center)) / (dist || 1))
+          (Vec2_length(Vec2_sub(pointWorld, e.center)) / (dist || 1))
         : Vec2_dot(Vec2_sub(pointWorld, surface), normal);
     if (!inside && separation > 0) return null;
     return single(normal, pointWorld, separation, szudzikPair(0, closestEdge));

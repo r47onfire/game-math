@@ -72,9 +72,12 @@ export const Point_closestPoint = (point: Point) => point.pt;
 
 export const Polygon_closestPoint: ClosestPointDispatchTable[ShapeType.POLYGON] =
     (polygon, pt) => {
-        // Closest point and closest (squared) distance if any
-        let c: Vec2 | undefined,
-            cd = 0;
+        // Closest point and closest (squared) distance if any. The best
+        // point is copied into an owned Vec2: the helper writes into
+        // temp1 every edge, so keeping its return value would leave the
+        // result holding the last edge's point, not the closest.
+        const best = new Vec2();
+        let bestDistance = Infinity;
         // For all edges
         const pts = polygon.pts,
             len = pts.length;
@@ -92,12 +95,12 @@ export const Polygon_closestPoint: ClosestPointDispatchTable[ShapeType.POLYGON] 
                 temp3,
             );
             const distance = Vec2_distance_squared(pt, closest);
-            if (!c || distance < cd) {
-                cd = distance;
-                c = closest;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                Vec2_copy(closest, best);
             }
         }
-        return c!;
+        return best;
     };
 
 export const Rect_closestPoint: ClosestPointDispatchTable[ShapeType.RECTANGLE] =
@@ -124,7 +127,8 @@ export const Rect_closestPoint: ClosestPointDispatchTable[ShapeType.RECTANGLE] =
 
 export const Compound_closestPoint: ClosestPointDispatchTable[ShapeType.COMPOUND] =
     (compound, pt) => {
-        let best: Vec2 | undefined;
+        // copy to prevent aliasing
+        const best = new Vec2(compound.transform.e, compound.transform.f);
         let bestDistance = Infinity;
         let temp: Shape | undefined;
         for (const part of compound.parts) {
@@ -135,11 +139,11 @@ export const Compound_closestPoint: ClosestPointDispatchTable[ShapeType.COMPOUND
             const distance = Vec2_distance_squared(pt, closest);
             if (distance < bestDistance) {
                 bestDistance = distance;
-                best = closest;
+                Vec2_copy(closest, best);
             }
         }
-        // Empty compound: the transform origin.
-        return best ?? new Vec2(compound.transform.e, compound.transform.f);
+        // Empty compound: best is still the transform origin.
+        return best;
     };
 
 const closestPointDispatchTable: ClosestPointDispatchTable = {
