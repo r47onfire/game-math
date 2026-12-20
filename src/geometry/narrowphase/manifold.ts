@@ -11,13 +11,16 @@ import {
     Vec2_copy,
     Vec2_dot,
     Vec2_length,
+    Vec2_length_squared,
     Vec2_scale_sv,
+    Vec2_scale_sv_m,
     Vec2_set,
     Vec2_sub,
     Vec2_sub_m,
     Vec2_unit,
 } from "../../linearAlgebra";
 import { clamp } from "../../misc";
+import { decomposeConvex } from "../decompose";
 import { Circle } from "../shape/Circle";
 import { CompoundShape } from "../shape/CompoundShape";
 import { Ellipse, Ellipse_toMat2 } from "../shape/Ellipse";
@@ -27,7 +30,6 @@ import { Polygon } from "../shape/Polygon";
 import { Rect, Rect_points } from "../shape/Rect";
 import { Shape, ShapeClassForType, ShapeType } from "../shape/Shape";
 import { Shape_transform } from "../shape/ops/transform";
-import { triangulate } from "../triangulate";
 import { isConvex } from "../utils";
 import { gjkIntersection } from "./gjk";
 
@@ -70,9 +72,11 @@ export type Manifold = {
 
 const flip = (m: Manifold | null): Manifold | null => {
     if (!m) return null;
-    m.normal = Vec2_scale_sv(m.normal, -1);
-    for (let i = 0; i < m.points.length; i++)
-        m.points[i]!.normal = Vec2_scale_sv(m.points[i]!.normal, -1);
+    Vec2_scale_sv_m(m.normal, -1, m.normal);
+    for (let i = 0; i < m.points.length; i++) {
+        const point = m.points[i]!;
+        Vec2_scale_sv_m(point.normal, -1, point.normal);
+    }
     return m;
 };
 
@@ -246,8 +250,7 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
     const refP1 = ref[refEdge]!;
     const refP2 = ref[(refEdge + 1) % ref.length]!;
     const tangent = Vec2_unit(Vec2_sub(refP2, refP1));
-    scratchDir.x = -tangent.x;
-    scratchDir.y = -tangent.y;
+    Vec2_scale_sv_m(tangent, -1, scratchDir);
     clipped = clipSegment(clipped, scratchDir, -Vec2_dot(tangent, refP1));
     if (clipped.length < 2) return null;
     clipped = clipSegment(clipped, tangent, Vec2_dot(tangent, refP2));
@@ -273,7 +276,7 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
 };
 
 const collidePolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
-    // Concave polygons act like compounds of their triangles.
+    // Concave polygons act like compounds of their convex pieces.
     if (a.length >= 3 && !isConvex(a)) return collideConcave(a, b, true);
     if (b.length >= 3 && !isConvex(b)) return collideConcave(b, a, false);
     return collideConvexPolys(a, b);
@@ -284,17 +287,17 @@ const collideConcave = (
     other: Vec2[],
     concaveIsA: boolean,
 ): Manifold | null => {
-    const indices = triangulate(concave);
+    const pieces = decomposeConvex(concave);
     const manifolds: Manifold[] = [];
-    for (let i = 0; i < indices.length; i += 3) {
-        const tri = [
-            concave[indices[i]!]!,
-            concave[indices[i + 1]!]!,
-            concave[indices[i + 2]!]!,
-        ];
+    for (let i = 0; i < pieces.length; i++) {
+        const piece = pieces[i]!;
+        const piecePts: Vec2[] = [];
+        for (let j = 0; j < piece.length; j++) {
+            piecePts.push(concave[piece[j]!]!);
+        }
         const m = concaveIsA
-            ? collidePolys(tri, other)
-            : collidePolys(other, tri);
+            ? collidePolys(piecePts, other)
+            : collidePolys(other, piecePts);
         if (m) manifolds.push(m);
     }
     return mergeManifolds(manifolds);
@@ -335,14 +338,15 @@ const mergeManifolds = (manifolds: Manifold[]): Manifold | null => {
 /** Circle (A) vs polygonal (B): closest point on the polygon, no transform. */
 const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
     if (pts.length >= 3 && !isConvex(pts)) {
-        const indices = triangulate(pts);
+        const pieces = decomposeConvex(pts);
         const manifolds: Manifold[] = [];
-        for (let i = 0; i < indices.length; i += 3) {
-            const m = collideCirclePoly(c, [
-                pts[indices[i]!]!,
-                pts[indices[i + 1]!]!,
-                pts[indices[i + 2]!]!,
-            ]);
+        for (let i = 0; i < pieces.length; i++) {
+            const piece = pieces[i]!;
+            const piecePts: Vec2[] = [];
+            for (let j = 0; j < piece.length; j++) {
+                piecePts.push(pts[piece[j]!]!);
+            }
+            const m = collideCirclePoly(c, piecePts);
             if (m) manifolds.push(m);
         }
         return mergeManifolds(manifolds);
@@ -359,15 +363,12 @@ const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
             ((c.center.x - a.x) * abx + (c.center.y - a.y) * aby) /
             (abx * abx + aby * aby || 1);
         t = clamp(t, 0, 1);
-        scratchDir.x = a.x + t * abx;
-        scratchDir.y = a.y + t * aby;
-        scratchDelta.x = scratchDir.x - c.center.x;
-        scratchDelta.y = scratchDir.y - c.center.y;
-        const d2 = Vec2_dot(scratchDelta, scratchDelta);
+        Vec2_addComponents_m(a, t * abx, t * aby, scratchDir);
+        Vec2_sub_m(scratchDir, c.center, scratchDelta);
+        const d2 = Vec2_length_squared(scratchDelta);
         if (d2 < closestD2) {
             closestD2 = d2;
-            closest.x = scratchDir.x;
-            closest.y = scratchDir.y;
+            Vec2_copy(scratchDir, closest);
             closestEdge = i;
         }
     }
@@ -378,8 +379,7 @@ const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
             : null;
     const inside = insideSep !== null && insideSep.sep <= 0;
     if (!inside && dist > c.radius) return null;
-    scratchDelta.x = closest.x - c.center.x;
-    scratchDelta.y = closest.y - c.center.y;
+    Vec2_sub_m(closest, c.center, scratchDelta);
     const normal =
         dist > 0
             ? Vec2_scale_sv(scratchDelta, (inside ? -1 : 1) / dist)
@@ -390,16 +390,16 @@ const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
 
 /** Ellipse (A) vs polygonal (B), via unit-circle space. */
 const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
-    // TODO: don't use triangulate here.
     if (pts.length >= 3 && !isConvex(pts)) {
-        const indices = triangulate(pts);
+        const pieces = decomposeConvex(pts);
         const manifolds: Manifold[] = [];
-        for (let i = 0; i < indices.length; i += 3) {
-            const m = collideEllipsePoly(e, [
-                pts[indices[i]!]!,
-                pts[indices[i + 1]!]!,
-                pts[indices[i + 2]!]!,
-            ]);
+        for (let i = 0; i < pieces.length; i++) {
+            const piece = pieces[i]!;
+            const piecePts: Vec2[] = [];
+            for (let j = 0; j < piece.length; j++) {
+                piecePts.push(pts[piece[j]!]!);
+            }
+            const m = collideEllipsePoly(e, piecePts);
             if (m) manifolds.push(m);
         }
         return mergeManifolds(manifolds);

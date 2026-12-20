@@ -4,9 +4,15 @@ import { BroadphaseAlgorithm } from "../geometry/broadphase";
 import { collideToManifold, Manifold } from "../geometry/narrowphase";
 import { Shape_bbox, Shape_transform } from "../geometry/shape";
 import { szudzikPair } from "../hash";
-import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
+import {
+    Mat23,
+    Vec2,
+    Vec2_addScaled_m,
+    Vec2_isZero,
+    Vec2_scaleC_m,
+} from "../linearAlgebra";
 import { clamp } from "../misc";
-import { Body, BodyType } from "./Body";
+import { Body } from "./Body";
 
 export interface WorldOptions<T> {
     /** @default new Vec2(0, 980) // 100 pixels per meter, y-down */
@@ -155,7 +161,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
      * code can switch static/kinematic/dynamic between steps at will.
      */
     #syncBroadphase(body: Body<T>) {
-        const kind = body.type === BodyType.DYNAMIC ? "dynamic" : "static";
+        const kind = body.isStatic ? "static" : "dynamic";
         if (body.broadphaseKind === kind) return;
         if (body.broadphaseKind === "dynamic") {
             this.dynamicBroadphase.remove(body);
@@ -165,7 +171,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         body.broadphaseKind = kind;
         if (kind === "dynamic") this.dynamicBroadphase.add(body);
         else this.staticBroadphase.add(body);
-        body.version++;
+        body.bumpVersion();
     }
 
     /**
@@ -195,12 +201,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         // lands here when the step finishes). Collect first: a handler may
         // remove other bodies.
         const ended: Contact<T>[] = [];
-        for (const { 0: key, 1: contact } of this.#touchingPairs) {
+        this.#touchingPairs.forEach((contact, key) => {
             if (contact.a === body || contact.b === body) {
                 ended.push(contact);
                 this.#touchingPairs.delete(key);
             }
-        }
+        });
         for (let i = 0; i < ended.length; i++) {
             const contact = ended[i]!;
             this.emit("contactend", [contact.a, contact.b]);
@@ -254,7 +260,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         // Integrate forces (semi-implicit Euler: velocity first).
         for (let i = 0; i < bodies.length; i++) {
             const body = bodies[i]!;
-            if (body.type === BodyType.DYNAMIC) {
+            if (!body.isStatic) {
                 Vec2_addScaled_m(
                     body.vel,
                     this.gravity,
@@ -280,7 +286,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         }
 
         // Broadphase + narrowphase. Sync membership first in case user
-        // code switched body types between steps.
+        // code switched isStatic between steps.
         for (let i = 0; i < bodies.length; i++) {
             this.#syncBroadphase(bodies[i]!);
         }
@@ -303,10 +309,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         // Integrate positions.
         for (let i = 0; i < bodies.length; i++) {
             const body = bodies[i]!;
-            if (body.type === BodyType.STATIC) continue;
+            if (!body.isMoving()) continue;
             Vec2_addScaled_m(body.pos, body.vel, dt, body.pos);
             body.theta += dt * body.omega;
-            body.version++;
+            body.bumpVersion();
             this.#refreshWorldShape(body);
         }
 
@@ -325,10 +331,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         }
         for (let n = 0; n < bodies.length; n++) {
             const body = bodies[n]!;
-            if (body.type !== BodyType.STATIC) {
-                body.version++;
-                this.#refreshWorldShape(body);
-            }
+            if (!body.isMoving()) continue;
+            body.bumpVersion();
+            this.#refreshWorldShape(body);
         }
     }
 
@@ -382,24 +387,24 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             }
         };
         // Dynamic-dynamic pairs from the dynamic broadphase, and
-        // dynamic-vs-(kinematic/static) by querying the static broadphase
-        // with each dynamic body. Static/static and kinematic/kinematic
-        // pairs never generate, by construction.
+        // dynamic-vs-static by querying the static broadphase
+        // with each dynamic body. Static/static pairs never generate, by
+        // construction.
         this.dynamicBroadphase.iterPairs(() => true, considerPair);
         for (let i = 0; i < this.#bodies.length; i++) {
             const body = this.#bodies[i]!;
-            if (body.type !== BodyType.DYNAMIC) continue;
+            if (body.isStatic) continue;
             this.staticBroadphase.retrieve(body.bbox, (other) => {
                 considerPair(body, other);
                 return false;
             });
         }
         if (this.numListeners("contactend") > 0) {
-            for (const { 0: key, 1: contact } of this.#touchingPairs) {
+            this.#touchingPairs.forEach((contact, key) => {
                 if (!touchingNow.has(key)) {
                     this.emit("contactend", [contact.a, contact.b]);
                 }
-            }
+            });
         }
         this.#touchingPairs = touchingNow;
     }

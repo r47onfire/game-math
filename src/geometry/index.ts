@@ -1,5 +1,6 @@
 export * from "./broadphase";
 export * from "./convexHull";
+export * from "./decompose";
 export * from "./narrowphase";
 export * from "./imageTrace";
 export * from "./polygonGeneration";

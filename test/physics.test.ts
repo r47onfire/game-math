@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Vec2 } from "../src/linearAlgebra";
 import { Circle, CompoundShape, Polygon, Rect } from "../src/geometry/shape";
-import { Body, BodyType, Material, World } from "../src/physics";
+import { Body, Material, World } from "../src/physics";
 import {
     BroadphaseAlgorithm,
     BVHTree,
@@ -32,7 +32,7 @@ const step = (world: World<any>, seconds: number) => {
 const floor = (world: World<any>) =>
     world.addBody(
         new Body(new Rect(new Vec2(-500, -25), 1000, 50), {
-            type: BodyType.STATIC,
+            isStatic: true,
             pos: new Vec2(0, 525),
             material: new Material(1, 0.5),
         }),
@@ -145,7 +145,7 @@ test.each(broadphases)(
         floor(world);
         const sensor = world.addBody(
             new Body(new Rect(new Vec2(-50, -50), 100, 100), {
-                type: BodyType.STATIC,
+                isStatic: true,
                 pos: new Vec2(0, 400),
                 sensor: true,
             }),
@@ -174,7 +174,7 @@ test.each(broadphases)(
         });
         world.addBody(
             new Body(new Rect(new Vec2(-500, -25), 1000, 50), {
-                type: BodyType.STATIC,
+                isStatic: true,
                 pos: new Vec2(0, 525),
             }),
         );
@@ -204,7 +204,7 @@ test.each(broadphases)(
         ]);
         world.addBody(
             new Body(floorShape, {
-                type: BodyType.STATIC,
+                isStatic: true,
                 pos: new Vec2(0, 525),
             }),
         );
@@ -240,7 +240,7 @@ test.each(broadphases)(
                     new Rect(new Vec2(-500, -25), 500, 50),
                     new Rect(new Vec2(0, -25), 500, 50),
                 ]),
-                { type: BodyType.STATIC, pos: new Vec2(0, 525) },
+                { isStatic: true, pos: new Vec2(0, 525) },
             ),
         );
         const box = world.addBody(
@@ -259,7 +259,7 @@ test.each(broadphases)(
 );
 
 test.each(broadphases)(
-    "%s: body type can switch between steps",
+    "%s: isStatic can switch between steps",
     (_name, makeBroadphase) => {
         const world = new World<any>({
             dynamicBroadphase: makeBroadphase(),
@@ -268,16 +268,16 @@ test.each(broadphases)(
         floor(world);
         const box = world.addBody(
             new Body(new Rect(new Vec2(-25, -25), 50, 50), {
-                type: BodyType.STATIC,
+                isStatic: true,
                 pos: new Vec2(0, 400),
             }),
         );
         step(world, 0.5);
         expect(box.pos.y).toBe(400);
-        box.type = BodyType.DYNAMIC;
+        box.isStatic = false;
         step(world, 2);
         expect(box.pos.y).toBeGreaterThan(470);
-        box.type = BodyType.KINEMATIC;
+        box.isStatic = true;
         box.vel.y = -100;
         const yBefore = box.pos.y;
         step(world, 0.5);
@@ -296,10 +296,10 @@ test("material and shape reassignment recompute mass", () => {
     body.shape = new Rect(new Vec2(-10, -10), 20, 20);
     expect(body.area).toBe(400);
     expect(body.mass).toBe(1600);
-    body.type = BodyType.STATIC;
+    body.isStatic = true;
     expect(body.mass).toBe(0);
     expect(body.invMass).toBe(0);
-    body.type = BodyType.DYNAMIC;
+    body.isStatic = false;
     expect(body.mass).toBe(1600);
 });
 
@@ -436,4 +436,35 @@ test("sensor pickup removed in contactbegin still gets contactend", () => {
     expect(world.bodies).not.toContain(pickup);
     world.step(fixedDt);
     expect(ends).toBe(1);
+});
+
+test("stop() zeroes motion; isStatic switch retains velocity", () => {
+    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        velocity: new Vec2(100, 200),
+        angularVelocity: 3,
+    });
+    body.isStatic = true;
+    body.isStatic = false;
+    expect(body.vel.x).toBe(100);
+    expect(body.omega).toBe(3);
+    body.applyForce(new Vec2(10, 10));
+    body.stop();
+    expect(body.vel.x).toBe(0);
+    expect(body.vel.y).toBe(0);
+    expect(body.omega).toBe(0);
+    expect(body.force.x).toBe(0);
+});
+
+test("mass derives from material density mutation", () => {
+    const material = new Material(2);
+    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        material,
+    });
+    expect(body.mass).toBe(5000);
+    material.density = 4;
+    expect(body.mass).toBe(10000);
+    body.fixedRotation = true;
+    expect(body.invInertia).toBe(0);
+    body.fixedRotation = false;
+    expect(body.invInertia).toBeGreaterThan(0);
 });

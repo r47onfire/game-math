@@ -6,19 +6,14 @@ import {
     Vec2_addScaled_m,
     Vec2_clone,
     Vec2_copy,
+    Vec2_isZero,
+    Vec2_length_squared,
 } from "../linearAlgebra";
-
-export const enum BodyType {
-    STATIC = 0,
-    KINEMATIC = 1,
-    DYNAMIC = 2,
-}
 
 /**
  * Surface material, shareable between bodies and storable elsewhere (e.g. in a
  * registry). Changing a material affects every body using it from the next
- * contact onward. Mutating density in place does not recompute mass; reassign
- * the material (even to itself) to force recomputation.
+ * contact onward, including mass (derived from cached area x density).
  */
 export class Material {
     constructor(
@@ -31,7 +26,11 @@ export class Material {
 export const DEFAULT_MATERIAL = new Material();
 
 export interface BodyOptions<T = unknown> {
-    type?: BodyType;
+    /**
+     * Static bodies ignore gravity/forces and have infinite mass, but still
+     * move at their set velocity.
+     */
+    isStatic?: boolean;
     /** World position of the body origin (its center of mass). */
     pos?: Vec2;
     /** Radians. */
@@ -60,13 +59,14 @@ let nextBodyId = 1;
 export class Body<T> {
     readonly id = nextBodyId++;
     #shape: Shape;
-    #type: BodyType;
-    #material: Material;
+    isStatic: boolean;
     /** Cached shape area; invalidated when the shape is reassigned. */
     #area: number | undefined = undefined;
     /**
      * Which of the world's broadphases this body currently sits in, tracked by
-     * the world so type changes between steps can move it. Internal.
+     * the world so {@link isStatic} changes between steps can move it.
+     *
+     * @private
      */
     broadphaseKind: "dynamic" | "static" | undefined = undefined;
 
@@ -77,71 +77,69 @@ export class Body<T> {
     set shape(shape: Shape) {
         this.#shape = shape;
         this.#area = undefined;
+        this.#bboxSize = undefined;
         this.worldShape = Shape_clone(shape);
-        this.version++;
-        this.#computeMass();
+        this.bumpVersion();
     }
-    get type() {
-        return this.#type;
-    }
-    /**
-     * Switch static/kinematic/dynamic at will between steps; the world moves
-     * the body between its broadphases and recomputes mass.
-     */
-    set type(type: BodyType) {
-        this.#type = type;
-        this.version++;
-        this.#computeMass();
-    }
-    get material() {
-        return this.#material;
-    }
-    /** Reassigning recomputes mass from the cached area. */
-    set material(material: Material) {
-        this.#material = material;
-        this.#computeMass();
-    }
+    /** Mass is derived from this * cached area. */
+    material: Material;
     get area() {
         return (this.#area ??= Shape_area(this.#shape));
     }
+    /** Current world-space position */
     pos: Vec2;
+    /** Current world-space angle */
     theta: number;
+    /** Linear velocity */
     vel: Vec2;
+    /** Angular velocity */
     omega: number;
+    /** True if the body has nonzero velocity. */
+    isMoving() {
+        return !Vec2_isZero(this.vel) || this.omega !== 0;
+    }
     force = new Vec2();
     torque = 0;
     linearDamping: number;
     angularDamping: number;
     gravityScale: number;
-    #fixedRotation: boolean;
-    get fixedRotation() {
-        return this.#fixedRotation;
-    }
-    /** Toggling recomputes inverse inertia. */
-    set fixedRotation(fixedRotation: boolean) {
-        this.#fixedRotation = fixedRotation;
-        this.#computeMass();
-    }
+    fixedRotation: boolean;
     sensor: boolean;
     userData?: T;
 
-    #mass = 0;
-    #invMass = 0;
-    #inertia = 0;
-    #invInertia = 0;
+    /** Cached local bbox size, for the inertia approximation. */
+    #bboxSize: Vec2 | undefined = undefined;
+    //  Mass parameters are derived on read from cached area/bbox and the current
+    //  material/isStatic/fixedRotation, so mutating any of those takes effect
+    //  immediately with no invalidation bookkeeping. The cost is a few
+    //  multiplies per read.
     get mass() {
-        return this.#mass;
+        return this.isStatic ? 0 : this.area * this.material.density;
     }
     get invMass() {
-        return this.#invMass;
+        const mass = this.mass;
+        return mass > 0 ? 1 / mass : 0;
     }
     get inertia() {
-        return this.#inertia;
+        if (this.isStatic) return 0;
+        const size = (this.#bboxSize ??= (() => {
+            const bbox = Shape_bbox(this.#shape);
+            return new Vec2(bbox.width, bbox.height);
+        })());
+        // Approximation from the local bbox (exact for a solid rectangle,
+        // close for circles/ellipses/polygons).
+        return (this.mass * Vec2_length_squared(size)) / 12;
     }
     get invInertia() {
-        return this.#invInertia;
+        if (this.fixedRotation) return 0;
+        const inertia = this.inertia;
+        return inertia <= 0 ? 0 : 1 / inertia;
     }
-    /** Shape transformed to world space, refreshed each step. */
+    /**
+     * Shape transformed to world space, refreshed each step.
+     *
+     * @private
+     */
     worldShape: Shape;
     /** World bbox, refreshed each step. */
     bbox = new Rect(new Vec2(), 0, 0);
@@ -154,44 +152,18 @@ export class Body<T> {
         // Polygon/Line/Point/Compound, so aliasing shape here would
         // overwrite the local shape with world coordinates.
         this.worldShape = Shape_clone(shape);
-        this.#type = options.type ?? BodyType.DYNAMIC;
+        this.isStatic = options.isStatic ?? false;
         this.pos = options.pos ? Vec2_clone(options.pos) : new Vec2();
         this.theta = options.angle ?? 0;
         this.vel = options.velocity ? Vec2_clone(options.velocity) : new Vec2();
         this.omega = options.angularVelocity ?? 0;
-        this.#material = options.material ?? DEFAULT_MATERIAL;
+        this.material = options.material ?? DEFAULT_MATERIAL;
         this.linearDamping = options.linearDamping ?? 0;
         this.angularDamping = options.angularDamping ?? 0;
         this.gravityScale = options.gravityScale ?? 1;
-        this.#fixedRotation = options.fixedRotation ?? false;
+        this.fixedRotation = options.fixedRotation ?? false;
         this.sensor = options.sensor ?? false;
         this.userData = options.userData;
-        this.#computeMass();
-    }
-
-    #computeMass() {
-        if (this.type !== BodyType.DYNAMIC) {
-            this.#mass = 0;
-            this.#invMass = 0;
-            this.#inertia = 0;
-            this.#invInertia = 0;
-            return;
-        }
-        this.#mass = this.area * this.#material.density;
-        this.#invMass = this.#mass > 0 ? 1 / this.#mass : 0;
-        // Inertia approximation from the local bbox (exact for a solid
-        // rectangle, close for circles/ellipses/polygons).
-        const bbox = Shape_bbox(this.#shape);
-        this.#inertia =
-            (this.#mass *
-                (bbox.width * bbox.width + bbox.height * bbox.height)) /
-            12;
-        this.#invInertia =
-            this.#fixedRotation || this.#inertia <= 0 ? 0 : 1 / this.#inertia;
-    }
-
-    get isDynamic() {
-        return this.type === BodyType.DYNAMIC;
     }
 
     applyForce(force: Vec2) {
@@ -203,7 +175,7 @@ export class Body<T> {
      * no torque.
      */
     applyImpulse(impulse: Vec2, point?: Vec2) {
-        Vec2_addScaled_m(this.vel, impulse, this.#invMass, this.vel);
+        Vec2_addScaled_m(this.vel, impulse, this.invMass, this.vel);
         if (point) {
             const rx = point.x - this.pos.x;
             const ry = point.y - this.pos.y;
@@ -215,6 +187,28 @@ export class Body<T> {
     setTransform(position: Vec2, angle: number) {
         Vec2_copy(position, this.pos);
         this.theta = angle;
-        this.version++;
+        this.bumpVersion();
+    }
+
+    /**
+     * Zero velocity, angular velocity, force, and torque. Switching isStatic
+     * deliberately does not clear velocity; call this for that.
+     */
+    stop() {
+        this.vel.x = 0;
+        this.vel.y = 0;
+        this.omega = 0;
+        this.force.x = 0;
+        this.force.y = 0;
+        this.torque = 0;
+    }
+
+    /**
+     * Advance the broadphase version, wrapping at 2^30. Broadphases only
+     * compare for equality with the last seen version, so wrapping is safe
+     * unless 2^30 bumps happen between two updates.
+     */
+    bumpVersion() {
+        this.version = (this.version + 1) & 0x3fffffff;
     }
 }
