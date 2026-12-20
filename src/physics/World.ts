@@ -4,15 +4,10 @@ import { BroadphaseAlgorithm } from "../geometry/broadphase";
 import { collideToManifold, Manifold } from "../geometry/narrowphase";
 import { Shape_bbox, Shape_transform } from "../geometry/shape";
 import { szudzikPair } from "../hash";
-import {
-    Mat23,
-    Vec2,
-    Vec2_addScaled_m,
-    Vec2_isZero,
-    Vec2_scaleC_m,
-} from "../linearAlgebra";
+import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
 import { clamp } from "../misc";
 import { Body } from "./Body";
+import { Joint } from "./joints/Joint";
 
 export interface WorldOptions<T> {
     /** @default new Vec2(0, 980) // 100 pixels per meter, y-down */
@@ -113,6 +108,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     slop: number;
 
     #bodies: Body<T>[] = [];
+    #joints: Joint<T>[] = [];
     #stepping = false;
     /** AddBody/removeBody calls made from callbacks during a step. */
     #pendingMutations: [isAdd: boolean, Body<T>][] = [];
@@ -148,7 +144,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             this.#pendingMutations.push([true, body]);
             return body;
         }
-        if (this.#bodies.indexOf(body) >= 0) return body;
+        if (this.#bodies.includes(body)) return body;
         this.#bodies.push(body);
         this.#refreshWorldShape(body);
         this.#syncBroadphase(body);
@@ -195,6 +191,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             this.staticBroadphase.remove(body);
         }
         body.broadphaseKind = undefined;
+        for (let i = this.#joints.length - 1; i >= 0; i--) {
+            const joint = this.#joints[i]!;
+            if (joint.bodyA === body || joint.bodyB === body) {
+                this.removeJoint(joint);
+            }
+        }
         // End any contacts the body was in, so contactbegin/contactend stay
         // paired even when a body is removed mid-contact (the sensor-pickup
         // pattern removes it from inside contactbegin; the queued removal
@@ -224,6 +226,22 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
 
     get bodies(): readonly Body<T>[] {
         return this.#bodies;
+    }
+
+    get joints(): readonly Joint<T>[] {
+        return this.#joints;
+    }
+
+    addJoint<J extends Joint<T>>(joint: J): J {
+        if (!this.#joints.includes(joint)) this.#joints.push(joint);
+        return joint;
+    }
+
+    removeJoint(joint: Joint<T>) {
+        const index = this.#joints.indexOf(joint);
+        if (index < 0) return;
+        this.#joints[index] = this.#joints[this.#joints.length - 1]!;
+        this.#joints.length--;
     }
 
     #refreshWorldShape(body: Body<T>) {
@@ -298,7 +316,13 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         for (let i = 0; i < this.#contacts.length; i++) {
             this.#prepareContact(this.#contacts[i]!);
         }
+        for (let i = 0; i < this.#joints.length; i++) {
+            this.#joints[i]!.prepare(dt);
+        }
         for (let iteration = 0; iteration < this.velSteps; iteration++) {
+            for (let i = 0; i < this.#joints.length; i++) {
+                this.#joints[i]!.vSolve();
+            }
             for (let i = 0; i < this.#contacts.length; i++) {
                 const contact = this.#contacts[i]!;
                 if (!contact.sensor) this.#solveVelocity(contact);
@@ -322,10 +346,13 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             for (let k = 0; k < this.#contacts.length; k++) {
                 const contact = this.#contacts[k]!;
                 if (contact.sensor) continue;
-                const penetration = this.#solvePosition(contact);
-                if (penetration > maxPenetration) {
-                    maxPenetration = penetration;
-                }
+                maxPenetration = max(
+                    maxPenetration,
+                    this.#solvePosition(contact),
+                );
+            }
+            for (let k = 0; k < this.#joints.length; k++) {
+                maxPenetration = max(maxPenetration, this.#joints[k]!.pSolve());
             }
             if (maxPenetration <= this.slop) break;
         }
@@ -343,6 +370,16 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         const considerPair = (a: Body<T>, b: Body<T>) => {
             if (this.shouldCollide && !this.shouldCollide(a, b)) {
                 return;
+            }
+            for (let i = 0; i < this.#joints.length; i++) {
+                const joint = this.#joints[i]!;
+                if (
+                    !joint.collideConnected &&
+                    ((joint.bodyA === a && joint.bodyB === b) ||
+                        (joint.bodyA === b && joint.bodyB === a))
+                ) {
+                    return;
+                }
             }
             const manifold = collideToManifold(a.worldShape, b.worldShape);
             if (!manifold || manifold.points.length === 0) return;

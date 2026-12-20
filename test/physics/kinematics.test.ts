@@ -1,7 +1,4 @@
 import { expect, test } from "bun:test";
-import { Vec2 } from "../src/linearAlgebra";
-import { Circle, CompoundShape, Polygon, Rect } from "../src/geometry/shape";
-import { Body, Material, World } from "../src/physics";
 import {
     BroadphaseAlgorithm,
     BVHTree,
@@ -9,7 +6,10 @@ import {
     Quadtree,
     ResizingQuadtree,
     SweepAndPrune,
-} from "../src/geometry/broadphase";
+} from "../../src/geometry/broadphase";
+import { Circle, CompoundShape, Polygon, Rect } from "../../src/geometry/shape";
+import { Vec2 } from "../../src/linearAlgebra";
+import { Body, Material, World } from "../../src/physics";
 
 const broadphases: [string, () => BroadphaseAlgorithm<Body<any>>][] = [
     ["bvh", () => new BVHTree()],
