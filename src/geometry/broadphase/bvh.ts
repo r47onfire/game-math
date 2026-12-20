@@ -48,9 +48,7 @@ export class BVHTree<T> implements BroadphaseAlgorithm<T> {
     /** How much leaves are fattened on each side. */
     #margin: number;
 
-    /**
-     * @param margin - default 4
-     */
+    /** @param margin - Default 4 */
     constructor(margin = 4) {
         this.#margin = margin;
     }
@@ -161,13 +159,24 @@ export class BVHTree<T> implements BroadphaseAlgorithm<T> {
         }
     }
 
+    /** Next dedupe stamp; resets all marks before the counter can overflow. */
+    #nextStamp(): number {
+        if (this.#pairStamp >= 0x40000000) {
+            this.#pairStamp = 0;
+            for (const entry of this.#entries.values()) {
+                entry.mark = 0;
+            }
+        }
+        return ++this.#pairStamp;
+    }
+
     iterPairs(
         checkCB: (obj: T) => boolean,
         pairCb: (obj1: T, obj2: T) => void,
     ) {
         // Query each leaf's fat AABB; stamp visited entries so each
         // pair is reported once.
-        const stamp = ++this.#pairStamp;
+        const stamp = this.#nextStamp();
         for (const entry of this.#entries.values()) {
             if (entry.node === NULL_NODE || !checkCB(entry.obj)) continue;
             entry.mark = stamp;

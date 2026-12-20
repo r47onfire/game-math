@@ -124,10 +124,19 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
         }
     }
 
+    /** Next dedupe stamp; resets all marks before the counter can overflow. */
+    #nextStamp(): number {
+        if (this.#stamp >= 0x40000000) {
+            this.#stamp = 0;
+            for (const entry of this.#entries.values()) entry.mark = 0;
+        }
+        return ++this.#stamp;
+    }
+
     retrieve(rect: Rect, retrieveCb: (obj: T) => boolean) {
         const lo = this.#isVertical ? rect.pos.y : rect.pos.x;
         const hi = lo + (this.#isVertical ? rect.height : rect.width);
-        const stamp = ++this.#stamp;
+        const stamp = this.#nextStamp();
         const edges = this.#edges;
         // Candidate = lo edge before hi, and hi edge after lo.
         for (let i = 0; i < edges.length; i++) {

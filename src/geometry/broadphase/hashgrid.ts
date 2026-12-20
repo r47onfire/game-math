@@ -113,11 +113,23 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
         }
     }
 
+    /** Next dedupe stamp; resets all marks before the counter can overflow. */
+    #nextStamp(): number {
+        if (this.#stamp >= 0x40000000) {
+            this.#stamp = 0;
+            for (const entry of this.#entries.values()) {
+                entry.mark = 0;
+                entry.pairMark = 0;
+            }
+        }
+        return ++this.#stamp;
+    }
+
     iterPairs(
         checkCB: (obj: T) => boolean,
         pairCb: (obj1: T, obj2: T) => void,
     ) {
-        const stamp = ++this.#stamp;
+        const stamp = this.#nextStamp();
         for (const entry of this.#entries.values()) {
             if (!entry.bbox || !checkCB(entry.obj)) continue;
             entry.mark = stamp;
@@ -142,7 +154,7 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
 
     retrieve(rect: Rect, retrieveCb: (obj: T) => boolean) {
         const hashes = this.#hashRect(rect, this.#hashScratch);
-        const stamp = ++this.#stamp;
+        const stamp = this.#nextStamp();
         for (let i = 0; i < hashes.length; i++) {
             const cell = this.#grid[hashes[i]!];
             if (!cell) continue;
