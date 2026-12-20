@@ -41,7 +41,10 @@ const floor = (world: World<any>) =>
 test.each(broadphases)(
     "%s: box falls and settles on floor",
     (_name, makeBroadphase) => {
-        const world = new World({ broadphase: makeBroadphase() });
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
         floor(world);
         const box = world.addBody(
             new Body(new Rect(new Vec2(-25, -25), 50, 50), {
@@ -60,7 +63,10 @@ test.each(broadphases)(
 test.each(broadphases)(
     "%s: stack of boxes is stable",
     (_name, makeBroadphase) => {
-        const world = new World({ broadphase: makeBroadphase() });
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
         floor(world);
         const boxes: Body<any>[] = [];
         for (let i = 0; i < 4; i++) {
@@ -84,7 +90,10 @@ test.each(broadphases)(
 test.each(broadphases)(
     "%s: friction stops a sliding box",
     (_name, makeBroadphase) => {
-        const world = new World({ broadphase: makeBroadphase() });
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
         floor(world);
         const box = world.addBody(
             new Body(new Rect(new Vec2(-25, -25), 50, 50), {
@@ -102,7 +111,10 @@ test.each(broadphases)(
 test.each(broadphases)(
     "%s: restitution bounces a ball",
     (_name, makeBroadphase) => {
-        const world = new World({ broadphase: makeBroadphase() });
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
         floor(world);
         const ball = world.addBody(
             new Body(new Circle(new Vec2(0, 0), 25), {
@@ -125,7 +137,10 @@ test.each(broadphases)(
     "%s: sensor reports contact without response",
     (_name, makeBroadphase) => {
         let began = 0;
-        const world = new World({ broadphase: makeBroadphase() });
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
         world.on("contactbegin", () => began++);
         floor(world);
         const sensor = world.addBody(
@@ -152,7 +167,8 @@ test.each(broadphases)(
     "%s: shouldCollide filtering",
     (_name, makeBroadphase) => {
         const world = new World<string>({
-            broadphase: makeBroadphase(),
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
             shouldCollide: (a, b) =>
                 a.userData !== "ghost" && b.userData !== "ghost",
         });
@@ -176,7 +192,10 @@ test.each(broadphases)(
 test.each(broadphases)(
     "%s: polygon box settles on polygon floor, local shape unchanged",
     (_name, makeBroadphase) => {
-        const world = new World({ broadphase: makeBroadphase() });
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
         const floorShape = new Polygon([
             new Vec2(-500, -25),
             new Vec2(500, -25),
@@ -211,7 +230,10 @@ test.each(broadphases)(
 test.each(broadphases)(
     "%s: compound body settles on compound floor",
     (_name, makeBroadphase) => {
-        const world = new World({ broadphase: makeBroadphase() });
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
         world.addBody(
             new Body(
                 new CompoundShape([
@@ -235,3 +257,183 @@ test.each(broadphases)(
         expect(box.pos.y).toBeLessThan(480);
     },
 );
+
+test.each(broadphases)(
+    "%s: body type can switch between steps",
+    (_name, makeBroadphase) => {
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
+        floor(world);
+        const box = world.addBody(
+            new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+                type: BodyType.STATIC,
+                pos: new Vec2(0, 400),
+            }),
+        );
+        step(world, 0.5);
+        expect(box.pos.y).toBe(400);
+        box.type = BodyType.DYNAMIC;
+        step(world, 2);
+        expect(box.pos.y).toBeGreaterThan(470);
+        box.type = BodyType.KINEMATIC;
+        box.vel.y = -100;
+        const yBefore = box.pos.y;
+        step(world, 0.5);
+        expect(box.pos.y).toBeLessThan(yBefore - 40);
+    },
+);
+
+test("material and shape reassignment recompute mass", () => {
+    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        material: new Material(2),
+    });
+    expect(body.area).toBe(2500);
+    expect(body.mass).toBe(5000);
+    body.material = new Material(4);
+    expect(body.mass).toBe(10000);
+    body.shape = new Rect(new Vec2(-10, -10), 20, 20);
+    expect(body.area).toBe(400);
+    expect(body.mass).toBe(1600);
+    body.type = BodyType.STATIC;
+    expect(body.mass).toBe(0);
+    expect(body.invMass).toBe(0);
+    body.type = BodyType.DYNAMIC;
+    expect(body.mass).toBe(1600);
+});
+
+test.each(broadphases)(
+    "%s: removing a body in contactbegin is deferred, not disruptive",
+    (_name, makeBroadphase) => {
+        const world = new World<any>({
+            dynamicBroadphase: makeBroadphase(),
+            staticBroadphase: makeBroadphase(),
+        });
+        floor(world);
+        const boxes: Body<any>[] = [];
+        for (let i = 0; i < 3; i++) {
+            boxes.push(
+                world.addBody(
+                    new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+                        pos: new Vec2(-200 + i * 200, 490),
+                    }),
+                ),
+            );
+        }
+        const seen = new Set<Body<any>>();
+        world.on("contactbegin", ([a, b]) => {
+            seen.add(a);
+            seen.add(b);
+            if (a === boxes[0] || b === boxes[0]) {
+                world.removeBody(boxes[0]!);
+            }
+        });
+        world.step(fixedDt);
+        // Every box got its contact this step, including the ones after the
+        // removed body, and the removal landed when the step finished.
+        expect(seen.has(boxes[0]!)).toBe(true);
+        expect(seen.has(boxes[1]!)).toBe(true);
+        expect(seen.has(boxes[2]!)).toBe(true);
+        expect(world.bodies).not.toContain(boxes[0]!);
+        expect(boxes[1]!.pos.y).toBeLessThan(490);
+        expect(boxes[2]!.pos.y).toBeLessThan(490);
+    },
+);
+
+test("addBody in contactbegin is deferred; double add is a no-op", () => {
+    const world = new World<any>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+    });
+    floor(world);
+    const box = world.addBody(
+        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            pos: new Vec2(0, 490),
+        }),
+    );
+    world.addBody(box);
+    expect(world.bodies.length).toBe(2);
+    let events = 0;
+    let spawned: Body<any> | undefined;
+    world.on("contactbegin", () => {
+        events++;
+        spawned ??= world.addBody(
+            new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+                pos: new Vec2(200, 400),
+            }),
+        );
+    });
+    world.step(fixedDt);
+    expect(events).toBe(1);
+    expect(world.bodies.length).toBe(3);
+    expect(world.bodies).toContain(spawned!);
+});
+
+test("fixedRotation toggle recomputes inverse inertia", () => {
+    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50));
+    expect(body.invInertia).toBeGreaterThan(0);
+    body.fixedRotation = true;
+    expect(body.invInertia).toBe(0);
+    body.fixedRotation = false;
+    expect(body.invInertia).toBeGreaterThan(0);
+});
+
+test("removing a touching body emits contactend, in or out of a step", () => {
+    const world = new World<any>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+        gravity: new Vec2(0, 0),
+    });
+    floor(world);
+    const box = world.addBody(
+        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            pos: new Vec2(0, 480),
+        }),
+    );
+    let begins = 0;
+    let ends = 0;
+    world.on("contactbegin", () => begins++);
+    world.on("contactend", () => ends++);
+    world.step(fixedDt);
+    expect(begins).toBe(1);
+    expect(ends).toBe(0);
+    // Removed between steps while still touching.
+    world.removeBody(box);
+    expect(ends).toBe(1);
+    world.step(fixedDt);
+    expect(ends).toBe(1);
+    // Re-adding refires contactbegin rather than resuming silently.
+    world.addBody(box);
+    world.step(fixedDt);
+    expect(begins).toBe(2);
+    expect(ends).toBe(1);
+});
+
+test("sensor pickup removed in contactbegin still gets contactend", () => {
+    const world = new World<any>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+        gravity: new Vec2(0, 0),
+    });
+    floor(world);
+    const pickup = world.addBody(
+        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            pos: new Vec2(0, 480),
+            sensor: true,
+        }),
+    );
+    let begins = 0;
+    let ends = 0;
+    world.on("contactbegin", () => {
+        begins++;
+        world.removeBody(pickup);
+    });
+    world.on("contactend", () => ends++);
+    world.step(fixedDt);
+    expect(begins).toBe(1);
+    expect(ends).toBe(1);
+    expect(world.bodies).not.toContain(pickup);
+    world.step(fixedDt);
+    expect(ends).toBe(1);
+});

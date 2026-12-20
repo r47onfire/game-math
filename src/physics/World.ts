@@ -3,19 +3,30 @@ import { EventDispatcher } from "../events";
 import { BroadphaseAlgorithm } from "../geometry/broadphase";
 import { collideToManifold, Manifold } from "../geometry/narrowphase";
 import { Shape_bbox, Shape_transform } from "../geometry/shape";
-import { szudzikPair, unszudzik } from "../hash";
-import { Mat23, Vec2 } from "../linearAlgebra";
+import { szudzikPair } from "../hash";
+import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
 import { clamp } from "../misc";
 import { Body, BodyType } from "./Body";
 
 export interface WorldOptions<T> {
     /** @default new Vec2(0, 980) // 100 pixels per meter, y-down */
     gravity?: Vec2;
-    /** Broadphase instance. {@link BVHTree} is recommended for most things. */
-    broadphase: BroadphaseAlgorithm<Body<T>>;
+    /**
+     * Broadphase for dynamic bodies. {@link BVHTree} is recommended for most
+     * things. Dynamic bodies pair among themselves through this one.
+     */
+    dynamicBroadphase: BroadphaseAlgorithm<Body<T>>;
+    /**
+     * Broadphase for kinematic/static bodies, since two static or kinematic
+     * bodies can never collide. Keeping them separate (kaplayjs/kaplay#1191,
+     * Box2D V3's dynamic/static trees) means static geometry never churns the
+     * dynamic structure.
+     */
+    staticBroadphase: BroadphaseAlgorithm<Body<T>>;
     /**
      * Global collision filtering; return false to veto the pair. Called during
-     * broadphase pair iteration, so keep it cheap. If omitted, everything collides.
+     * broadphase pair iteration, so keep it cheap. If omitted, everything
+     * collides.
      */
     shouldCollide?: (a: Body<T>, b: Body<T>) => boolean;
     /** @default 8 */
@@ -29,7 +40,7 @@ export interface WorldOptions<T> {
      */
     beta?: number;
     /**
-     * Penetration allowed before correction kicks in (slop).
+     * Penetration allowed before correction kicks in.
      *
      * @default 0.5
      */
@@ -69,6 +80,9 @@ interface Contact<T> {
     key: number;
 }
 
+const Body_getBbox = (body: Body<any>) => body.bbox;
+const Body_getVersion = (body: Body<any>) => body.version;
+
 /**
  * Box2D-style world: semi-implicit Euler integration, sequential-impulse
  * velocity solver with warm starting, split positional correction.
@@ -79,10 +93,12 @@ interface Contact<T> {
  */
 export class World<T> extends EventDispatcher<WorldEvents<T>> {
     gravity: Vec2;
-    broadphase: BroadphaseAlgorithm<Body<T>>;
+    dynamicBroadphase: BroadphaseAlgorithm<Body<T>>;
+    staticBroadphase: BroadphaseAlgorithm<Body<T>>;
     /**
      * Global collision filtering; return false to veto the pair. Called during
-     * broadphase pair iteration, so keep it cheap. If not given, everything collides.
+     * broadphase pair iteration, so keep it cheap. If not given, everything
+     * collides.
      */
     shouldCollide?: (a: Body<T>, b: Body<T>) => boolean;
     velSteps: number;
@@ -91,16 +107,24 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     slop: number;
 
     #bodies: Body<T>[] = [];
+    #stepping = false;
+    /** AddBody/removeBody calls made from callbacks during a step. */
+    #pendingMutations: [isAdd: boolean, Body<T>][] = [];
     #contacts: Contact<T>[] = [];
     /** Warm-start impulses by pair key -> point id -> [normal, tangent]. */
     #impulseCache = new Map<number, Map<number, [number, number]>>();
-    #touchingPairs = new Set<number>();
-    #transform = new Mat23();
+    /**
+     * Touching pairs by key, kept so contactend can name both bodies even after
+     * one of them has been removed from the world.
+     */
+    #touchingPairs = new Map<number, Contact<T>>();
+    #scratchTransform = new Mat23();
 
     constructor(options: WorldOptions<T>) {
         super();
         this.gravity = options.gravity ?? new Vec2(0, 980);
-        this.broadphase = options.broadphase;
+        this.dynamicBroadphase = options.dynamicBroadphase;
+        this.staticBroadphase = options.staticBroadphase;
         this.shouldCollide = options.shouldCollide;
         this.velSteps = options.velSteps ?? 8;
         this.posSteps = options.posSteps ?? 3;
@@ -108,20 +132,88 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.slop = options.slop ?? 0.5;
     }
 
+    /**
+     * Adding a body already in the world is a no-op. Called from a callback
+     * during {@link step} (e.g. contactbegin), the add is deferred until the
+     * step finishes, so it cannot disturb broadphase iteration.
+     */
     addBody(body: Body<T>): Body<T> {
+        if (this.#stepping) {
+            this.#pendingMutations.push([true, body]);
+            return body;
+        }
+        if (this.#bodies.indexOf(body) >= 0) return body;
         this.#bodies.push(body);
-        this.broadphase.add(body);
         this.#refreshWorldShape(body);
+        this.#syncBroadphase(body);
         return body;
     }
 
-    removeBody(body: Body<T>) {
-        const index = this.#bodies.indexOf(body);
-        if (index >= 0) {
-            this.#bodies[index] = this.#bodies[this.#bodies.length - 1]!;
-            this.#bodies.length--;
+    /**
+     * Put the body in the broadphase matching its current type, moving it if
+     * the type changed since last step. Bodies are monitored this way so user
+     * code can switch static/kinematic/dynamic between steps at will.
+     */
+    #syncBroadphase(body: Body<T>) {
+        const kind = body.type === BodyType.DYNAMIC ? "dynamic" : "static";
+        if (body.broadphaseKind === kind) return;
+        if (body.broadphaseKind === "dynamic") {
+            this.dynamicBroadphase.remove(body);
+        } else if (body.broadphaseKind === "static") {
+            this.staticBroadphase.remove(body);
         }
-        this.broadphase.remove(body);
+        body.broadphaseKind = kind;
+        if (kind === "dynamic") this.dynamicBroadphase.add(body);
+        else this.staticBroadphase.add(body);
+        body.version++;
+    }
+
+    /**
+     * Removing a body that is not in the world is a no-op. Called from a
+     * callback during {@link step} (e.g. contactbegin), the removal is deferred
+     * until the step finishes: the body still solves for the rest of that step,
+     * and broadphase iteration is not disturbed.
+     */
+    removeBody(body: Body<T>) {
+        if (this.#stepping) {
+            this.#pendingMutations.push([false, body]);
+            return;
+        }
+        const index = this.#bodies.indexOf(body);
+        if (index < 0) return;
+        this.#bodies[index] = this.#bodies[this.#bodies.length - 1]!;
+        this.#bodies.length--;
+        if (body.broadphaseKind === "dynamic") {
+            this.dynamicBroadphase.remove(body);
+        } else if (body.broadphaseKind === "static") {
+            this.staticBroadphase.remove(body);
+        }
+        body.broadphaseKind = undefined;
+        // End any contacts the body was in, so contactbegin/contactend stay
+        // paired even when a body is removed mid-contact (the sensor-pickup
+        // pattern removes it from inside contactbegin; the queued removal
+        // lands here when the step finishes). Collect first: a handler may
+        // remove other bodies.
+        const ended: Contact<T>[] = [];
+        for (const { 0: key, 1: contact } of this.#touchingPairs) {
+            if (contact.a === body || contact.b === body) {
+                ended.push(contact);
+                this.#touchingPairs.delete(key);
+            }
+        }
+        for (let i = 0; i < ended.length; i++) {
+            const contact = ended[i]!;
+            this.emit("contactend", [contact.a, contact.b]);
+        }
+    }
+
+    #flushPendingMutations() {
+        for (let i = 0; i < this.#pendingMutations.length; i++) {
+            const { 0: isAdd, 1: body } = this.#pendingMutations[i]!;
+            if (isAdd) this.addBody(body);
+            else this.removeBody(body);
+        }
+        this.#pendingMutations.length = 0;
     }
 
     get bodies(): readonly Body<T>[] {
@@ -131,7 +223,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     #refreshWorldShape(body: Body<T>) {
         const cos = Math.cos(body.theta);
         const sin = Math.sin(body.theta);
-        const t = this.#transform;
+        const t = this.#scratchTransform;
         t.a = cos;
         t.b = sin;
         t.c = -sin;
@@ -144,24 +236,41 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
 
     step(dt: number) {
         if (dt <= 0) return;
+        if (this.#stepping) {
+            throw new Error("World.step() called recursively?!");
+        }
+        this.#stepping = true;
+        try {
+            this.#stepInner(dt);
+        } finally {
+            this.#stepping = false;
+            this.#flushPendingMutations();
+        }
+    }
+
+    #stepInner(dt: number) {
         const bodies = this.#bodies;
 
         // Integrate forces (semi-implicit Euler: velocity first).
         for (let i = 0; i < bodies.length; i++) {
             const body = bodies[i]!;
             if (body.type === BodyType.DYNAMIC) {
-                body.vel.x +=
-                    dt *
-                    (this.gravity.x * body.gravityScale +
-                        body.force.x * body.invMass);
-                body.vel.y +=
-                    dt *
-                    (this.gravity.y * body.gravityScale +
-                        body.force.y * body.invMass);
+                Vec2_addScaled_m(
+                    body.vel,
+                    this.gravity,
+                    body.gravityScale * dt,
+                    body.vel,
+                );
+                Vec2_addScaled_m(
+                    body.vel,
+                    body.force,
+                    body.invMass * dt,
+                    body.vel,
+                );
                 body.omega += dt * body.torque * body.invInertia;
+
                 const linearDamp = 1 / (1 + dt * body.linearDamping);
-                body.vel.x *= linearDamp;
-                body.vel.y *= linearDamp;
+                Vec2_scaleC_m(body.vel, linearDamp, linearDamp, body.vel);
                 body.omega *= 1 / (1 + dt * body.angularDamping);
             }
             body.force.x = 0;
@@ -170,11 +279,13 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             this.#refreshWorldShape(body);
         }
 
-        // Broadphase + narrowphase.
-        this.broadphase.update(
-            (body) => body.bbox,
-            (body) => body.version,
-        );
+        // Broadphase + narrowphase. Sync membership first in case user
+        // code switched body types between steps.
+        for (let i = 0; i < bodies.length; i++) {
+            this.#syncBroadphase(bodies[i]!);
+        }
+        this.dynamicBroadphase.update(Body_getBbox, Body_getVersion);
+        this.staticBroadphase.update(Body_getBbox, Body_getVersion);
         this.#buildContacts();
 
         // Solve velocity constraints.
@@ -193,8 +304,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         for (let i = 0; i < bodies.length; i++) {
             const body = bodies[i]!;
             if (body.type === BodyType.STATIC) continue;
-            body.pos.x += dt * body.vel.x;
-            body.pos.y += dt * body.vel.y;
+            Vec2_addScaled_m(body.pos, body.vel, dt, body.pos);
             body.theta += dt * body.omega;
             body.version++;
             this.#refreshWorldShape(body);
@@ -224,77 +334,74 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
 
     #buildContacts() {
         this.#contacts.length = 0;
-        const touchingNow = new Set<number>();
-        this.broadphase.iterPairs(
-            () => true,
-            (a, b) => {
-                if (a.type === BodyType.STATIC && b.type === BodyType.STATIC) {
-                    return;
-                }
-                if (this.shouldCollide && !this.shouldCollide(a, b)) {
-                    return;
-                }
-                const manifold = collideToManifold(a.worldShape, b.worldShape);
-                if (!manifold || manifold.points.length === 0) return;
-                const key = szudzikPair(min(a.id, b.id), max(a.id, b.id));
-                touchingNow.add(key);
-                const cached = this.#impulseCache.get(key);
-                const points: ContactPoint[] = [];
-                for (let i = 0; i < manifold.points.length; i++) {
-                    const p = manifold.points[i]!;
-                    const warm = cached?.get(p.id);
-                    points.push({
-                        point: p.point,
-                        normal: p.normal,
-                        separation: p.separation,
-                        id: p.id,
-                        normalImpulse: warm ? warm[0] : 0,
-                        tangentImpulse: warm ? warm[1] : 0,
-                        normalMass: 0,
-                        tangentMass: 0,
-                        velocityBias: 0,
-                        rax: 0,
-                        ray: 0,
-                        rbx: 0,
-                        rby: 0,
-                    });
-                }
-                this.#contacts.push({
-                    a,
-                    b,
-                    friction: sqrt(a.material.friction * b.material.friction),
-                    restitution: max(
-                        a.material.restitution,
-                        b.material.restitution,
-                    ),
-                    sensor: a.sensor || b.sensor,
-                    points,
-                    key,
+        const touchingNow = new Map<number, Contact<T>>();
+        const considerPair = (a: Body<T>, b: Body<T>) => {
+            if (this.shouldCollide && !this.shouldCollide(a, b)) {
+                return;
+            }
+            const manifold = collideToManifold(a.worldShape, b.worldShape);
+            if (!manifold || manifold.points.length === 0) return;
+            const key = szudzikPair(min(a.id, b.id), max(a.id, b.id));
+            const cached = this.#impulseCache.get(key);
+            const points: ContactPoint[] = [];
+            for (let i = 0; i < manifold.points.length; i++) {
+                const p = manifold.points[i]!;
+                const warm = cached?.get(p.id);
+                points.push({
+                    point: p.point,
+                    normal: p.normal,
+                    separation: p.separation,
+                    id: p.id,
+                    normalImpulse: warm ? warm[0] : 0,
+                    tangentImpulse: warm ? warm[1] : 0,
+                    normalMass: 0,
+                    tangentMass: 0,
+                    velocityBias: 0,
+                    rax: 0,
+                    ray: 0,
+                    rbx: 0,
+                    rby: 0,
                 });
-                if (!this.#touchingPairs.has(key)) {
-                    this.emit("contactbegin", [a, b, manifold]);
-                }
-            },
-        );
+            }
+            const contact: Contact<T> = {
+                a,
+                b,
+                friction: sqrt(a.material.friction * b.material.friction),
+                restitution: max(
+                    a.material.restitution,
+                    b.material.restitution,
+                ),
+                sensor: a.sensor || b.sensor,
+                points,
+                key,
+            };
+            this.#contacts.push(contact);
+            touchingNow.set(key, contact);
+            if (!this.#touchingPairs.has(key)) {
+                this.emit("contactbegin", [a, b, manifold]);
+            }
+        };
+        // Dynamic-dynamic pairs from the dynamic broadphase, and
+        // dynamic-vs-(kinematic/static) by querying the static broadphase
+        // with each dynamic body. Static/static and kinematic/kinematic
+        // pairs never generate, by construction.
+        this.dynamicBroadphase.iterPairs(() => true, considerPair);
+        for (let i = 0; i < this.#bodies.length; i++) {
+            const body = this.#bodies[i]!;
+            if (body.type !== BodyType.DYNAMIC) continue;
+            this.staticBroadphase.retrieve(body.bbox, (other) => {
+                considerPair(body, other);
+                return false;
+            });
+        }
         if (this.numListeners("contactend") > 0) {
-            for (const key of this.#touchingPairs) {
+            for (const { 0: key, 1: contact } of this.#touchingPairs) {
                 if (!touchingNow.has(key)) {
-                    // Bodies for the ended pair are recovered by id lookup.
-                    const { 0: idA, 1: idB } = unszudzik(key);
-                    const a = this.#bodyById(idA);
-                    const b = this.#bodyById(idB);
-                    if (a && b) this.emit("contactend", [a, b]);
+                    this.emit("contactend", [contact.a, contact.b]);
                 }
             }
         }
         this.#touchingPairs = touchingNow;
-    }
-
-    #bodyById(id: number): Body<T> | undefined {
-        for (let i = 0; i < this.#bodies.length; i++) {
-            if (this.#bodies[i]!.id === id) return this.#bodies[i];
-        }
-        return undefined;
     }
 
     #prepareContact(contact: Contact<T>) {
@@ -355,9 +462,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     }
 
     #solveVelocity(contact: Contact<T>) {
-        const { a, b } = contact;
-        for (let i = 0; i < contact.points.length; i++) {
-            const p = contact.points[i]!;
+        const { a, b, points, friction } = contact;
+        for (let i = 0; i < points.length; i++) {
+            const p = points[i]!;
             const nx = p.normal.x;
             const ny = p.normal.y;
             const tx = -ny;
@@ -368,7 +475,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             let rvy = b.vel.y + b.omega * p.rbx - (a.vel.y + a.omega * p.rax);
             const vt = rvx * tx + rvy * ty;
             let lambda = -vt * p.tangentMass;
-            const maxFriction = contact.friction * p.normalImpulse;
+            const maxFriction = friction * p.normalImpulse;
             const newTangent = clamp(
                 p.tangentImpulse + lambda,
                 -maxFriction,

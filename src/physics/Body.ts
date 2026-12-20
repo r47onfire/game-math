@@ -17,8 +17,8 @@ export const enum BodyType {
 /**
  * Surface material, shareable between bodies and storable elsewhere (e.g. in a
  * registry). Changing a material affects every body using it from the next
- * contact onward; density changes do not recompute mass until the body is
- * recreated.
+ * contact onward. Mutating density in place does not recompute mass; reassign
+ * the material (even to itself) to force recomputation.
  */
 export class Material {
     constructor(
@@ -59,19 +59,69 @@ let nextBodyId = 1;
  */
 export class Body<T> {
     readonly id = nextBodyId++;
-    readonly shape: Shape;
-    type: BodyType;
+    #shape: Shape;
+    #type: BodyType;
+    #material: Material;
+    /** Cached shape area; invalidated when the shape is reassigned. */
+    #area: number | undefined = undefined;
+    /**
+     * Which of the world's broadphases this body currently sits in, tracked by
+     * the world so type changes between steps can move it. Internal.
+     */
+    broadphaseKind: "dynamic" | "static" | undefined = undefined;
+
+    get shape() {
+        return this.#shape;
+    }
+    /** Reassigning invalidates cached area/mass and the world shape. */
+    set shape(shape: Shape) {
+        this.#shape = shape;
+        this.#area = undefined;
+        this.worldShape = Shape_clone(shape);
+        this.version++;
+        this.#computeMass();
+    }
+    get type() {
+        return this.#type;
+    }
+    /**
+     * Switch static/kinematic/dynamic at will between steps; the world moves
+     * the body between its broadphases and recomputes mass.
+     */
+    set type(type: BodyType) {
+        this.#type = type;
+        this.version++;
+        this.#computeMass();
+    }
+    get material() {
+        return this.#material;
+    }
+    /** Reassigning recomputes mass from the cached area. */
+    set material(material: Material) {
+        this.#material = material;
+        this.#computeMass();
+    }
+    get area() {
+        return (this.#area ??= Shape_area(this.#shape));
+    }
     pos: Vec2;
     theta: number;
     vel: Vec2;
     omega: number;
     force = new Vec2();
     torque = 0;
-    material: Material;
     linearDamping: number;
     angularDamping: number;
     gravityScale: number;
-    fixedRotation: boolean;
+    #fixedRotation: boolean;
+    get fixedRotation() {
+        return this.#fixedRotation;
+    }
+    /** Toggling recomputes inverse inertia. */
+    set fixedRotation(fixedRotation: boolean) {
+        this.#fixedRotation = fixedRotation;
+        this.#computeMass();
+    }
     sensor: boolean;
     userData?: T;
 
@@ -99,21 +149,21 @@ export class Body<T> {
     version = 0;
 
     constructor(shape: Shape, options: BodyOptions<T> = {}) {
-        this.shape = shape;
+        this.#shape = shape;
         // Clone: Shape_transform writes into its out param in place for
         // Polygon/Line/Point/Compound, so aliasing shape here would
         // overwrite the local shape with world coordinates.
         this.worldShape = Shape_clone(shape);
-        this.type = options.type ?? BodyType.DYNAMIC;
+        this.#type = options.type ?? BodyType.DYNAMIC;
         this.pos = options.pos ? Vec2_clone(options.pos) : new Vec2();
         this.theta = options.angle ?? 0;
         this.vel = options.velocity ? Vec2_clone(options.velocity) : new Vec2();
         this.omega = options.angularVelocity ?? 0;
-        this.material = options.material ?? DEFAULT_MATERIAL;
+        this.#material = options.material ?? DEFAULT_MATERIAL;
         this.linearDamping = options.linearDamping ?? 0;
         this.angularDamping = options.angularDamping ?? 0;
         this.gravityScale = options.gravityScale ?? 1;
-        this.fixedRotation = options.fixedRotation ?? false;
+        this.#fixedRotation = options.fixedRotation ?? false;
         this.sensor = options.sensor ?? false;
         this.userData = options.userData;
         this.#computeMass();
@@ -127,18 +177,17 @@ export class Body<T> {
             this.#invInertia = 0;
             return;
         }
-        const area = Shape_area(this.shape);
-        this.#mass = area * this.material.density;
+        this.#mass = this.area * this.#material.density;
         this.#invMass = this.#mass > 0 ? 1 / this.#mass : 0;
         // Inertia approximation from the local bbox (exact for a solid
         // rectangle, close for circles/ellipses/polygons).
-        const bbox = Shape_bbox(this.shape);
+        const bbox = Shape_bbox(this.#shape);
         this.#inertia =
             (this.#mass *
                 (bbox.width * bbox.width + bbox.height * bbox.height)) /
             12;
         this.#invInertia =
-            this.fixedRotation || this.#inertia <= 0 ? 0 : 1 / this.#inertia;
+            this.#fixedRotation || this.#inertia <= 0 ? 0 : 1 / this.#inertia;
     }
 
     get isDynamic() {
