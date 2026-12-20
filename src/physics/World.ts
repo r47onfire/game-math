@@ -329,9 +329,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             }
             if (maxPenetration <= this.slop) break;
         }
+        // refresh the shape anyway since the position correction may have nudged a body
         for (let n = 0; n < bodies.length; n++) {
             const body = bodies[n]!;
-            if (!body.isMoving()) continue;
             body.bumpVersion();
             this.#refreshWorldShape(body);
         }

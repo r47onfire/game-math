@@ -75,7 +75,10 @@ const flip = (m: Manifold | null): Manifold | null => {
     Vec2_scale_sv_m(m.normal, -1, m.normal);
     for (let i = 0; i < m.points.length; i++) {
         const point = m.points[i]!;
-        Vec2_scale_sv_m(point.normal, -1, point.normal);
+        // single() below can share the point object, so only scale it once
+        if (point.normal !== m.normal) {
+            Vec2_scale_sv_m(point.normal, -1, point.normal);
+        }
     }
     return m;
 };
