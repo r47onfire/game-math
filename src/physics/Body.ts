@@ -1,6 +1,12 @@
-import { Shape, Shape_area, Shape_bbox } from "../geometry/shape";
+import { Shape, Shape_area, Shape_bbox, Shape_clone } from "../geometry/shape";
 import { Rect } from "../geometry/shape/Rect";
-import { Vec2, Vec2_clone } from "../linearAlgebra";
+import {
+    Vec2,
+    Vec2_add_m,
+    Vec2_addScaled_m,
+    Vec2_clone,
+    Vec2_copy,
+} from "../linearAlgebra";
 
 export const enum BodyType {
     STATIC = 0,
@@ -8,32 +14,40 @@ export const enum BodyType {
     DYNAMIC = 2,
 }
 
-export interface BodyOptions {
+/**
+ * Surface material, shareable between bodies and storable elsewhere (e.g. in a
+ * registry). Changing a material affects every body using it from the next
+ * contact onward; density changes do not recompute mass until the body is
+ * recreated.
+ */
+export class Material {
+    constructor(
+        public density = 1,
+        public friction = 0.3,
+        public restitution = 0,
+    ) {}
+}
+
+export const DEFAULT_MATERIAL = new Material();
+
+export interface BodyOptions<T = unknown> {
     type?: BodyType;
     /** World position of the body origin (its center of mass). */
-    position?: Vec2;
+    pos?: Vec2;
     /** Radians. */
     angle?: number;
     velocity?: Vec2;
     /** Radians per second. */
     angularVelocity?: number;
-    density?: number;
-    friction?: number;
-    restitution?: number;
+    material?: Material;
     linearDamping?: number;
     angularDamping?: number;
     gravityScale?: number;
     fixedRotation?: boolean;
     /** Sensors report contacts but produce no response. */
     sensor?: boolean;
-    /**
-     * Collision filtering: collide if (a.category & b.mask) && (b.category &
-     * a.mask).
-     */
-    category?: number;
-    mask?: number;
     /** Arbitrary user data (e.g. the Nova GameObj). */
-    userData?: unknown;
+    userData?: T;
 }
 
 let nextBodyId = 1;
@@ -43,7 +57,7 @@ let nextBodyId = 1;
  * Box2D's fixtures) in local coordinates centered on the center of mass, plus
  * the usual Box2D state. Angles are radians.
  */
-export class Body {
+export class Body<T> {
     readonly id = nextBodyId++;
     readonly shape: Shape;
     type: BodyType;
@@ -53,22 +67,30 @@ export class Body {
     omega: number;
     force = new Vec2();
     torque = 0;
-    density: number;
-    friction: number;
-    restitution: number;
+    material: Material;
     linearDamping: number;
     angularDamping: number;
     gravityScale: number;
     fixedRotation: boolean;
     sensor: boolean;
-    category: number;
-    mask: number;
-    userData: unknown;
+    userData?: T;
 
-    mass = 0;
-    invMass = 0;
-    inertia = 0;
-    invInertia = 0;
+    #mass = 0;
+    #invMass = 0;
+    #inertia = 0;
+    #invInertia = 0;
+    get mass() {
+        return this.#mass;
+    }
+    get invMass() {
+        return this.#invMass;
+    }
+    get inertia() {
+        return this.#inertia;
+    }
+    get invInertia() {
+        return this.#invInertia;
+    }
     /** Shape transformed to world space, refreshed each step. */
     worldShape: Shape;
     /** World bbox, refreshed each step. */
@@ -76,49 +98,47 @@ export class Body {
     /** Bumped whenever position/angle changes; broadphase version hook. */
     version = 0;
 
-    constructor(shape: Shape, options: BodyOptions = {}) {
+    constructor(shape: Shape, options: BodyOptions<T> = {}) {
         this.shape = shape;
-        this.worldShape = shape;
+        // Clone: Shape_transform writes into its out param in place for
+        // Polygon/Line/Point/Compound, so aliasing shape here would
+        // overwrite the local shape with world coordinates.
+        this.worldShape = Shape_clone(shape);
         this.type = options.type ?? BodyType.DYNAMIC;
-        this.pos = options.position ? Vec2_clone(options.position) : new Vec2();
+        this.pos = options.pos ? Vec2_clone(options.pos) : new Vec2();
         this.theta = options.angle ?? 0;
         this.vel = options.velocity ? Vec2_clone(options.velocity) : new Vec2();
         this.omega = options.angularVelocity ?? 0;
-        this.density = options.density ?? 1;
-        this.friction = options.friction ?? 0.3;
-        this.restitution = options.restitution ?? 0;
+        this.material = options.material ?? DEFAULT_MATERIAL;
         this.linearDamping = options.linearDamping ?? 0;
         this.angularDamping = options.angularDamping ?? 0;
         this.gravityScale = options.gravityScale ?? 1;
         this.fixedRotation = options.fixedRotation ?? false;
         this.sensor = options.sensor ?? false;
-        this.category = options.category ?? 0x0001;
-        this.mask = options.mask ?? 0xffffffff;
         this.userData = options.userData;
         this.#computeMass();
     }
 
     #computeMass() {
         if (this.type !== BodyType.DYNAMIC) {
-            this.mass = 0;
-            this.invMass = 0;
-            this.inertia = 0;
-            this.invInertia = 0;
+            this.#mass = 0;
+            this.#invMass = 0;
+            this.#inertia = 0;
+            this.#invInertia = 0;
             return;
         }
         const area = Shape_area(this.shape);
-        this.mass = area * this.density;
-        this.invMass = this.mass > 0 ? 1 / this.mass : 0;
+        this.#mass = area * this.material.density;
+        this.#invMass = this.#mass > 0 ? 1 / this.#mass : 0;
         // Inertia approximation from the local bbox (exact for a solid
-        // rectangle, close for circles/ellipses/polygons). TODO: exact
-        // per-shape formulas.
+        // rectangle, close for circles/ellipses/polygons).
         const bbox = Shape_bbox(this.shape);
-        this.inertia =
-            (this.mass *
+        this.#inertia =
+            (this.#mass *
                 (bbox.width * bbox.width + bbox.height * bbox.height)) /
             12;
-        this.invInertia =
-            this.fixedRotation || this.inertia <= 0 ? 0 : 1 / this.inertia;
+        this.#invInertia =
+            this.fixedRotation || this.#inertia <= 0 ? 0 : 1 / this.#inertia;
     }
 
     get isDynamic() {
@@ -126,13 +146,15 @@ export class Body {
     }
 
     applyForce(force: Vec2) {
-        this.force.x += force.x;
-        this.force.y += force.y;
+        Vec2_add_m(this.force, force, this.force);
     }
 
+    /**
+     * If point is not given, the force is applied at the center of mass, i.e.
+     * no torque.
+     */
     applyImpulse(impulse: Vec2, point?: Vec2) {
-        this.vel.x += impulse.x * this.invMass;
-        this.vel.y += impulse.y * this.invMass;
+        Vec2_addScaled_m(this.vel, impulse, this.#invMass, this.vel);
         if (point) {
             const rx = point.x - this.pos.x;
             const ry = point.y - this.pos.y;
@@ -142,8 +164,7 @@ export class Body {
 
     /** Teleport */
     setTransform(position: Vec2, angle: number) {
-        this.pos.x = position.x;
-        this.pos.y = position.y;
+        Vec2_copy(position, this.pos);
         this.theta = angle;
         this.version++;
     }

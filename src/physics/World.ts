@@ -1,6 +1,6 @@
 import { max, min, sqrt } from "lib0/math";
 import { EventDispatcher } from "../events";
-import { BroadphaseAlgorithm, BVHTree } from "../geometry/broadphase";
+import { BroadphaseAlgorithm } from "../geometry/broadphase";
 import { collideToManifold, Manifold } from "../geometry/narrowphase";
 import { Shape_bbox, Shape_transform } from "../geometry/shape";
 import { szudzikPair, unszudzik } from "../hash";
@@ -8,11 +8,16 @@ import { Mat23, Vec2 } from "../linearAlgebra";
 import { clamp } from "../misc";
 import { Body, BodyType } from "./Body";
 
-export interface WorldOptions {
+export interface WorldOptions<T> {
     /** @default new Vec2(0, 980) // 100 pixels per meter, y-down */
     gravity?: Vec2;
     /** Broadphase instance. {@link BVHTree} is recommended for most things. */
-    broadphase: BroadphaseAlgorithm<Body>;
+    broadphase: BroadphaseAlgorithm<Body<T>>;
+    /**
+     * Global collision filtering; return false to veto the pair. Called during
+     * broadphase pair iteration, so keep it cheap. If omitted, everything collides.
+     */
+    shouldCollide?: (a: Body<T>, b: Body<T>) => boolean;
     /** @default 8 */
     velSteps?: number;
     /** @default 3 */
@@ -31,9 +36,9 @@ export interface WorldOptions {
     slop?: number;
 }
 
-export interface WorldEvents {
-    contactbegin: [a: Body, b: Body, manifold: Manifold];
-    contactend: [a: Body, b: Body];
+export interface WorldEvents<T> {
+    contactbegin: [a: Body<T>, b: Body<T>, manifold: Manifold];
+    contactend: [a: Body<T>, b: Body<T>];
 }
 
 interface ContactPoint {
@@ -53,9 +58,9 @@ interface ContactPoint {
     rby: number;
 }
 
-interface Contact {
-    a: Body;
-    b: Body;
+interface Contact<T> {
+    a: Body<T>;
+    b: Body<T>;
     friction: number;
     restitution: number;
     sensor: boolean;
@@ -72,39 +77,45 @@ interface Contact {
  * velocity constraints (contacts, iterated) -> integrate positions -> solve
  * position constraints (push out penetration, iterated).
  */
-export class World extends EventDispatcher<WorldEvents> {
+export class World<T> extends EventDispatcher<WorldEvents<T>> {
     gravity: Vec2;
-    broadphase: BroadphaseAlgorithm<Body>;
+    broadphase: BroadphaseAlgorithm<Body<T>>;
+    /**
+     * Global collision filtering; return false to veto the pair. Called during
+     * broadphase pair iteration, so keep it cheap. If not given, everything collides.
+     */
+    shouldCollide?: (a: Body<T>, b: Body<T>) => boolean;
     velSteps: number;
     posSteps: number;
     beta: number;
     slop: number;
 
-    #bodies: Body[] = [];
-    #contacts: Contact[] = [];
+    #bodies: Body<T>[] = [];
+    #contacts: Contact<T>[] = [];
     /** Warm-start impulses by pair key -> point id -> [normal, tangent]. */
     #impulseCache = new Map<number, Map<number, [number, number]>>();
     #touchingPairs = new Set<number>();
     #transform = new Mat23();
 
-    constructor(options: WorldOptions) {
+    constructor(options: WorldOptions<T>) {
         super();
         this.gravity = options.gravity ?? new Vec2(0, 980);
         this.broadphase = options.broadphase;
+        this.shouldCollide = options.shouldCollide;
         this.velSteps = options.velSteps ?? 8;
         this.posSteps = options.posSteps ?? 3;
         this.beta = options.beta ?? 0.2;
         this.slop = options.slop ?? 0.5;
     }
 
-    addBody(body: Body): Body {
+    addBody(body: Body<T>): Body<T> {
         this.#bodies.push(body);
         this.broadphase.add(body);
         this.#refreshWorldShape(body);
         return body;
     }
 
-    removeBody(body: Body) {
+    removeBody(body: Body<T>) {
         const index = this.#bodies.indexOf(body);
         if (index >= 0) {
             this.#bodies[index] = this.#bodies[this.#bodies.length - 1]!;
@@ -113,11 +124,11 @@ export class World extends EventDispatcher<WorldEvents> {
         this.broadphase.remove(body);
     }
 
-    get bodies(): readonly Body[] {
+    get bodies(): readonly Body<T>[] {
         return this.#bodies;
     }
 
-    #refreshWorldShape(body: Body) {
+    #refreshWorldShape(body: Body<T>) {
         const cos = Math.cos(body.theta);
         const sin = Math.sin(body.theta);
         const t = this.#transform;
@@ -220,10 +231,7 @@ export class World extends EventDispatcher<WorldEvents> {
                 if (a.type === BodyType.STATIC && b.type === BodyType.STATIC) {
                     return;
                 }
-                if (
-                    (a.category & b.mask) === 0 ||
-                    (b.category & a.mask) === 0
-                ) {
+                if (this.shouldCollide && !this.shouldCollide(a, b)) {
                     return;
                 }
                 const manifold = collideToManifold(a.worldShape, b.worldShape);
@@ -254,8 +262,11 @@ export class World extends EventDispatcher<WorldEvents> {
                 this.#contacts.push({
                     a,
                     b,
-                    friction: sqrt(a.friction * b.friction),
-                    restitution: max(a.restitution, b.restitution),
+                    friction: sqrt(a.material.friction * b.material.friction),
+                    restitution: max(
+                        a.material.restitution,
+                        b.material.restitution,
+                    ),
                     sensor: a.sensor || b.sensor,
                     points,
                     key,
@@ -279,14 +290,14 @@ export class World extends EventDispatcher<WorldEvents> {
         this.#touchingPairs = touchingNow;
     }
 
-    #bodyById(id: number): Body | undefined {
+    #bodyById(id: number): Body<T> | undefined {
         for (let i = 0; i < this.#bodies.length; i++) {
             if (this.#bodies[i]!.id === id) return this.#bodies[i];
         }
         return undefined;
     }
 
-    #prepareContact(contact: Contact) {
+    #prepareContact(contact: Contact<T>) {
         const { a, b } = contact;
         for (let i = 0; i < contact.points.length; i++) {
             const p = contact.points[i]!;
@@ -331,13 +342,19 @@ export class World extends EventDispatcher<WorldEvents> {
         }
     }
 
-    #applyImpulse(body: Body, ix: number, iy: number, rx: number, ry: number) {
+    #applyImpulse(
+        body: Body<T>,
+        ix: number,
+        iy: number,
+        rx: number,
+        ry: number,
+    ) {
         body.vel.x += ix * body.invMass;
         body.vel.y += iy * body.invMass;
         body.omega += (rx * iy - ry * ix) * body.invInertia;
     }
 
-    #solveVelocity(contact: Contact) {
+    #solveVelocity(contact: Contact<T>) {
         const { a, b } = contact;
         for (let i = 0; i < contact.points.length; i++) {
             const p = contact.points[i]!;
@@ -377,7 +394,7 @@ export class World extends EventDispatcher<WorldEvents> {
     }
 
     /** Returns the deepest penetration found (for early-out). */
-    #solvePosition(contact: Contact): number {
+    #solvePosition(contact: Contact<T>): number {
         const { a, b } = contact;
         // Recompute the manifold at current positions.
         this.#refreshWorldShape(a);
