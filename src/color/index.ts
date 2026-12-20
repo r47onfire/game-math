@@ -86,7 +86,7 @@ export const Color_fromCSS = (cssColor: CSSColorKeywords) => {
     const color = CSS_COLOR_MAP[cssColor];
     if (!color) throw new Error("Invalid CSS color name " + cssColor);
 
-    return Color_fromHexStr(color);
+    return Color_fromHexN(color);
 };
 
 export const COLOR_RED = /* @__PURE__ */ freeze(new Color(255, 0, 0));
