@@ -9,5 +9,6 @@ export * from "./hash";
 export * from "./linearAlgebra";
 export * from "./misc";
 export * from "./monkeypatch";
+export * from "./physics";
 // export * from "./noise";
 export * from "./random";
