@@ -1,16 +1,29 @@
 import { ceil, floor, max, min } from "lib0/math";
-import { BroadphaseAlgorithm, BroadphaseDataCallback } from ".";
-import { Vec2 } from "../../linearAlgebra";
+import {
+    BroadphaseAlgorithm,
+    BroadphaseDataCallback,
+    BroadphaseVersionCallback,
+} from ".";
 import { Rect, Rect_clone } from "../shape";
+
+class HashEntry<T> {
+    hashes: number[] = [];
+    bbox: Rect | undefined = undefined;
+    version = -1;
+    mark = 0;
+    pairMark = 0;
+    constructor(public obj: T) {}
+}
 
 export class HashGrid<T> implements BroadphaseAlgorithm<T> {
     #bounds: Rect;
     #cellSize: number;
     #columns: number;
-    #grid: T[][] = [];
-    #hashesForObject = new Map<T, number[]>();
-    #objectsToAddOnNextUpdate: T[] = [];
-    #objectToShape = new Map<T, Rect>();
+    #grid: (HashEntry<T>[] | undefined)[] = [];
+    #entries = new Map<T, HashEntry<T>>();
+    #pending: HashEntry<T>[] = [];
+    #hashScratch: number[] = [];
+    #stamp = 0;
 
     constructor(bounds: Rect, gridSize = 64) {
         this.#bounds = Rect_clone(bounds);
@@ -20,102 +33,83 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
     }
 
     add(obj: T) {
-        this.#objectsToAddOnNextUpdate.push(obj);
+        if (this.#entries.has(obj)) return;
+        const entry = new HashEntry(obj);
+        this.#entries.set(obj, entry);
+        this.#pending.push(entry);
     }
 
     remove(obj: T) {
-        // Remove the object from all cells it is contained in
-        const hashes = this.#hashesForObject.get(obj);
-        if (hashes) {
-            for (let i = 0; i < hashes.length; i++) {
-                this.#removeObjectFromGridByHash(obj, hashes[i]!);
-            }
+        const entry = this.#entries.get(obj);
+        if (!entry) return;
+        this.#entries.delete(obj);
+        for (let i = 0; i < entry.hashes.length; i++) {
+            this.#removeFromCell(entry, entry.hashes[i]!);
         }
-        this.#hashesForObject.delete(obj);
-        this.#objectsToAddOnNextUpdate = this.#objectsToAddOnNextUpdate.filter(
-            (o) => o !== obj,
-        );
+        const pendingIndex = this.#pending.indexOf(entry);
+        if (pendingIndex >= 0) {
+            this.#pending[pendingIndex] =
+                this.#pending[this.#pending.length - 1]!;
+            this.#pending.length--;
+        }
     }
 
-    clear(clearShapesForObject = true) {
-        this.#grid = [];
-        this.#objectsToAddOnNextUpdate = [];
-        this.#hashesForObject.clear();
-        if (clearShapesForObject) this.#objectToShape.clear();
+    clear() {
+        this.#grid.length = 0;
+        this.#pending.length = 0;
+        this.#entries.clear();
     }
 
-    update(dataCB: BroadphaseDataCallback<T>) {
-        // process existing objects
-        const oldSet = new Set<number>();
-        const newSet = new Set<number>();
-        for (const [obj, oldHashes] of this.#hashesForObject) {
-            // // Check if this world area changed since last frame
-            // const versions = this.versionsForObject.get(obj);
-            // if (
-            //     versions![0] === getTransformVersion(obj)
-            //     && versions![1] === getRenderAreaVersion(obj)
-            //     && versions![2] === getLocalAreaVersion(obj)
-            // ) {
-            //     // No change
-            //     continue;
-            // }
-
-            // if (objectTransformNeedsUpdate(obj)) {
-            //     calcTransform(obj, obj.transform);
-            // }
-            // else {
-            //     versions![0] = getTransformVersion(obj);
-            // }
-            // versions![1] = getRenderAreaVersion(obj);
-            // versions![2] = getLocalAreaVersion(obj);
-            const newBbox = dataCB(obj, this.#objectToShape.get(obj));
+    update(
+        dataCB: BroadphaseDataCallback<T>,
+        versionCB?: BroadphaseVersionCallback<T>,
+    ) {
+        for (const entry of this.#entries.values()) {
+            if (!entry.bbox) continue; // still pending, handled below
+            if (versionCB) {
+                const version = versionCB(entry.obj);
+                if (version === entry.version) continue;
+                entry.version = version;
+            }
+            const newBbox = dataCB(entry.obj, entry.bbox);
             if (!newBbox) continue;
-            this.#objectToShape.set(obj, newBbox);
-            // Retrieve the old hashes
+            entry.bbox = newBbox;
+            if (!this.#isInside(newBbox)) this.#resizeToFit(newBbox);
+            // Diff old vs new cell sets via stamps on a scratch hash list.
+            const newHashes = this.#hashRect(newBbox, this.#hashScratch);
+            const oldHashes = entry.hashes;
+            // Remove from cells no longer occupied.
             for (let i = 0; i < oldHashes.length; i++) {
-                oldSet.add(oldHashes[i]!);
-            }
-            // Get the hashes of the updated world bbox
-            const newHashes = this.#hashRect(newBbox);
-            for (let i = 0; i < newHashes.length; i++) {
-                newSet.add(newHashes[i]!);
-            }
-            // Check if there is a difference between old and new hashes
-            if (oldSet.symmetricDifference(newSet).size > 0) {
-                // Remove the object from cells it no longer occupies
-                oldSet.difference(newSet).forEach((hash) => {
-                    this.#removeObjectFromGridByHash(obj, hash);
-                });
-                // Add the object to newly occupied cells
-                newSet.difference(oldSet).forEach((hash) => {
-                    this.#addObjectToGridByHash(obj, hash);
-                });
-                // Replace the hashes
-                oldHashes.length = 0;
-                for (let i = 0; i < newHashes.length; i++) {
-                    oldHashes.push(newHashes[i]!);
+                if (!newHashes.includes(oldHashes[i]!)) {
+                    this.#removeFromCell(entry, oldHashes[i]!);
                 }
             }
-            oldSet.clear();
-            newSet.clear();
+            // Add to newly occupied cells.
+            for (let i = 0; i < newHashes.length; i++) {
+                if (!oldHashes.includes(newHashes[i]!)) {
+                    this.#addToCell(entry, newHashes[i]!);
+                }
+            }
+            oldHashes.length = 0;
+            for (let i = 0; i < newHashes.length; i++) {
+                oldHashes.push(newHashes[i]!);
+            }
         }
-        // add all new things
-        for (let i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
-            const obj = this.#objectsToAddOnNextUpdate[i]!;
-            const bbox = dataCB(obj, undefined);
+        // Insert pending entries.
+        for (let i = 0; i < this.#pending.length; i++) {
+            const entry = this.#pending[i]!;
+            const bbox = dataCB(entry.obj, undefined);
             if (!bbox) continue;
-            this.#objectToShape.set(obj, bbox);
-            if (!this.#isInside(bbox)) {
-                this.#resizeToFit(bbox);
+            entry.bbox = bbox;
+            if (versionCB) entry.version = versionCB(entry.obj);
+            if (!this.#isInside(bbox)) this.#resizeToFit(bbox);
+            const hashes = this.#hashRect(bbox, entry.hashes);
+            for (let j = 0; j < hashes.length; j++) {
+                this.#addToCell(entry, hashes[j]!);
             }
-            // Add the object to all cells covered by its bbox
-            const hashes = this.#hashRect(bbox);
-            for (let i = 0; i < hashes.length; i++) {
-                this.#addObjectToGridByHash(obj, hashes[i]!);
-            }
-            this.#hashesForObject.set(obj, hashes);
-            // Done with this one
-            this.#objectsToAddOnNextUpdate.splice(i--, 1);
+            this.#pending[i] = this.#pending[this.#pending.length - 1]!;
+            this.#pending.length--;
+            i--;
         }
     }
 
@@ -123,153 +117,118 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
         checkCB: (obj: T) => boolean,
         pairCb: (obj1: T, obj2: T) => void,
     ) {
-        const checked = new Set<T>();
-        const collisions = new Set<T>();
-        for (const [obj1, hashes] of this.#hashesForObject) {
-            if (!checkCB(obj1)) continue;
-            checked.add(obj1);
-            for (let i = 0; i < hashes.length; i++) {
-                const hash = hashes[i]!;
-                for (const obj2 of this.#grid[hash]!) {
-                    if (checkCB(obj2) && !checked.has(obj2)) {
-                        collisions.add(obj2);
+        const stamp = ++this.#stamp;
+        for (const entry of this.#entries.values()) {
+            if (!entry.bbox || !checkCB(entry.obj)) continue;
+            entry.mark = stamp;
+            const pairStamp = ++this.#stamp;
+            for (let i = 0; i < entry.hashes.length; i++) {
+                const cell = this.#grid[entry.hashes[i]!];
+                if (!cell) continue;
+                for (let j = 0; j < cell.length; j++) {
+                    const other = cell[j]!;
+                    if (
+                        other.mark !== stamp &&
+                        other.pairMark !== pairStamp &&
+                        checkCB(other.obj)
+                    ) {
+                        other.pairMark = pairStamp;
+                        pairCb(entry.obj, other.obj);
                     }
                 }
             }
-            for (const obj2 of collisions) {
-                pairCb(obj1, obj2);
-            }
-            collisions.clear();
         }
     }
 
     retrieve(rect: Rect, retrieveCb: (obj: T) => boolean) {
-        // Get the hashes of the covered cells
-        const hashes = this.#hashRect(rect);
-        // Collect the objects inside the cells
-        const hits = new Set<T>();
+        const hashes = this.#hashRect(rect, this.#hashScratch);
+        const stamp = ++this.#stamp;
         for (let i = 0; i < hashes.length; i++) {
             const cell = this.#grid[hashes[i]!];
-            if (cell) {
-                for (let i = 0; i < cell.length; i++) {
-                    const obj = cell[i]!;
-                    if (!hits.has(obj)) {
-                        hits.add(obj);
-                        if (retrieveCb(obj)) return;
-                    }
+            if (!cell) continue;
+            for (let j = 0; j < cell.length; j++) {
+                const entry = cell[j]!;
+                if (entry.mark !== stamp) {
+                    entry.mark = stamp;
+                    if (retrieveCb(entry.obj)) return;
                 }
             }
         }
     }
 
-    #hashPoint(point: Vec2) {
-        const x = floor((point.x - this.#bounds.pos.x) / this.#cellSize);
-        const y = floor((point.y - this.#bounds.pos.y) / this.#cellSize);
-        return x + y * this.#columns;
-    }
-
-    #hashRect(rect: Rect) {
-        rect = Rect_clone(rect);
-
-        // Clamp rect
-        // TODO: remove this once update resizes too
-        if (rect.pos.x < this.#bounds.pos.x) {
-            const diff = this.#bounds.pos.x - rect.pos.x;
-            rect.pos.x = this.#bounds.pos.x;
-            rect.width -= diff;
-        }
-        if (rect.pos.y < this.#bounds.pos.y) {
-            const diff = this.#bounds.pos.y - rect.pos.y;
-            rect.pos.y = this.#bounds.pos.y;
-            rect.height -= diff;
-        }
-        if (rect.pos.x + rect.width > this.#bounds.pos.x + this.#bounds.width) {
-            rect.width = this.#bounds.pos.x + this.#bounds.width - rect.pos.x;
-        }
-        if (
-            rect.pos.y + rect.height >
-            this.#bounds.pos.y + this.#bounds.height
-        ) {
-            rect.height = this.#bounds.pos.y + this.#bounds.height - rect.pos.y;
-        }
-
-        // Calculate hashes
-        const w = floor(this.#bounds.width / this.#cellSize);
-        let hash = this.#hashPoint(rect.pos);
-        const hashes = [];
-        const rw = ceil(rect.width / this.#cellSize);
-        const rh = ceil(rect.height / this.#cellSize);
-        for (let y = 0; y <= rh; y++) {
-            for (let x = 0; x <= rw; x++) {
-                hashes.push(hash);
-                hash++;
+    /** Cell hashes covered by rect, clamped to bounds, written into out. */
+    #hashRect(rect: Rect, out: number[]): number[] {
+        out.length = 0;
+        const bounds = this.#bounds;
+        const x0 = max(rect.pos.x, bounds.pos.x);
+        const y0 = max(rect.pos.y, bounds.pos.y);
+        const x1 = min(rect.pos.x + rect.width, bounds.pos.x + bounds.width);
+        const y1 = min(rect.pos.y + rect.height, bounds.pos.y + bounds.height);
+        if (x1 < x0 || y1 < y0) return out;
+        const cx0 = floor((x0 - bounds.pos.x) / this.#cellSize);
+        const cy0 = floor((y0 - bounds.pos.y) / this.#cellSize);
+        const cx1 = floor((x1 - bounds.pos.x) / this.#cellSize);
+        const cy1 = floor((y1 - bounds.pos.y) / this.#cellSize);
+        for (let cy = cy0; cy <= cy1; cy++) {
+            const row = cy * this.#columns;
+            for (let cx = cx0; cx <= cx1; cx++) {
+                out.push(row + cx);
             }
-            hash += w - rw - 1;
         }
-        return hashes;
+        return out;
     }
 
-    #addObjectToGridByHash(obj: T, hash: number) {
-        if (!this.#grid[hash]) {
-            this.#grid[hash] = [];
-        }
-        this.#grid[hash].push(obj);
+    #addToCell(entry: HashEntry<T>, hash: number) {
+        const cell = (this.#grid[hash] ??= []);
+        cell.push(entry);
     }
 
-    #removeObjectFromGridByHash(obj: T, hash: number) {
-        const objects = this.#grid[hash]!;
-        const index = objects.indexOf(obj);
+    #removeFromCell(entry: HashEntry<T>, hash: number) {
+        const cell = this.#grid[hash];
+        if (!cell) return;
+        const index = cell.indexOf(entry);
         if (index >= 0) {
-            // Order doesn't matter here
-            objects[index] = objects.pop()!;
+            cell[index] = cell[cell.length - 1]!;
+            cell.length--;
         }
     }
 
     #isInside(bbox: Rect) {
+        const bounds = this.#bounds;
         return (
-            bbox.pos.x >= this.#bounds.pos.x &&
-            bbox.pos.y >= this.#bounds.pos.y &&
-            bbox.pos.x + bbox.width <=
-                this.#bounds.pos.x + this.#bounds.width &&
-            bbox.pos.y + bbox.height <= this.#bounds.pos.y + this.#bounds.height
+            bbox.pos.x >= bounds.pos.x &&
+            bbox.pos.y >= bounds.pos.y &&
+            bbox.pos.x + bbox.width <= bounds.pos.x + bounds.width &&
+            bbox.pos.y + bbox.height <= bounds.pos.y + bounds.height
         );
     }
 
     #resizeToFit(bbox: Rect) {
-        // Rectangle union
-        this.#bounds.width =
-            max(
-                this.#bounds.pos.x + this.#bounds.width,
-                bbox.pos.x + bbox.width,
-            ) - (this.#bounds.pos.x = min(this.#bounds.pos.x, bbox.pos.x));
-        this.#bounds.height =
-            max(
-                this.#bounds.pos.y + this.#bounds.height,
-                bbox.pos.y + bbox.height,
-            ) - (this.#bounds.pos.y = min(this.#bounds.pos.y, bbox.pos.y));
-
+        const bounds = this.#bounds;
+        bounds.width =
+            max(bounds.pos.x + bounds.width, bbox.pos.x + bbox.width) -
+            (bounds.pos.x = min(bounds.pos.x, bbox.pos.x));
+        bounds.height =
+            max(bounds.pos.y + bounds.height, bbox.pos.y + bbox.height) -
+            (bounds.pos.y = min(bounds.pos.y, bbox.pos.y));
         this.#clampBoundsToCellSize();
-        this.#columns = floor(this.#bounds.width / this.#cellSize);
-
-        // TODO: Recalculate hashes instead of restarting from scratch
-        // TODO: maybe use a 2D array instead?
-        const objects = [...this.#hashesForObject.keys()];
-
-        this.clear(false);
-
-        for (const obj of objects) {
-            this.add(obj);
+        this.#columns = floor(bounds.width / this.#cellSize);
+        // Hashes are invalid under the new bounds: rehash everything.
+        this.#grid.length = 0;
+        for (const entry of this.#entries.values()) {
+            if (!entry.bbox) continue;
+            const hashes = this.#hashRect(entry.bbox, entry.hashes);
+            for (let i = 0; i < hashes.length; i++) {
+                this.#addToCell(entry, hashes[i]!);
+            }
         }
     }
 
     #clampBoundsToCellSize() {
-        this.#bounds.pos.x =
-            floor(this.#bounds.pos.x / this.#cellSize) * this.#cellSize;
-        this.#bounds.pos.y =
-            floor(this.#bounds.pos.y / this.#cellSize) * this.#cellSize;
-        this.#bounds.width =
-            ceil(this.#bounds.width / this.#cellSize) * this.#cellSize;
-        this.#bounds.height =
-            ceil(this.#bounds.height / this.#cellSize) * this.#cellSize;
+        const bounds = this.#bounds;
+        bounds.pos.x = floor(bounds.pos.x / this.#cellSize) * this.#cellSize;
+        bounds.pos.y = floor(bounds.pos.y / this.#cellSize) * this.#cellSize;
+        bounds.width = ceil(bounds.width / this.#cellSize) * this.#cellSize;
+        bounds.height = ceil(bounds.height / this.#cellSize) * this.#cellSize;
     }
 }

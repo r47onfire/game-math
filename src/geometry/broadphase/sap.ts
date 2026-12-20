@@ -1,150 +1,144 @@
-import { BroadphaseAlgorithm, BroadphaseDataCallback } from ".";
+import {
+    BroadphaseAlgorithm,
+    BroadphaseDataCallback,
+    BroadphaseVersionCallback,
+} from ".";
 import { Rect } from "../shape";
 
-/** Left or right edge of an object's bbox, or top or bottom in vertical mode */
+/** One object in the sweep: its two edges plus bookkeeping. */
+class SapEntry<T> {
+    /** Left/top edge position. */
+    lo = 0;
+    /** Right/bottom edge position. */
+    hi = 0;
+    bbox: Rect | undefined = undefined;
+    version = -1;
+    /** Stamp for iterPairs/retrieve dedupe without allocating a Set. */
+    mark = 0;
+    constructor(public obj: T) {}
+}
+
+/** An edge references its entry; isLeft distinguishes lo from hi. */
 class SapEdge<T> {
-    x: number;
     constructor(
-        public obj: T,
+        public entry: SapEntry<T>,
         public isLeft: boolean,
-    ) {
-        this.x = 0;
+    ) {}
+    get x() {
+        return this.isLeft ? this.entry.lo : this.entry.hi;
     }
 }
 
 export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
     #edges: SapEdge<T>[] = [];
-    #objects = new Map<T, [SapEdge<T>, SapEdge<T>]>();
-    #objectToBbox = new Map<T, Rect>();
+    #entries = new Map<T, SapEntry<T>>();
+    #touching: SapEntry<T>[] = [];
+    #stamp = 0;
 
     #isVertical: boolean;
     constructor(vertical = false) {
         this.#isVertical = vertical;
     }
 
-    /**
-     * Add the object and its edges to the list
-     *
-     * @param obj - The object to add
-     */
     add(obj: T) {
-        const left = new SapEdge(obj, true);
-        const right = new SapEdge(obj, false);
-        this.#edges.push(left);
-        this.#edges.push(right);
-        this.#objects.set(obj, [left, right]);
+        if (this.#entries.has(obj)) return;
+        const entry = new SapEntry(obj);
+        this.#entries.set(obj, entry);
+        this.#edges.push(new SapEdge(entry, true), new SapEdge(entry, false));
     }
 
-    /**
-     * Remove the object and its edges from the list
-     *
-     * @param obj - The object to remove
-     */
     remove(obj: T) {
-        const pair = this.#objects.get(obj);
-        if (pair) {
-            this.#edges.splice(this.#edges.indexOf(pair[0]), 1);
-            this.#edges.splice(this.#edges.indexOf(pair[1]), 1);
-            this.#objects.delete(obj);
+        const entry = this.#entries.get(obj);
+        if (!entry) return;
+        this.#entries.delete(obj);
+        // Splice to keep sorted order (less work to do on next update).
+        for (let i = this.#edges.length - 1; i >= 0; i--) {
+            if (this.#edges[i]!.entry === entry) {
+                this.#edges.splice(i, 1);
+            }
         }
     }
 
     clear() {
-        this.#edges = [];
-        this.#objects.clear();
+        this.#edges.length = 0;
+        this.#entries.clear();
     }
 
-    /** Update edges and sort */
-    update(dataCB: BroadphaseDataCallback<T>) {
-        // Update edge data
-        for (const [obj, edges] of this.#objects.entries()) {
-            const newBbox = dataCB(obj, this.#objectToBbox.get(obj));
-            if (!newBbox) continue;
-            this.#objectToBbox.set(obj, newBbox);
-
-            // // Check if this world area changed since last frame
-            // const versions = this.versionsForObject.get(obj);
-            // if (
-            //     versions![0] === getTransformVersion(obj)
-            //     && versions![1] === getRenderAreaVersion(obj)
-            //     && versions![2] === getLocalAreaVersion(obj)
-            // ) {
-            //     // No change
-            //     continue;
-            // }
-
-            // if (objectTransformNeedsUpdate(obj)) {
-            //     calcTransform(obj, obj.transform);
-            // }
-            // else {
-            //     versions![0] = getTransformVersion(obj);
-            // }
-            // versions![1] = getRenderAreaVersion(obj);
-            // versions![2] = getLocalAreaVersion(obj);
-
-            edges[1].x =
-                (edges[0].x = this.#isVertical
-                    ? newBbox.pos.y
-                    : newBbox.pos.x) +
-                (this.#isVertical ? newBbox.height : newBbox.width);
-        }
-        // Insertion sort is ~O(n) for nearly-sorted lists - which this will be
-        // on all but the first iteration. The builtin Array.sort() can't make
-        // this guarantee of speed -- JS engines typically use various other sorting
-        // algorithms (introsort, mergesort, selection sort, treesort, etc.) that don't
-        // have this nice property.
-        //
-        // There's an insertionSort() function elsewhere, but inlining it and swap() here
-        // offers some speed benefits especially with dumber JS optimizers that
-        // won't or can't automatically inline "hot" functions.
-        for (let i = 1; i < this.#edges.length; i++) {
-            for (let j = i - 1; j >= 0; j--) {
-                if (this.#edges[j]!.x < this.#edges[j + 1]!.x) break;
-                const temp = this.#edges[j]!;
-                this.#edges[j] = this.#edges[j + 1]!;
-                this.#edges[j + 1] = temp;
+    update(
+        dataCB: BroadphaseDataCallback<T>,
+        versionCB?: BroadphaseVersionCallback<T>,
+    ) {
+        for (const entry of this.#entries.values()) {
+            if (versionCB) {
+                const version = versionCB(entry.obj);
+                if (entry.bbox && version === entry.version) continue;
+                entry.version = version;
             }
+            const newBbox = dataCB(entry.obj, entry.bbox);
+            if (!newBbox) continue;
+            entry.bbox = newBbox;
+            entry.lo = this.#isVertical ? newBbox.pos.y : newBbox.pos.x;
+            entry.hi =
+                entry.lo + (this.#isVertical ? newBbox.height : newBbox.width);
+        }
+        // Insertion sort is ~O(n) for nearly-sorted lists, which this will be
+        // on all but the first iteration. Inlined for extra speed.
+        const edges = this.#edges;
+        for (let i = 1; i < edges.length; i++) {
+            const edge = edges[i]!;
+            const x = edge.x;
+            let j = i - 1;
+            while (j >= 0 && edges[j]!.x > x) {
+                edges[j + 1] = edges[j]!;
+                j--;
+            }
+            edges[j + 1] = edge;
         }
     }
 
-    /** Iterates all object pairs which potentially collide */
     iterPairs(
         checkCB: (obj: T) => boolean,
         pairCb: (obj1: T, obj2: T) => void,
     ) {
-        const touching = new Set<T>();
-
-        for (const edge of this.#edges) {
+        const touching = this.#touching;
+        touching.length = 0;
+        const edges = this.#edges;
+        for (let i = 0; i < edges.length; i++) {
+            const edge = edges[i]!;
+            const entry = edge.entry;
             if (edge.isLeft) {
-                if (checkCB(edge.obj)) {
-                    for (const obj of touching) {
-                        if (checkCB(obj)) {
-                            pairCb(obj, edge.obj);
-                        }
+                if (checkCB(entry.obj)) {
+                    for (let j = 0; j < touching.length; j++) {
+                        const other = touching[j]!;
+                        if (checkCB(other.obj)) pairCb(other.obj, entry.obj);
                     }
                 }
-                touching.add(edge.obj);
+                touching.push(entry);
             } else {
-                touching.delete(edge.obj);
+                const index = touching.indexOf(entry);
+                if (index >= 0) {
+                    touching[index] = touching[touching.length - 1]!;
+                    touching.length--;
+                }
             }
         }
     }
 
-    retrieve(rect: Rect, retrieveCb: (obj: T) => void) {
-        const left = this.#isVertical ? rect.pos.y : rect.pos.x;
-        const right = left + (this.#isVertical ? rect.width : rect.height);
-        const hits = new Set<T>();
-        for (const edge of this.#edges) {
-            if (edge.isLeft) {
-                if (edge.x < right) {
-                    hits.add(edge.obj);
-                }
-            } else {
-                if (edge.x < left) {
-                    hits.delete(edge.obj);
-                }
+    retrieve(rect: Rect, retrieveCb: (obj: T) => boolean) {
+        const lo = this.#isVertical ? rect.pos.y : rect.pos.x;
+        const hi = lo + (this.#isVertical ? rect.height : rect.width);
+        const stamp = ++this.#stamp;
+        const edges = this.#edges;
+        // Candidate = lo edge before hi, and hi edge after lo.
+        for (let i = 0; i < edges.length; i++) {
+            const edge = edges[i]!;
+            if (edge.x >= hi) break;
+            if (edge.isLeft && edge.entry.hi > lo) {
+                edge.entry.mark = stamp;
             }
         }
-        hits.forEach(retrieveCb);
+        for (const entry of this.#entries.values()) {
+            if (entry.mark === stamp && retrieveCb(entry.obj)) return;
+        }
     }
 }

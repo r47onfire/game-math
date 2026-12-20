@@ -1,5 +1,9 @@
-import type { BroadphaseAlgorithm, BroadphaseDataCallback } from ".";
-import { Vec2, Vec2_subC } from "../../linearAlgebra";
+import type {
+    BroadphaseAlgorithm,
+    BroadphaseDataCallback,
+    BroadphaseVersionCallback,
+} from ".";
+import { Vec2 } from "../../linearAlgebra";
 import { Rect } from "../shape";
 
 const enum Quadrant {
@@ -10,41 +14,48 @@ const enum Quadrant {
     NONE = -1,
 }
 
-/** A quadtree structure */
+class QuadEntry<T> {
+    bbox: Rect | undefined = undefined;
+    version = -1;
+    constructor(public obj: T) {}
+}
+
+/**
+ * A quadtree node. Only the root is a BroadphaseAlgorithm; child nodes share
+ * the root's entry map, so each object has exactly one entry record no matter
+ * how deep it sits.
+ */
 export class Quadtree<T> implements BroadphaseAlgorithm<T> {
     readonly bounds: Rect;
     readonly maxObjects: number;
     readonly maxLevels: number;
     level: number;
     nodes: Quadtree<T>[] = [];
-    #objects: T[] = [];
-    #objectToBboxMap = new Map<T, Rect>();
+    #objects: QuadEntry<T>[] = [];
+    #entries: Map<T, QuadEntry<T>>;
+    #pending: QuadEntry<T>[] = [];
+    #orphans: QuadEntry<T>[] = [];
+    #ancestors: QuadEntry<T>[] = [];
 
-    #objectsToAddOnNextUpdate: T[] = [];
-
-    /**
-     * Creates a new quadtree
-     *
-     * @param bounds - The bounds of this node.
-     * @param maxObjects - The maximum amount of objects before triggering a
-     *   split.
-     * @param maxLevels - The maximum amount of levels before no more splits are
-     *   made.
-     * @param level - The current level.
-     */
     constructor(
         bounds: Rect,
         maxObjects: number = 8,
         maxLevels: number = 4,
         level: number = 0,
+        entries?: Map<T, QuadEntry<T>>,
     ) {
         this.bounds = bounds;
         this.maxObjects = maxObjects;
         this.maxLevels = maxLevels;
         this.level = level;
+        this.#entries = entries ?? new Map();
     }
 
-    /** True if this node is a leaf node. */
+    /** Shared entry map, for ResizingQuadtree root replacement. */
+    get entriesMap() {
+        return this.#entries;
+    }
+
     get #isLeaf() {
         return this.nodes.length === 0;
     }
@@ -56,219 +67,182 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         const height = this.bounds.height / 2;
         const x = this.bounds.pos.x;
         const y = this.bounds.pos.y;
-
-        const pos = [
-            new Vec2(x, y),
-            new Vec2(x + width, y),
-            new Vec2(x + width, y + height),
-            new Vec2(x, y + height),
-        ];
-
         for (let i = 0; i < 4; i++) {
             this.nodes[i] = new Quadtree(
-                new Rect(pos[i]!, width, height),
+                new Rect(
+                    new Vec2(
+                        x +
+                            (i === Quadrant.NE || i === Quadrant.SE
+                                ? width
+                                : 0),
+                        y +
+                            (i === Quadrant.SE || i === Quadrant.SW
+                                ? height
+                                : 0),
+                    ),
+                    width,
+                    height,
+                ),
                 this.maxObjects,
                 this.maxLevels,
                 level,
+                this.#entries,
             );
         }
     }
 
-    /** Tries to merge and collapse nodes which are no longer overpopulated. */
+    /** Collapse child nodes which are no longer overpopulated. */
     #merge() {
-        if (this.nodes.length > 0) {
-            let count = this.#objects.length;
-            let allLeaves = true;
+        if (this.nodes.length === 0) return;
+        let count = this.#objects.length;
+        let allLeaves = true;
+        for (let i = 0; i < 4; i++) {
+            this.nodes[i]!.#merge();
+            allLeaves &&= this.nodes[i]!.#isLeaf;
+            count += this.nodes[i]!.#objects.length;
+        }
+        if (allLeaves && count <= this.maxObjects) {
             for (let i = 0; i < 4; i++) {
-                this.nodes[i]!.#merge();
-                allLeaves &&= this.nodes[i]!.#isLeaf;
-                count += this.nodes[i]!.#objects.length;
-            }
-
-            if (allLeaves && count <= this.maxObjects) {
-                for (let i = 0; i < 4; i++) {
-                    this.#objects.push(...this.nodes[i]!.#objects);
+                const childObjects = this.nodes[i]!.#objects;
+                for (let j = 0; j < childObjects.length; j++) {
+                    this.#objects.push(childObjects[j]!);
                 }
-                this.nodes = [];
             }
+            this.nodes.length = 0;
         }
     }
 
-    /**
-     * Returns the quadrant this rect fits in or -1 if it doesn't fit any
-     * quadrant
-     *
-     * @param rect - The rect to test with.
-     * @returns The index of the quadrant fitting the rect completely, or -1 if
-     *   none.
-     */
+    /** Quadrant the rect fits completely in, or NONE. */
     #getQuadrant(rect: Rect): Quadrant {
-        const boundsCenterX = this.bounds.pos.x + this.bounds.width / 2;
-        const boundsCenterY = this.bounds.pos.y + this.bounds.height / 2;
-        // West - If the right side is left of the center
-        if (rect.pos.x + rect.width < boundsCenterX) {
-            // Northwest - If the bottom side is above the center
-            if (rect.pos.y + rect.height < boundsCenterY) {
-                return Quadrant.NW;
-            }
-            // Southwest - If the top side is below the center
-            else if (rect.pos.y >= boundsCenterY) {
-                return Quadrant.SW;
-            }
+        const centerX = this.bounds.pos.x + this.bounds.width / 2;
+        const centerY = this.bounds.pos.y + this.bounds.height / 2;
+        const west = rect.pos.x + rect.width < centerX;
+        const east = rect.pos.x >= centerX;
+        if (!west && !east) return Quadrant.NONE;
+        if (rect.pos.y + rect.height < centerY) {
+            return west ? Quadrant.NW : Quadrant.NE;
         }
-        // East - If the left side is right of the center
-        else if (rect.pos.x >= boundsCenterX) {
-            // Northeast - If the bottom side is above the center
-            if (rect.pos.y + rect.height < boundsCenterY) {
-                return Quadrant.NE;
-            }
-            // Southeast - If the top side is below the center
-            else if (rect.pos.y >= boundsCenterY) {
-                return Quadrant.SE;
-            }
+        if (rect.pos.y >= centerY) {
+            return west ? Quadrant.SW : Quadrant.SE;
         }
         return Quadrant.NONE;
     }
 
-    /**
-     * Returns the quadrants this rect intersects
-     *
-     * @param rect - The rect to test with. Note that this rect is assumed to be
-     *   within the node.
-     * @returns The list of quadrant indices
-     */
-    #getQuadrants(rect: Rect): Quadrant[] {
-        const boundsCenterX = this.bounds.pos.x + this.bounds.width / 2;
-        const boundsCenterY = this.bounds.pos.y + this.bounds.height / 2;
-        const quadrants: number[] = [];
-
-        // West - The left side is left of the center
-        if (rect.pos.x < boundsCenterX) {
-            // Northwest - If the top side is above the center
-            if (rect.pos.y < boundsCenterY) {
-                quadrants.push(Quadrant.NW);
-            }
-            // Northeast - If the bottom side is below the center
-            if (rect.pos.y + rect.height > boundsCenterY) {
-                quadrants.push(Quadrant.SW);
-            }
+    /** Bitmask of quadrants the rect intersects. */
+    #getQuadrantMask(rect: Rect): number {
+        const centerX = this.bounds.pos.x + this.bounds.width / 2;
+        const centerY = this.bounds.pos.y + this.bounds.height / 2;
+        let mask = 0;
+        if (rect.pos.x < centerX) {
+            if (rect.pos.y < centerY) mask |= 1 << Quadrant.NW;
+            if (rect.pos.y + rect.height > centerY) mask |= 1 << Quadrant.SW;
         }
-        // East - If the right side is right of the center
-        if (rect.pos.x + rect.width > boundsCenterX) {
-            // Northeast - If the top side is above the center
-            if (rect.pos.y < boundsCenterY) {
-                quadrants.push(Quadrant.NE);
-            }
-            // Southeast - If the bottom side is below the center
-            if (rect.pos.y + rect.height > boundsCenterY) {
-                quadrants.push(Quadrant.SE);
-            }
+        if (rect.pos.x + rect.width > centerX) {
+            if (rect.pos.y < centerY) mask |= 1 << Quadrant.NE;
+            if (rect.pos.y + rect.height > centerY) mask |= 1 << Quadrant.SE;
         }
-        return quadrants;
+        return mask;
     }
 
-    /**
-     * Inserts the object with the given rectangle
-     *
-     * @param obj - The object to add
-     * @param bbox - The bounding box of the object
-     */
-    insert(obj: T, bbox: Rect): void {
-        // If we reached max objects, subdivide and redistribute
-        if (this.#objects.length >= this.maxObjects) {
-            if (this.nodes.length === 0 && this.level < this.maxLevels) {
-                this.subdivide();
-                // Redistribute objects
-                let j = 0;
-                for (let i = 0; i < this.#objects.length; i++) {
-                    const obj = this.#objects[i]!;
-                    const bbox = this.#objectToBboxMap.get(obj)!;
-                    const index = this.#getQuadrant(bbox);
-                    if (index !== Quadrant.NONE) {
-                        this.nodes[index]!.insert(obj, bbox);
-                    } else {
-                        this.#objects[j++] = obj;
-                    }
+    #insertEntry(entry: QuadEntry<T>) {
+        const bbox = entry.bbox!;
+        if (
+            this.#objects.length >= this.maxObjects &&
+            this.#isLeaf &&
+            this.level < this.maxLevels
+        ) {
+            this.subdivide();
+            let j = 0;
+            for (let i = 0; i < this.#objects.length; i++) {
+                const existing = this.#objects[i]!;
+                const index = this.#getQuadrant(existing.bbox!);
+                if (index !== Quadrant.NONE) {
+                    this.nodes[index]!.#insertEntry(existing);
+                } else {
+                    this.#objects[j++] = existing;
                 }
-                this.#objects.length = j;
             }
+            this.#objects.length = j;
         }
-
-        // Check if the object fits in a smaller quadrant
-        if (this.nodes.length) {
+        if (!this.#isLeaf) {
             const index = this.#getQuadrant(bbox);
-
             if (index !== Quadrant.NONE) {
-                this.nodes[index]!.insert(obj, bbox);
+                this.nodes[index]!.#insertEntry(entry);
                 return;
             }
         }
-
-        this.#objects.push(obj);
+        this.#objects.push(entry);
     }
 
-    /**
-     * Add the object
-     *
-     * @param obj - The object to add
-     */
+    /** Insert an object with a known bbox immediately. */
+    insert(obj: T, bbox: Rect, version = -1): void {
+        let entry = this.#entries.get(obj);
+        if (!entry) {
+            entry = new QuadEntry(obj);
+            this.#entries.set(obj, entry);
+        }
+        entry.bbox = bbox;
+        entry.version = version;
+        this.#insertEntry(entry);
+    }
+
     add(obj: T) {
-        this.#objectsToAddOnNextUpdate.push(obj);
+        if (this.#entries.has(obj)) return;
+        const entry = new QuadEntry(obj);
+        this.#entries.set(obj, entry);
+        this.#pending.push(entry);
     }
 
-    /**
-     * Retrieves all objects potentially intersecting the rectangle
-     *
-     * @param rect - The rect to test with
-     * @returns A set of objects potentially intersecting the rectangle
-     */
     retrieve(rect: Rect, retrieveCb: (obj: T) => boolean): void {
         for (let i = 0; i < this.#objects.length; i++) {
-            retrieveCb(this.#objects[i]!);
+            if (retrieveCb(this.#objects[i]!.obj)) return;
         }
-
-        if (this.nodes.length) {
-            const indices = this.#getQuadrants(rect);
-            for (let i = 0; i < indices.length; i++) {
-                this.nodes[indices[i]!]!.retrieve(rect, retrieveCb);
+        if (!this.#isLeaf) {
+            const mask = this.#getQuadrantMask(rect);
+            for (let i = 0; i < 4; i++) {
+                if (mask & (1 << i)) {
+                    let stopped = false;
+                    this.nodes[i]!.retrieve(
+                        rect,
+                        (obj) => (stopped = retrieveCb(obj)),
+                    );
+                    if (stopped) return;
+                }
             }
         }
     }
 
-    /**
-     * Removes the object
-     *
-     * @param obj - The object to remove
-     * @param fast - No node collapse if true
-     * @returns True if it was removed
-     */
     remove(obj: T, fast = false): boolean {
-        const index = this.#objects.indexOf(obj);
-        if (index > -1) {
-            this.#objects.splice(index, 1);
-            if (!fast) {
-                this.#merge();
-            }
-            return true;
-        }
-
-        for (let i = 0; i < this.nodes.length; i++) {
-            if (this.nodes[i]!.remove(obj, fast)) {
-                if (!fast) {
-                    this.#merge();
-                }
+        const entry = this.#entries.get(obj);
+        if (!entry) return false;
+        if (this.level === 0) {
+            this.#entries.delete(obj);
+            const pendingIndex = this.#pending.indexOf(entry);
+            if (pendingIndex >= 0) {
+                this.#pending[pendingIndex] =
+                    this.#pending[this.#pending.length - 1]!;
+                this.#pending.length--;
                 return true;
             }
         }
+        const removed = this.#removeEntry(entry);
+        if (removed && !fast) this.#merge();
+        return removed;
+    }
 
+    #removeEntry(entry: QuadEntry<T>): boolean {
+        const index = this.#objects.indexOf(entry);
+        if (index > -1) {
+            this.#objects[index] = this.#objects[this.#objects.length - 1]!;
+            this.#objects.length--;
+            return true;
+        }
+        for (let i = 0; i < this.nodes.length; i++) {
+            if (this.nodes[i]!.#removeEntry(entry)) return true;
+        }
         return false;
     }
 
-    /**
-     * True if the rectangle is completely outside this node's bounds
-     *
-     * @param bbox - The bounding box to test
-     */
     #isInside(bbox: Rect) {
         return (
             bbox.pos.x >= this.bounds.pos.x &&
@@ -279,131 +253,113 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
     }
 
     /**
-     * Updates all objects in this node and the objects of its children
-     *
-     * @param root - The tree root, since insertion happens from the root
+     * Refresh entries in this subtree. Entries that no longer fit their node
+     * are collected into orphans for reinsertion from the root.
      */
-    updateNode(orphans: [T, Rect][], dataCB: BroadphaseDataCallback<T>) {
+    #updateNode(
+        orphans: QuadEntry<T>[],
+        dataCB: BroadphaseDataCallback<T>,
+        versionCB?: BroadphaseVersionCallback<T>,
+    ) {
         let i = 0;
         while (i < this.#objects.length) {
-            const obj = this.#objects[i]!;
-            // Check if this world area changed since last frame
-            // const versions = Quadtree.versionsForObject.get(obj);
-            // if (
-            //     versions![0] === getTransformVersion(obj)
-            //     && versions![1] === getRenderAreaVersion(obj)
-            //     && versions![2] === getLocalAreaVersion(obj)
-            // ) {
-            //     i++;
-            //     continue;
-            // }
-
-            // if (objectTransformNeedsUpdate(obj)) {
-            //     calcTransform(obj, obj.transform);
-            // }
-            // else {
-            //     versions![0] = getTransformVersion(obj);
-            // }
-            // versions![1] = getRenderAreaVersion(obj);
-            // versions![2] = getLocalAreaVersion(obj);
-            const oldBbox = this.#objectToBboxMap.get(obj);
-            const newBbox = dataCB(obj, oldBbox);
-            if (!newBbox) continue;
-            this.#objectToBboxMap.set(obj, newBbox);
-            // If the object is outside the bounds, remove it and add it to the root later
+            const entry = this.#objects[i]!;
+            if (versionCB && entry.bbox) {
+                const version = versionCB(entry.obj);
+                if (version === entry.version) {
+                    i++;
+                    continue;
+                }
+                entry.version = version;
+            }
+            const newBbox = dataCB(entry.obj, entry.bbox);
+            if (!newBbox) {
+                i++;
+                continue;
+            }
+            entry.bbox = newBbox;
             if (!this.#isInside(newBbox)) {
-                orphans.push([obj, newBbox]);
-                this.#objects.splice(i, 1);
-                continue; // Don't increase i, the object at i was removed
-            } else if (this.nodes.length > 0) {
-                // If the object fits in a quadrant, remove it and add it to the quadrant
+                orphans.push(entry);
+                this.#objects[i] = this.#objects[this.#objects.length - 1]!;
+                this.#objects.length--;
+                continue;
+            }
+            if (!this.#isLeaf) {
                 const index = this.#getQuadrant(newBbox);
                 if (index !== Quadrant.NONE) {
-                    // Use fast without merge, since it may remove the quadrant we are going to add it to
-                    this.nodes[index]!.insert(obj, newBbox);
-                    this.#objects.splice(i, 1);
-                    continue; // Don't increase i, the object at i was removed
+                    this.nodes[index]!.#insertEntry(entry);
+                    this.#objects[i] = this.#objects[this.#objects.length - 1]!;
+                    this.#objects.length--;
+                    continue;
                 }
             }
             i++;
         }
-        // Update sub quadrants
-        for (let i = 0; i < this.nodes.length; i++) {
-            this.nodes[i]!.updateNode(orphans, dataCB);
+        for (let j = 0; j < this.nodes.length; j++) {
+            this.nodes[j]!.#updateNode(orphans, dataCB, versionCB);
         }
     }
 
-    /** Update this tree */
-    update(dataCB: BroadphaseDataCallback<T>) {
-        const orphans: [T, Rect][] = [];
-        this.updateNode(orphans, dataCB);
-        // Reinsert all objects that were removed because they went outside the bounds of their quadrant
+    update(
+        dataCB: BroadphaseDataCallback<T>,
+        versionCB?: BroadphaseVersionCallback<T>,
+    ) {
+        const orphans = this.#orphans;
+        orphans.length = 0;
+        this.#updateNode(orphans, dataCB, versionCB);
         for (let i = 0; i < orphans.length; i++) {
-            this.insert(orphans[i]![0], orphans[i]![1]);
+            this.#insertEntry(orphans[i]!);
         }
-        // Insert all the objects that are new
-        for (let i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
-            const obj = this.#objectsToAddOnNextUpdate[i]!;
-            const bbox = dataCB(obj, undefined);
+        orphans.length = 0;
+        for (let i = 0; i < this.#pending.length; i++) {
+            const entry = this.#pending[i]!;
+            const bbox = dataCB(entry.obj, undefined);
             if (!bbox) continue;
-            this.insert(obj, bbox);
-            // Done with this one
-            this.#objectsToAddOnNextUpdate.splice(i--, 1);
+            entry.bbox = bbox;
+            if (versionCB) entry.version = versionCB(entry.obj);
+            this.#insertEntry(entry);
+            this.#pending[i] = this.#pending[this.#pending.length - 1]!;
+            this.#pending.length--;
+            i--;
         }
     }
 
-    /** Clears this node and collapses it */
     clear() {
         this.#objects.length = 0;
-
-        // Do we need this? It only makes sense if someone is still holding a reference to a node
-        for (let i = 0; i < this.nodes.length; i++) {
-            this.nodes[i]!.clear();
+        this.nodes.length = 0;
+        if (this.level === 0) {
+            this.#entries.clear();
+            this.#pending.length = 0;
         }
-
-        this.nodes = [];
     }
 
-    /**
-     * Gathers all collision pairs in this node and child nodes
-     *
-     * @param ancestorObjects - Objects in one of the node's ancestors
-     * @param pairs - The pairs being gathered
-     */
     #gatherPairs(
-        ancestorObjects: T[],
         checkCB: (obj: T) => boolean,
         pairCb: (obj1: T, obj2: T) => void,
+        ancestors: QuadEntry<T>[],
     ) {
-        // The objects in this node potentially collide with each other
-        for (let i = 0; i < this.#objects.length; i++) {
-            if (!checkCB(this.#objects[i]!)) continue;
-            // Note that we don't create doubles, since j = i + 1
-            for (let j = i + 1; j < this.#objects.length; j++) {
-                if (checkCB(this.#objects[j]!)) {
-                    pairCb(this.#objects[i]!, this.#objects[j]!);
-                }
+        const objects = this.#objects;
+        for (let i = 0; i < objects.length; i++) {
+            const a = objects[i]!;
+            if (!checkCB(a.obj)) continue;
+            for (let j = i + 1; j < objects.length; j++) {
+                const b = objects[j]!;
+                if (checkCB(b.obj)) pairCb(a.obj, b.obj);
+            }
+            for (let j = 0; j < ancestors.length; j++) {
+                const b = ancestors[j]!;
+                if (checkCB(b.obj)) pairCb(a.obj, b.obj);
             }
         }
-
-        // The objects in this node potentially collide with ancestor objects
-        for (let i = 0; i < this.#objects.length; i++) {
-            if (!checkCB(this.#objects[i]!)) continue;
-            // Note that we don't create doubles, since the lists are disjoint
-            for (let j = 0; j < ancestorObjects.length; j++) {
-                if (checkCB(ancestorObjects[j]!)) {
-                    pairCb(this.#objects[i]!, ancestorObjects[j]!);
-                }
+        if (!this.#isLeaf) {
+            const base = ancestors.length;
+            for (let i = 0; i < objects.length; i++) {
+                ancestors.push(objects[i]!);
             }
-        }
-
-        // Check child nodes if any
-        if (this.nodes.length) {
-            // Add the local objects to the ancestors
-            ancestorObjects = ancestorObjects.concat(this.#objects);
-            for (let i = 0; i < this.nodes.length; i++) {
-                this.nodes[i]!.#gatherPairs(ancestorObjects, checkCB, pairCb);
+            for (let i = 0; i < 4; i++) {
+                this.nodes[i]!.#gatherPairs(checkCB, pairCb, ancestors);
             }
+            ancestors.length = base;
         }
     }
 
@@ -411,169 +367,101 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         checkCB: (obj: T) => boolean,
         pairCb: (obj1: T, obj2: T) => void,
     ) {
-        this.#gatherPairs([], checkCB, pairCb);
+        this.#ancestors.length = 0;
+        this.#gatherPairs(checkCB, pairCb, this.#ancestors);
     }
 }
 
 export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
     #root: Quadtree<T>;
-    #objectsToAddOnNextUpdate: T[] = [];
+    #pending: T[] = [];
     constructor(bounds: Rect, maxObjects: number = 8, maxLevels: number = 4) {
         this.#root = new Quadtree(bounds, maxObjects, maxLevels, 0);
     }
 
     add(obj: T) {
-        this.#objectsToAddOnNextUpdate.push(obj);
+        this.#pending.push(obj);
     }
-    #addAndMaybeResize(obj: T, bbox: Rect): void {
-        const increaseLevel = (node: Quadtree<T>) => {
-            node.level++;
-            for (const n of node.nodes) {
-                increaseLevel(n);
-            }
-        };
+
+    #addAndMaybeResize(obj: T, bbox: Rect, version = -1): void {
         const rootbounds = this.#root.bounds;
         const isLeft = bbox.pos.x < rootbounds.pos.x;
-        // Note: Even though an object can be so large that it extends to the right as well, we prioritize left
         const isRight =
             !isLeft &&
             bbox.pos.x + bbox.width > rootbounds.pos.x + rootbounds.width;
-        const isCenter = !(isLeft || isRight);
         const isTop = bbox.pos.y < rootbounds.pos.y;
-        // Note: Even though an object can be so large that it extends to the bottom as well, we prioritize top
         const isBottom =
             !isTop &&
             bbox.pos.y + bbox.height > rootbounds.pos.y + rootbounds.height;
-        const isMiddle = !(isTop || isBottom);
-        if (isTop && (isLeft || isCenter)) {
-            /** X X O => N N O O O N O O O O */
-            // Create new root
-            const node = new Quadtree<T>(
-                // New bounds
-                new Rect(
-                    Vec2_subC(
-                        rootbounds.pos,
-                        rootbounds.width,
-                        rootbounds.height,
-                    ),
-                    rootbounds.width * 2,
-                    rootbounds.height * 2,
-                ),
-                this.#root.maxObjects,
-                this.#root.maxLevels,
-                0,
-            );
-            // Subdivide top level
-            node.subdivide();
-            // Replace bottom right node with old root
-            increaseLevel(this.#root);
-            node.nodes[Quadrant.SE] = this.#root;
-            // Replace root with new node
-            this.#root = node;
-
-            // Retry
-            return this.#addAndMaybeResize(obj, bbox);
-        } else if (isLeft && (isMiddle || isBottom)) {
-            /** O O O => N O X O O N N X O O */
-            // Create new root
-            const node = new Quadtree<T>(
-                // New bounds
-                new Rect(
-                    Vec2_subC(rootbounds.pos, rootbounds.width, 0),
-                    rootbounds.width * 2,
-                    rootbounds.height * 2,
-                ),
-                this.#root.maxObjects,
-                this.#root.maxLevels,
-                0,
-            );
-            // Subdivide top level
-            node.subdivide();
-            // Replace top right node with old root
-            increaseLevel(this.#root);
-            node.nodes[Quadrant.NE] = this.#root;
-            // Replace root with new node
-            this.#root = node;
-
-            // Retry
-            return this.#addAndMaybeResize(obj, bbox);
-        } else if (isRight && (isTop || isMiddle)) {
-            /** O O X => N N O O X O N O O O */
-            // Create new root
-            const node = new Quadtree<T>(
-                // New bounds
-                new Rect(
-                    Vec2_subC(rootbounds.pos, 0, rootbounds.height),
-                    rootbounds.width * 2,
-                    rootbounds.height * 2,
-                ),
-                this.#root.maxObjects,
-                this.#root.maxLevels,
-                0,
-            );
-            // Subdivide top level
-            node.subdivide();
-            // Replace bottom left node with old root
-            increaseLevel(this.#root);
-            node.nodes[Quadrant.SW] = this.#root;
-            // Replace root with new node
-            this.#root = node;
-
-            // Retry
-            return this.#addAndMaybeResize(obj, bbox);
-        } else if (isBottom && (isCenter || isRight)) {
-            /** O O O => O N O O O N N O X X */
-            // Create new root
-            const node = new Quadtree<T>(
-                // New bounds
-                new Rect(
-                    rootbounds.pos,
-                    rootbounds.width * 2,
-                    rootbounds.height * 2,
-                ),
-                this.#root.maxObjects,
-                this.#root.maxLevels,
-                0,
-            );
-            // Subdivide top level
-            node.subdivide();
-            // Replace top left node with old root
-            increaseLevel(this.#root);
-            node.nodes[Quadrant.NW] = this.#root;
-            // Replace root with new node
-            this.#root = node;
-
-            // Retry
-            return this.add(obj);
-        } else {
-            this.#root.insert(obj, bbox);
+        if (!isLeft && !isRight && !isTop && !isBottom) {
+            this.#root.insert(obj, bbox, version);
+            return;
         }
+        // Grow by doubling toward the side the bbox escapes on; the old root
+        // becomes the opposite quadrant of the new root.
+        const width = rootbounds.width;
+        const height = rootbounds.height;
+        const newPos = new Vec2(
+            rootbounds.pos.x - (isLeft ? width : 0),
+            rootbounds.pos.y - (isTop ? height : 0),
+        );
+        const node = new Quadtree<T>(
+            new Rect(newPos, width * 2, height * 2),
+            this.#root.maxObjects,
+            this.#root.maxLevels,
+            0,
+            this.#root.entriesMap,
+        );
+        node.subdivide();
+        // Old root occupies the quadrant opposite the growth direction.
+        const oldQuadrant = isLeft
+            ? isTop
+                ? Quadrant.SE
+                : Quadrant.NE
+            : isTop
+              ? Quadrant.SW
+              : Quadrant.NW;
+        const increaseLevel = (n: Quadtree<T>) => {
+            n.level++;
+            for (let i = 0; i < n.nodes.length; i++) {
+                increaseLevel(n.nodes[i]!);
+            }
+        };
+        increaseLevel(this.#root);
+        node.nodes[oldQuadrant] = this.#root;
+        this.#root = node;
+        this.#addAndMaybeResize(obj, bbox, version);
     }
 
     remove(obj: T): void {
         this.#root.remove(obj);
-        // TODO: If it can shrink, shrink. Not the best idea though, as this can oscillate
+        const index = this.#pending.indexOf(obj);
+        if (index >= 0) {
+            this.#pending[index] = this.#pending[this.#pending.length - 1]!;
+            this.#pending.length--;
+        }
     }
 
     clear(): void {
         this.#root.clear();
+        this.#pending.length = 0;
     }
 
-    update(dataCB: BroadphaseDataCallback<T>): void {
-        const orphans: [T, Rect][] = [];
-        this.#root.updateNode(orphans, dataCB);
-        // Reinsert all objects that were removed because they went outside the bounds of their quadrant
-        for (let i = 0; i < orphans.length; i++) {
-            this.add(orphans[i]![0]);
-        }
-        // Insert all the objects that are new
-        for (let i = 0; i < this.#objectsToAddOnNextUpdate.length; i++) {
-            const obj = this.#objectsToAddOnNextUpdate[i]!;
+    update(
+        dataCB: BroadphaseDataCallback<T>,
+        versionCB?: BroadphaseVersionCallback<T>,
+    ): void {
+        // Root update handles existing entries; orphans that escape the root
+        // bounds get reinserted by the root (they sit in the root node).
+        this.#root.update(dataCB, versionCB);
+        for (let i = 0; i < this.#pending.length; i++) {
+            const obj = this.#pending[i]!;
             const bbox = dataCB(obj, undefined);
             if (!bbox) continue;
-            this.#addAndMaybeResize(obj, bbox);
-            // Done with this one
-            this.#objectsToAddOnNextUpdate.splice(i--, 1);
+            this.#addAndMaybeResize(obj, bbox, versionCB ? versionCB(obj) : -1);
+            this.#pending[i] = this.#pending[this.#pending.length - 1]!;
+            this.#pending.length--;
+            i--;
         }
     }
 
@@ -593,30 +481,6 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
     }
 
     retrieve(rect: Rect, retrieveCb: (obj: T) => boolean) {
-        return this.#root.retrieve(rect, retrieveCb);
+        this.#root.retrieve(rect, retrieveCb);
     }
 }
-
-export const makeQuadtree = <T>(
-    pos: Vec2,
-    width: number,
-    height: number,
-    maxObjects: number = 8,
-    maxLevels: number = 4,
-    resizing: boolean = false,
-) => {
-    if (resizing) {
-        return new ResizingQuadtree<T>(
-            new Rect(pos, width, height),
-            maxObjects,
-            maxLevels,
-        );
-    } else {
-        return new Quadtree<T>(
-            new Rect(pos, width, height),
-            maxObjects,
-            maxLevels,
-            0,
-        );
-    }
-};
