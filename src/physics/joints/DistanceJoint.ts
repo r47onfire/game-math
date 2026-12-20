@@ -1,6 +1,6 @@
-import { abs, sqrt } from "lib0/math";
+import { sqrt } from "lib0/math";
 import { Vec2, Vec2_clone, Vec2_distance } from "../../linearAlgebra";
-import { Joint, JointOptions } from "./Joint";
+import { constraintRow, Joint, JointOptions } from "./Joint";
 
 export interface DistanceJointOptions<T> extends JointOptions<T> {
     anchorA?: Vec2;
@@ -20,17 +20,6 @@ export class DistanceJoint<T> extends Joint<T> {
     length: number;
     frequency: number;
     dampingRatio: number;
-
-    #ux = 0;
-    #uy = 0;
-    #rax = 0;
-    #ray = 0;
-    #rbx = 0;
-    #rby = 0;
-    #mass = 0;
-    #impulse = 0;
-    #gamma = 0;
-    #bias = 0;
     #pA = new Vec2();
     #pB = new Vec2();
 
@@ -44,139 +33,60 @@ export class DistanceJoint<T> extends Joint<T> {
             : new Vec2();
         this.frequency = options.frequency ?? 0;
         this.dampingRatio = options.dampingRatio ?? 0.7;
-        if (options.length !== undefined) {
-            this.length = options.length;
-        } else {
-            this.worldAnchor(this.bodyA, this.anchorA, this.#pA);
-            this.worldAnchor(this.bodyB, this.anchorB, this.#pB);
-            this.length = Vec2_distance(this.#pA, this.#pB);
-        }
+        this.rows = [constraintRow()];
+        this.length = options.length ?? this.#anchorDistance();
     }
 
-    prepare(dt: number) {
+    #anchorDistance() {
+        this.worldAnchor(this.bodyA, this.anchorA, this.#pA);
+        this.worldAnchor(this.bodyB, this.anchorB, this.#pB);
+        return Vec2_distance(this.#pA, this.#pB);
+    }
+
+    protected j(dt: number) {
         const a = this.bodyA;
         const b = this.bodyB;
-        this.worldAnchor(a, this.anchorA, this.#pA);
-        this.worldAnchor(b, this.anchorB, this.#pB);
-        this.#rax = this.#pA.x - a.pos.x;
-        this.#ray = this.#pA.y - a.pos.y;
-        this.#rbx = this.#pB.x - b.pos.x;
-        this.#rby = this.#pB.y - b.pos.y;
-        let dx = this.#pB.x - this.#pA.x;
-        let dy = this.#pB.y - this.#pA.y;
-        const dist = sqrt(dx * dx + dy * dy);
+        const row = this.rows[0]!;
+        const dist = this.#anchorDistance();
+        let ux = 1;
+        let uy = 0;
         if (dist > 0) {
-            dx /= dist;
-            dy /= dist;
-        } else {
-            dx = 1;
-            dy = 0;
+            ux = (this.#pB.x - this.#pA.x) / dist;
+            uy = (this.#pB.y - this.#pA.y) / dist;
         }
-        this.#ux = dx;
-        this.#uy = dy;
-        const rnA = this.#rax * dy - this.#ray * dx;
-        const rnB = this.#rbx * dy - this.#rby * dx;
-        const invMass =
-            a.invMass +
-            b.invMass +
-            a.invInertia * rnA * rnA +
-            b.invInertia * rnB * rnB;
-        this.#mass = invMass > 0 ? 1 / invMass : 0;
-
-        if (this.frequency > 0) {
-            // Soft constraint (Box2D): spring-damper via gamma/bias.
+        this.setPointRow(
+            row,
+            ux,
+            uy,
+            this.#pA.x - a.pos.x,
+            this.#pA.y - a.pos.y,
+            this.#pB.x - b.pos.x,
+            this.#pB.y - b.pos.y,
+            dist - this.length,
+        );
+        if (this.frequency > 0 && dt > 0) {
+            // Soft constraint (Box2D spring-damper via gamma/bias); the
+            // position solver is skipped for springs.
             const omega = 2 * Math.PI * this.frequency;
-            const d = 2 * this.#mass * this.dampingRatio * omega;
-            const k = this.#mass * omega * omega;
-            const h = dt;
-            this.#gamma = h * (d + h * k) > 0 ? 1 / (h * (d + h * k)) : 0;
-            this.#bias = (dist - this.length) * h * k * this.#gamma;
-            this.#mass =
-                invMass + this.#gamma > 0 ? 1 / (invMass + this.#gamma) : 0;
+            const rnA = row.aAngular;
+            const rnB = row.bAngular;
+            const invMass =
+                a.invMass +
+                b.invMass +
+                a.invInertia * rnA * rnA +
+                b.invInertia * rnB * rnB;
+            const mass = invMass > 0 ? 1 / invMass : 0;
+            const d = 2 * mass * this.dampingRatio * omega;
+            const k = mass * omega * omega;
+            row.gamma = 1 / (dt * (d + dt * k));
+            row.bias = row.error * dt * k * row.gamma;
+            row.active = true;
+        } else if (this.frequency > 0) {
+            row.active = false; // position pass: springs don't correct
         } else {
-            this.#gamma = 0;
-            this.#bias = 0;
+            row.gamma = 0;
+            row.bias = 0;
+            row.active = true;
         }
-        // Warm start.
-        this.applyImpulse(
-            a,
-            -this.#impulse * dx,
-            -this.#impulse * dy,
-            this.#rax,
-            this.#ray,
-        );
-        this.applyImpulse(
-            b,
-            this.#impulse * dx,
-            this.#impulse * dy,
-            this.#rbx,
-            this.#rby,
-        );
-    }
-
-    vSolve() {
-        const a = this.bodyA;
-        const b = this.bodyB;
-        const dvx =
-            b.vel.x - b.omega * this.#rby - (a.vel.x - a.omega * this.#ray);
-        const dvy =
-            b.vel.y + b.omega * this.#rbx - (a.vel.y + a.omega * this.#rax);
-        const cDot = dvx * this.#ux + dvy * this.#uy;
-        const impulse =
-            -this.#mass * (cDot + this.#bias + this.#gamma * this.#impulse);
-        this.#impulse += impulse;
-        this.applyImpulse(
-            a,
-            -impulse * this.#ux,
-            -impulse * this.#uy,
-            this.#rax,
-            this.#ray,
-        );
-        this.applyImpulse(
-            b,
-            impulse * this.#ux,
-            impulse * this.#uy,
-            this.#rbx,
-            this.#rby,
-        );
-    }
-
-    pSolve(): number {
-        if (this.frequency > 0) return 0;
-        const a = this.bodyA;
-        const b = this.bodyB;
-        this.worldAnchor(a, this.anchorA, this.#pA);
-        this.worldAnchor(b, this.anchorB, this.#pB);
-        const rax = this.#pA.x - a.pos.x;
-        const ray = this.#pA.y - a.pos.y;
-        const rbx = this.#pB.x - b.pos.x;
-        const rby = this.#pB.y - b.pos.y;
-        let dx = this.#pB.x - this.#pA.x;
-        let dy = this.#pB.y - this.#pA.y;
-        const dist = sqrt(dx * dx + dy * dy);
-        if (dist > 0) {
-            dx /= dist;
-            dy /= dist;
-        } else {
-            dx = 1;
-            dy = 0;
-        }
-        const error = dist - this.length;
-        const rnA = rax * dy - ray * dx;
-        const rnB = rbx * dy - rby * dx;
-        const invMass =
-            a.invMass +
-            b.invMass +
-            a.invInertia * rnA * rnA +
-            b.invInertia * rnB * rnB;
-        if (invMass === 0) return 0;
-        const impulse = -error / invMass;
-        a.pos.x -= impulse * dx * a.invMass;
-        a.pos.y -= impulse * dy * a.invMass;
-        a.theta -= impulse * rnA * a.invInertia;
-        b.pos.x += impulse * dx * b.invMass;
-        b.pos.y += impulse * dy * b.invMass;
-        b.theta += impulse * rnB * b.invInertia;
-        return abs(error);
     }
 }

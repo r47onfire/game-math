@@ -9,6 +9,9 @@ import { clamp } from "../misc";
 import { Body } from "./Body";
 import { Joint } from "./joints/Joint";
 
+const pairKey = (a: Body<unknown>, b: Body<unknown>) =>
+    szudzikPair(min(a.id, b.id), max(a.id, b.id));
+
 export interface WorldOptions<T> {
     /** @default new Vec2(0, 980) // 100 pixels per meter, y-down */
     gravity?: Vec2;
@@ -109,6 +112,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
 
     #bodies: Body<T>[] = [];
     #joints: Joint<T>[] = [];
+    /**
+     * Pair keys (szudzik of body ids) that must not collide because a joint
+     * connects them, refcounted since several joints can share a pair.
+     * Maintained on add/removeJoint so pair iteration is an O(1) lookup.
+     */
+    #nonCollidingPairs = new Map<number, number>();
     #stepping = false;
     /** AddBody/removeBody calls made from callbacks during a step. */
     #pendingMutations: [isAdd: boolean, Body<T>][] = [];
@@ -233,7 +242,15 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     }
 
     addJoint<J extends Joint<T>>(joint: J): J {
-        if (!this.#joints.includes(joint)) this.#joints.push(joint);
+        if (this.#joints.indexOf(joint) >= 0) return joint;
+        this.#joints.push(joint);
+        if (!joint.collideConnected) {
+            const key = pairKey(joint.bodyA, joint.bodyB);
+            this.#nonCollidingPairs.set(
+                key,
+                (this.#nonCollidingPairs.get(key) ?? 0) + 1,
+            );
+        }
         return joint;
     }
 
@@ -242,6 +259,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         if (index < 0) return;
         this.#joints[index] = this.#joints[this.#joints.length - 1]!;
         this.#joints.length--;
+        if (!joint.collideConnected) {
+            const key = pairKey(joint.bodyA, joint.bodyB);
+            const count = (this.#nonCollidingPairs.get(key) ?? 1) - 1;
+            if (count <= 0) this.#nonCollidingPairs.delete(key);
+            else this.#nonCollidingPairs.set(key, count);
+        }
     }
 
     #refreshWorldShape(body: Body<T>) {
@@ -371,19 +394,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             if (this.shouldCollide && !this.shouldCollide(a, b)) {
                 return;
             }
-            for (let i = 0; i < this.#joints.length; i++) {
-                const joint = this.#joints[i]!;
-                if (
-                    !joint.collideConnected &&
-                    ((joint.bodyA === a && joint.bodyB === b) ||
-                        (joint.bodyA === b && joint.bodyB === a))
-                ) {
-                    return;
-                }
-            }
+            const key = pairKey(a, b);
+            if (this.#nonCollidingPairs.has(key)) return;
             const manifold = collideToManifold(a.worldShape, b.worldShape);
             if (!manifold || manifold.points.length === 0) return;
-            const key = szudzikPair(min(a.id, b.id), max(a.id, b.id));
             const cached = this.#impulseCache.get(key);
             const points: ContactPoint[] = [];
             for (let i = 0; i < manifold.points.length; i++) {
