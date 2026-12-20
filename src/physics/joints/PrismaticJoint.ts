@@ -1,5 +1,5 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
-import { constraintRow, Joint, JointOptions } from "./Joint";
+import { constraintRow, Joint, JointOptions, Motor } from "./Joint";
 
 export interface PrismaticJointOptions<T> extends JointOptions<T> {
     anchorA?: Vec2;
@@ -28,9 +28,14 @@ export class PrismaticJoint<T> extends Joint<T> {
     lowerTranslation: number;
     upperTranslation: number;
     enableLimit: boolean;
-    motorSpeed: number;
-    maxMotorForce: number;
-    enableMotor: boolean;
+    /** The motor from options, if enableMotor was set. */
+    motor?: Motor;
+    #rax = 0;
+    #ray = 0;
+    #rbx = 0;
+    #rby = 0;
+    #axisX = 1;
+    #axisY = 0;
     #referenceAngle: number;
     #pA = new Vec2();
     #pB = new Vec2();
@@ -50,15 +55,28 @@ export class PrismaticJoint<T> extends Joint<T> {
         this.lowerTranslation = options.lowerTranslation ?? 0;
         this.upperTranslation = options.upperTranslation ?? 0;
         this.enableLimit = options.enableLimit ?? false;
-        this.motorSpeed = options.motorSpeed ?? 0;
-        this.maxMotorForce = options.maxMotorForce ?? 0;
-        this.enableMotor = options.enableMotor ?? false;
-        this.rows = [
-            constraintRow(),
-            constraintRow(),
-            constraintRow(1),
-            constraintRow(1),
-        ];
+        this.rows = [constraintRow(), constraintRow(1), constraintRow(1)];
+        if (options.enableMotor) {
+            this.motor = this.addMotor();
+            this.motor.value = options.motorSpeed ?? 0;
+            this.motor.maxImpulse = options.maxMotorForce ?? 0;
+        }
+    }
+
+    /** Add a linear motor: drives along-axis velocity to motor.value. */
+    override addMotor(): Motor {
+        return super.addMotor((row) => {
+            this.setPointRow(
+                row,
+                this.#axisX,
+                this.#axisY,
+                this.#rax,
+                this.#ray,
+                this.#rbx,
+                this.#rby,
+                0,
+            );
+        });
     }
 
     get jointTranslation() {
@@ -90,9 +108,15 @@ export class PrismaticJoint<T> extends Joint<T> {
         const axisY = this.axis.x * sin + this.axis.y * cos;
         const dx = this.#pB.x - this.#pA.x;
         const dy = this.#pB.y - this.#pA.y;
+        this.#rax = rax;
+        this.#ray = ray;
+        this.#rbx = rbx;
+        this.#rby = rby;
+        this.#axisX = axisX;
+        this.#axisY = axisY;
 
         this.setPointRow(
-            this.rows[2]!,
+            this.rows[1]!,
             -axisY,
             axisX,
             rax,
@@ -101,19 +125,12 @@ export class PrismaticJoint<T> extends Joint<T> {
             rby,
             dx * -axisY + dy * axisX,
         );
-        const angle = this.rows[3]!;
+        const angle = this.rows[2]!;
         angle.aAngular = -1;
         angle.bAngular = 1;
         angle.error = b.theta - a.theta - this.#referenceAngle;
 
-        const motor = this.rows[0]!;
-        this.setPointRow(motor, axisX, axisY, rax, ray, rbx, rby, 0);
-        motor.bias = -this.motorSpeed;
-        motor.minImpulse = -this.maxMotorForce;
-        motor.maxImpulse = this.maxMotorForce;
-        motor.active = this.enableMotor;
-
-        const limit = this.rows[1]!;
+        const limit = this.rows[0]!;
         const translation = dx * axisX + dy * axisY;
         this.setPointRow(limit, axisX, axisY, rax, ray, rbx, rby, 0);
         limit.bias = 0;

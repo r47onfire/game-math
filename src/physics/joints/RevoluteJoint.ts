@@ -1,6 +1,6 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
 import { Body } from "../Body";
-import { constraintRow, Joint, JointOptions } from "./Joint";
+import { constraintRow, Joint, JointOptions, Motor } from "./Joint";
 
 export interface RevoluteJointOptions<T> extends JointOptions<T> {
     /** World-space hinge point; anchors are derived from it. */
@@ -28,9 +28,8 @@ export class RevoluteJoint<T> extends Joint<T> {
     lowerAngle: number;
     upperAngle: number;
     enableLimit: boolean;
-    motorSpeed: number;
-    maxMotorTorque: number;
-    enableMotor: boolean;
+    /** The motor from options, if enableMotor was set. */
+    motor?: Motor;
     #referenceAngle: number;
     #pA = new Vec2();
     #pB = new Vec2();
@@ -52,15 +51,20 @@ export class RevoluteJoint<T> extends Joint<T> {
         this.lowerAngle = options.lowerAngle ?? 0;
         this.upperAngle = options.upperAngle ?? 0;
         this.enableLimit = options.enableLimit ?? false;
-        this.motorSpeed = options.motorSpeed ?? 0;
-        this.maxMotorTorque = options.maxMotorTorque ?? 0;
-        this.enableMotor = options.enableMotor ?? false;
-        this.rows = [
-            constraintRow(),
-            constraintRow(),
-            constraintRow(1),
-            constraintRow(1),
-        ];
+        this.rows = [constraintRow(), constraintRow(1), constraintRow(1)];
+        if (options.enableMotor) {
+            this.motor = this.addMotor();
+            this.motor.value = options.motorSpeed ?? 0;
+            this.motor.maxImpulse = options.maxMotorTorque ?? 0;
+        }
+    }
+
+    /** Add an angular motor: drives relative angular velocity to motor.value. */
+    override addMotor(): Motor {
+        return super.addMotor((row) => {
+            row.aAngular = -1;
+            row.bAngular = 1;
+        });
     }
 
     get jointAngle() {
@@ -77,7 +81,7 @@ export class RevoluteJoint<T> extends Joint<T> {
         const rbx = this.#pB.x - b.pos.x;
         const rby = this.#pB.y - b.pos.y;
         this.setPointRow(
-            this.rows[2]!,
+            this.rows[1]!,
             1,
             0,
             rax,
@@ -87,7 +91,7 @@ export class RevoluteJoint<T> extends Joint<T> {
             this.#pB.x - this.#pA.x,
         );
         this.setPointRow(
-            this.rows[3]!,
+            this.rows[2]!,
             0,
             1,
             rax,
@@ -97,16 +101,7 @@ export class RevoluteJoint<T> extends Joint<T> {
             this.#pB.y - this.#pA.y,
         );
 
-        const motor = this.rows[0]!;
-        motor.aAngular = -1;
-        motor.bAngular = 1;
-        motor.bias = -this.motorSpeed;
-        motor.minImpulse = -this.maxMotorTorque;
-        motor.maxImpulse = this.maxMotorTorque;
-        motor.error = 0;
-        motor.active = this.enableMotor;
-
-        const limit = this.rows[1]!;
+        const limit = this.rows[0]!;
         limit.aAngular = -1;
         limit.bAngular = 1;
         limit.bias = 0;

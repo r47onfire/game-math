@@ -202,3 +202,25 @@ test("weld and prismatic hold fixedRotation bodies", () => {
     expect(welded.pos.y).toBeCloseTo(0, 0);
     expect(slider.pos.y).toBeCloseTo(200, 0);
 });
+
+test("addMotor handle drives and can be retargeted", () => {
+    const world = makeWorld();
+    const anchor = box(world, 0, 0, true);
+    const arm = box(world, 100, 0);
+    const joint = world.addJoint(
+        new RevoluteJoint({
+            bodyA: anchor,
+            bodyB: arm,
+            anchor: new Vec2(0, 0),
+        }),
+    );
+    const motor = joint.addMotor();
+    motor.value = 1;
+    motor.maxImpulse = 1e9;
+    step(world, 0.5);
+    expect(arm.omega).toBeGreaterThan(0.5);
+    motor.enabled = false;
+    const omegaBefore = arm.omega;
+    step(world, 0.5);
+    expect(Math.abs(arm.omega - omegaBefore)).toBeGreaterThan(0.1);
+});

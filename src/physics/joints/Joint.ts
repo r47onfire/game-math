@@ -10,13 +10,50 @@ export interface JointOptions<T> {
 }
 
 /**
- * One scalar constraint row: J . v + bias = 0, where v is (velA, omegaA, velB,
- * omegaB) and J is (ax, ay, aAngular, bx, by, bAngular). The solver applies
- * impulse lambda * J^T through the inverse masses. Motors and limits are rows
- * too: a motor is an angular row with bias = -motorSpeed and a symmetric clamp;
- * a limit is a row that is only active at the limit, with a one-sided clamp.
- * Inequality constraints (rope) likewise. Soft constraints (springs) set
- * gamma/bias.
+ * Constraint math, following Erin Catto's Box2D formulations. The canonical
+ * references are his GDC talks: "Iterative Dynamics with Temporal Coherence"
+ * (GDC 2005, https://box2d.org/files/ErinCatto_IterativeDynamics_GDC2005.pdf)
+ * and "Modeling and Solving Constraints"
+ * (https://box2d.org/files/ErinCatto_ModelingAndSolvingConstraints_GDC2009.pdf).
+ *
+ * Every joint (and contact) is a set of scalar position constraints
+ * C(positions) = 0: a hinge says the anchor points coincide, a distance joint
+ * says |pB - pA| = length, a limit says angle <= upper. Differentiating C with
+ * respect to time gives the velocity constraint
+ *
+ *     Cdot = J . v + bias = 0
+ *
+ * Where v is the stacked body velocities (velA, omegaA, velB, omegaB) and J,
+ * the Jacobian, is the row of coefficients picked out by that derivative
+ * (Erin's recipe: write C, differentiate, isolate v, read off J). The bias term
+ * covers explicit time dependence -- a motor's target speed is a bias.
+ *
+ * The solver finds an impulse magnitude lambda (the Lagrange multiplier) such
+ * that applying impulse lambda * J^T through the inverse masses makes Cdot
+ * zero:
+ *
+ *     lambda = -(J M^-1 J^T)^-1 (J . v + bias)
+ *
+ * J M^-1 J^T is the row's effective mass (inverted). Applying lambda * J^T is
+ * the only direction that changes Cdot without doing work against the
+ * constraint, which is why constraint forces point along J^T.
+ *
+ * Everything else is clamping and activation on lambda: a limit row is only
+ * active at the limit and its accumulated impulse is clamped one-sided, so it
+ * can push but not pull; a rope likewise; a motor is a row whose bias is the
+ * target speed and whose impulse is clamped symmetrically by its max
+ * force/torque. Soft constraints (springs) add gamma, a compliance term that
+ * turns the rigid row into a spring-damper.
+ *
+ * Rows are solved sequentially (projected Gauss-Seidel / sequential impulses),
+ * warm-started from last step's accumulated impulse. Rows that converge too
+ * slowly sequentially -- point coincidence with a long lever arm, where the x
+ * and y rows fight through the angular terms -- are solved as a coupled group,
+ * with the small matrix K = J M^-1 J^T inverted directly. The position solver
+ * (pSolve) is the same machinery with the position error C in place of Cdot:
+ * lambda = -(J M^-1 J^T)^-1 C, applied to positions instead of velocities.
+ *
+ * One scalar constraint row. J is (ax, ay, aAngular, bx, by, bAngular).
  */
 export interface ConstraintRow {
     ax: number;
@@ -63,10 +100,31 @@ export const constraintRow = (group = 0): ConstraintRow => ({
 });
 
 /**
+ * A motor: a constraint row driving a relative velocity (angular for a hinge,
+ * along-axis for a slider) toward `value`, with the accumulated impulse clamped
+ * to +/- maxImpulse. Mutate fields at will between steps.
+ */
+export class Motor {
+    /** Target relative velocity (rad/s or px/s depending on the joint). */
+    value = 0;
+    /** Maximum impulse the motor may apply per step. */
+    maxImpulse = Infinity;
+    enabled = true;
+    /** @internal */
+    row: ConstraintRow;
+    /** @internal */
+    prepare: (row: ConstraintRow) => void;
+
+    constructor(define: (row: ConstraintRow) => void) {
+        this.row = constraintRow();
+        this.prepare = define;
+    }
+}
+
+/**
  * Base class for joints. A specialized joint only defines its constraint rows
- * (Jacobian, bias, clamp, activation) in j(); the velocity and position iteration
- * bodies live here. Rows are solved sequentially (Gauss-Seidel, like contacts),
- * except grouped rows, which are solved coupled. Formulations follow Box2D.
+ * (Jacobian, bias, clamp, activation) in j(); the velocity and position
+ * iteration bodies live here. See ConstraintRow for the math.
  */
 export abstract class Joint<T> {
     // Readonly: the world caches the non-colliding pair key from these at
@@ -75,6 +133,7 @@ export abstract class Joint<T> {
     readonly bodyB: Body<T>;
     readonly collideConnected: boolean;
     protected rows: ConstraintRow[] = [];
+    #motors: Motor[] = [];
     // Scratch for the grouped solve (groups are at most 3 rows), so the
     // velocity/position iterations allocate nothing.
     #groupRows: ConstraintRow[] = [undefined!, undefined!, undefined!];
@@ -95,8 +154,36 @@ export abstract class Joint<T> {
      */
     protected abstract j(dt: number): void;
 
+    /**
+     * Add a motor row to this joint and return its handle: `const motor =
+     * joint.addMotor(); motor.value = 2;` The define callback sets the row's
+     * Jacobian from current state each step; specialized joints override
+     * addMotor() with their own Jacobian. Motor rows solve before the joint's
+     * structural rows, as in Box2D.
+     */
+    addMotor(define: (row: ConstraintRow) => void): Motor {
+        const motor = new Motor(define);
+        this.#motors.push(motor);
+        return motor;
+    }
+
     prepare(dt: number) {
         this.j(dt);
+        for (let i = 0; i < this.#motors.length; i++) {
+            const motor = this.#motors[i]!;
+            motor.prepare(motor.row);
+            motor.row.bias = -motor.value;
+            motor.row.minImpulse = -motor.maxImpulse;
+            motor.row.maxImpulse = motor.maxImpulse;
+            motor.row.error = 0;
+            motor.row.active = motor.enabled;
+            motor.row.mass = this.#effectiveMass(motor.row);
+            if (motor.row.active) {
+                this.#applyRowImpulse(motor.row, motor.row.impulse);
+            } else {
+                motor.row.impulse = 0;
+            }
+        }
         for (let i = 0; i < this.rows.length; i++) {
             const row = this.rows[i]!;
             row.mass = this.#effectiveMass(row);
@@ -109,30 +196,36 @@ export abstract class Joint<T> {
     }
 
     vSolve() {
+        for (let i = 0; i < this.#motors.length; i++) {
+            this.#solveRow(this.#motors[i]!.row);
+        }
         for (let i = 0; i < this.rows.length; i++) {
             const row = this.rows[i]!;
             if (row.group !== 0) {
                 i = this.#solveGroup(i, false) - 1;
                 continue;
             }
-            if (!row.active) continue;
-            const cDot =
-                row.ax * this.bodyA.vel.x +
-                row.ay * this.bodyA.vel.y +
-                row.aAngular * this.bodyA.omega +
-                row.bx * this.bodyB.vel.x +
-                row.by * this.bodyB.vel.y +
-                row.bAngular * this.bodyB.omega;
-            let lambda =
-                -row.mass * (cDot + row.bias + row.gamma * row.impulse);
-            const oldImpulse = row.impulse;
-            row.impulse = Math.max(
-                row.minImpulse,
-                Math.min(oldImpulse + lambda, row.maxImpulse),
-            );
-            lambda = row.impulse - oldImpulse;
-            this.#applyRowImpulse(row, lambda);
+            this.#solveRow(row);
         }
+    }
+
+    #solveRow(row: ConstraintRow) {
+        if (!row.active) return;
+        const cDot =
+            row.ax * this.bodyA.vel.x +
+            row.ay * this.bodyA.vel.y +
+            row.aAngular * this.bodyA.omega +
+            row.bx * this.bodyB.vel.x +
+            row.by * this.bodyB.vel.y +
+            row.bAngular * this.bodyB.omega;
+        let lambda = -row.mass * (cDot + row.bias + row.gamma * row.impulse);
+        const oldImpulse = row.impulse;
+        row.impulse = Math.max(
+            row.minImpulse,
+            Math.min(oldImpulse + lambda, row.maxImpulse),
+        );
+        lambda = row.impulse - oldImpulse;
+        this.#applyRowImpulse(row, lambda);
     }
 
     pSolve(): number {
