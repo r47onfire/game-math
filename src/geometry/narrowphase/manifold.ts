@@ -416,7 +416,7 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
         scratchDelta.x = pts[i]!.x - e.center.x;
         scratchDelta.y = pts[i]!.y - e.center.y;
         const t = Mat2_transformPoint(inv, scratchDelta);
-        Vec2_copy(v, t);
+        Vec2_copy(t, v);
     }
     // Closest point on the (filled) polygon to the origin.
     let closest: Vec2 | null = null,
