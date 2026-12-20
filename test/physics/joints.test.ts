@@ -164,3 +164,41 @@ test("jointed bodies do not collide by default", () => {
     step(world, 0.5);
     expect(began).toBe(0);
 });
+
+test("weld and prismatic hold fixedRotation bodies", () => {
+    // The angle row has zero effective mass when neither body can rotate;
+    // it must not make the grouped solve singular and drop the point rows.
+    const world = makeWorld();
+    const anchor = box(world, 0, 0, true);
+    const welded = world.addBody(
+        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            pos: new Vec2(100, 0),
+            fixedRotation: true,
+        }),
+    );
+    world.addJoint(
+        new WeldJoint({
+            bodyA: anchor,
+            bodyB: welded,
+            anchorA: new Vec2(100, 0),
+        }),
+    );
+    const slider = world.addBody(
+        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            pos: new Vec2(0, 200),
+            fixedRotation: true,
+        }),
+    );
+    world.addJoint(
+        new PrismaticJoint({
+            bodyA: anchor,
+            bodyB: slider,
+            anchorA: new Vec2(0, 200),
+            axis: new Vec2(1, 0),
+        }),
+    );
+    step(world, 2);
+    expect(welded.pos.x).toBeCloseTo(100, 0);
+    expect(welded.pos.y).toBeCloseTo(0, 0);
+    expect(slider.pos.y).toBeCloseTo(200, 0);
+});

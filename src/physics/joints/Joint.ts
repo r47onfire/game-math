@@ -31,7 +31,7 @@ export interface ConstraintRow {
     minImpulse: number;
     maxImpulse: number;
     impulse: number;
-    /** Position error C, refreshed by updateRows for the position solver. */
+    /** Position error C, refreshed by j for the position solver. */
     error: number;
     active: boolean;
     /** Effective mass, computed by the solver in prepare. */
@@ -63,18 +63,24 @@ export const constraintRow = (group = 0): ConstraintRow => ({
 });
 
 /**
- * Base class for joints. A specialized joint defines its constraint rows
- * (Jacobian, bias, clamp, activation) in j(); the velocity and position
- * iteration bodies live here. Rows are solved sequentially (Gauss-Seidel, like
- * contacts), so coupled constraints (a hinge's x/y rows) converge over the
- * world's iteration count instead of needing a matrix inverse. Formulations
- * follow Box2D.
+ * Base class for joints. A specialized joint only defines its constraint rows
+ * (Jacobian, bias, clamp, activation) in j(); the velocity and position iteration
+ * bodies live here. Rows are solved sequentially (Gauss-Seidel, like contacts),
+ * except grouped rows, which are solved coupled. Formulations follow Box2D.
  */
 export abstract class Joint<T> {
-    bodyA: Body<T>;
-    bodyB: Body<T>;
-    collideConnected: boolean;
+    // Readonly: the world caches the non-colliding pair key from these at
+    // addJoint time, so mutating them afterwards would desync that cache.
+    readonly bodyA: Body<T>;
+    readonly bodyB: Body<T>;
+    readonly collideConnected: boolean;
     protected rows: ConstraintRow[] = [];
+    // Scratch for the grouped solve (groups are at most 3 rows), so the
+    // velocity/position iterations allocate nothing.
+    #groupRows: ConstraintRow[] = [undefined!, undefined!, undefined!];
+    #k = new Float64Array(9);
+    #rhs = new Float64Array(3);
+    #lambda = new Float64Array(3);
 
     constructor(options: JointOptions<T>) {
         this.bodyA = options.bodyA;
@@ -149,7 +155,6 @@ export abstract class Joint<T> {
             // One-sided rows only push in their allowed direction.
             if (row.minImpulse === 0 && lambda < 0) lambda = 0;
             if (row.maxImpulse === 0 && lambda > 0) lambda = 0;
-            if (lambda === 0) continue;
             const a = this.bodyA;
             const b = this.bodyB;
             a.pos.x += lambda * row.ax * a.invMass;
@@ -172,56 +177,63 @@ export abstract class Joint<T> {
         const group = rows[start]!.group;
         let end = start;
         while (end < rows.length && rows[end]!.group === group) end++;
-        if (rows[start]!.active) {
-            const n = end - start;
-            const a = this.bodyA;
-            const b = this.bodyB;
-            // Build K and rhs.
-            const k: number[] = [];
-            const rhs: number[] = [];
-            for (let i = 0; i < n; i++) {
-                const ri = rows[start + i]!;
-                if (position) {
-                    rhs.push(-ri.error);
-                } else {
-                    rhs.push(
-                        -(
-                            ri.ax * a.vel.x +
-                            ri.ay * a.vel.y +
-                            ri.aAngular * a.omega +
-                            ri.bx * b.vel.x +
-                            ri.by * b.vel.y +
-                            ri.bAngular * b.omega +
-                            ri.bias
-                        ),
-                    );
-                }
-                for (let j = 0; j < n; j++) {
-                    const rj = rows[start + j]!;
-                    k.push(
-                        a.invMass * (ri.ax * rj.ax + ri.ay * rj.ay) +
-                            a.invInertia * ri.aAngular * rj.aAngular +
-                            b.invMass * (ri.bx * rj.bx + ri.by * rj.by) +
-                            b.invInertia * ri.bAngular * rj.bAngular,
-                    );
-                }
+        if (!rows[start]!.active) return end;
+        const a = this.bodyA;
+        const b = this.bodyB;
+        // Drop rows with zero effective mass (e.g. the angle row of a weld
+        // or prismatic joint between fixedRotation/static bodies): their
+        // Jacobian is zero through M^-1, so they contribute nothing, but
+        // keeping them makes K singular and the whole group unsolvable.
+        let n = 0;
+        for (let i = start; i < end; i++) {
+            const row = rows[i]!;
+            const diag =
+                a.invMass * (row.ax * row.ax + row.ay * row.ay) +
+                a.invInertia * row.aAngular * row.aAngular +
+                b.invMass * (row.bx * row.bx + row.by * row.by) +
+                b.invInertia * row.bAngular * row.bAngular;
+            if (diag > 0) this.#groupRows[n++] = row;
+        }
+        if (n === 0) return end;
+        const k = this.#k;
+        const rhs = this.#rhs;
+        for (let i = 0; i < n; i++) {
+            const ri = this.#groupRows[i]!;
+            rhs[i] = position
+                ? -ri.error
+                : -(
+                      ri.ax * a.vel.x +
+                      ri.ay * a.vel.y +
+                      ri.aAngular * a.omega +
+                      ri.bx * b.vel.x +
+                      ri.by * b.vel.y +
+                      ri.bAngular * b.omega +
+                      ri.bias
+                  );
+            for (let j = 0; j < n; j++) {
+                const rj = this.#groupRows[j]!;
+                k[i * n + j] =
+                    a.invMass * (ri.ax * rj.ax + ri.ay * rj.ay) +
+                    a.invInertia * ri.aAngular * rj.aAngular +
+                    b.invMass * (ri.bx * rj.bx + ri.by * rj.by) +
+                    b.invInertia * ri.bAngular * rj.bAngular;
             }
-            const lambda = solveLinear(k, rhs, n);
-            if (lambda) {
-                for (let i = 0; i < n; i++) {
-                    const row = rows[start + i]!;
-                    if (position) {
-                        a.pos.x += lambda[i]! * row.ax * a.invMass;
-                        a.pos.y += lambda[i]! * row.ay * a.invMass;
-                        a.theta += lambda[i]! * row.aAngular * a.invInertia;
-                        b.pos.x += lambda[i]! * row.bx * b.invMass;
-                        b.pos.y += lambda[i]! * row.by * b.invMass;
-                        b.theta += lambda[i]! * row.bAngular * b.invInertia;
-                    } else {
-                        row.impulse += lambda[i]!;
-                        this.#applyRowImpulse(row, lambda[i]!);
-                    }
-                }
+        }
+        if (!solveLinear(k, rhs, n, this.#lambda)) return end;
+        for (let i = 0; i < n; i++) {
+            const row = this.#groupRows[i]!;
+            const lambda = this.#lambda[i]!;
+            if (lambda === 0) continue;
+            if (position) {
+                a.pos.x += lambda * row.ax * a.invMass;
+                a.pos.y += lambda * row.ay * a.invMass;
+                a.theta += lambda * row.aAngular * a.invInertia;
+                b.pos.x += lambda * row.bx * b.invMass;
+                b.pos.y += lambda * row.by * b.invMass;
+                b.theta += lambda * row.bAngular * b.invInertia;
+            } else {
+                row.impulse += lambda;
+                this.#applyRowImpulse(row, lambda);
             }
         }
         return end;
@@ -284,41 +296,45 @@ export abstract class Joint<T> {
     }
 }
 
-/** Solve k x = rhs for n <= 3 via Cramer's rule; undefined if singular. */
+/** Solve k x = rhs for n <= 3 via Cramer's rule into out; false if singular. */
 const solveLinear = (
-    k: number[],
-    rhs: number[],
+    k: Float64Array,
+    rhs: Float64Array,
     n: number,
-): number[] | undefined => {
+    out: Float64Array,
+): boolean => {
     if (n === 1) {
-        return k[0] !== 0 ? [rhs[0]! / k[0]!] : undefined;
+        if (k[0] === 0) return false;
+        out[0] = rhs[0]! / k[0]!;
+        return true;
     }
     if (n === 2) {
         const det = k[0]! * k[3]! - k[1]! * k[2]!;
-        if (det === 0) return undefined;
-        return [
-            (rhs[0]! * k[3]! - k[1]! * rhs[1]!) / det,
-            (k[0]! * rhs[1]! - rhs[0]! * k[2]!) / det,
-        ];
+        if (det === 0) return false;
+        out[0] = (rhs[0]! * k[3]! - k[1]! * rhs[1]!) / det;
+        out[1] = (k[0]! * rhs[1]! - rhs[0]! * k[2]!) / det;
+        return true;
     }
     const det =
         k[0]! * (k[4]! * k[8]! - k[5]! * k[7]!) -
         k[1]! * (k[3]! * k[8]! - k[5]! * k[6]!) +
         k[2]! * (k[3]! * k[7]! - k[4]! * k[6]!);
-    if (det === 0) return undefined;
+    if (det === 0) return false;
     const invDet = 1 / det;
-    return [
+    out[0] =
         (rhs[0]! * (k[4]! * k[8]! - k[5]! * k[7]!) -
             k[1]! * (rhs[1]! * k[8]! - k[5]! * rhs[2]!) +
             k[2]! * (rhs[1]! * k[7]! - k[4]! * rhs[2]!)) *
-            invDet,
+        invDet;
+    out[1] =
         (k[0]! * (rhs[1]! * k[8]! - k[5]! * rhs[2]!) -
             rhs[0]! * (k[3]! * k[8]! - k[5]! * k[6]!) +
             k[2]! * (k[3]! * rhs[2]! - rhs[1]! * k[6]!)) *
-            invDet,
+        invDet;
+    out[2] =
         (k[0]! * (k[4]! * rhs[2]! - rhs[1]! * k[7]!) -
             k[1]! * (k[3]! * rhs[2]! - rhs[1]! * k[6]!) +
             rhs[0]! * (k[3]! * k[7]! - k[4]! * k[6]!)) *
-            invDet,
-    ];
+        invDet;
+    return true;
 };
