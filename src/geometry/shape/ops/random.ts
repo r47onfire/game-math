@@ -38,8 +38,17 @@ export const Ellipse_random: RandomDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
     rng,
 ) => {
-    // TODO: generate point in unit disk, then transform to the ellipse
-    return Vec2_clone(ellipse.center);
+    // Uniform point in the unit disk (sqrt for area uniformity), scaled by
+    // the radii and rotated by the ellipse angle.
+    const r = sqrt(rng());
+    const unit = Vec2_fromAngle(Random_floatBelow(rng, 360));
+    const lx = unit.x * r * ellipse.radiusX;
+    const ly = unit.y * r * ellipse.radiusY;
+    const rot = Vec2_fromAngle(ellipse.angle);
+    return new Vec2(
+        ellipse.center.x + lx * rot.x - ly * rot.y,
+        ellipse.center.y + lx * rot.y + ly * rot.x,
+    );
 };
 
 export const Line_random: RandomDispatchTable[ShapeType.LINE] = (line, rng) =>
