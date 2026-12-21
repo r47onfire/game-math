@@ -1,4 +1,4 @@
-import { floor, max, sqrt } from "lib0/math";
+import { floor, max, min, sqrt } from "lib0/math";
 import { collideToManifold } from "../../geometry/narrowphase";
 import { Circle } from "../../geometry/shape";
 import { szudzikPairSigned } from "../../hash";
@@ -24,6 +24,19 @@ export interface FluidType {
      * everything. @default 0
      */
     mixing?: number;
+    /**
+     * Spring stiffness 0..1 for jelly/dough: fraction of spring length error
+     * corrected per step (position-based, so 1 -- or Infinity -- is a rigid
+     * distance constraint and stays stable, unlike a force spring). Springs
+     * form between same-type neighbors at spawn. @default 0
+     */
+    springStiffness?: number;
+    /** How quickly springs accept stretch (dough). 0 = jelly. @default 0 */
+    plasticity?: number;
+    /** Stretch ratio beyond which plasticity/breaking engages. @default 0.1 */
+    yieldRatio?: number;
+    /** Stretch ratio at which springs snap (splintering). @default Infinity */
+    breakStretch?: number;
 }
 
 interface ResolvedFluidType {
@@ -34,6 +47,10 @@ interface ResolvedFluidType {
     viscosityQuadratic: number;
     particleMass: number;
     mixing: number;
+    springStiffness: number;
+    plasticity: number;
+    yieldRatio: number;
+    breakStretch: number;
 }
 
 export interface FluidOptions {
@@ -78,6 +95,11 @@ export class Fluid<T> implements WorldPlugin<T> {
     #density = new Float64Array(0);
     #nearDensity = new Float64Array(0);
     #grid = new Map<number, number[]>();
+    // Jelly springs: parallel arrays of endpoint indices + rest length.
+    #springI: number[] = [];
+    #springJ: number[] = [];
+    #springRest: number[] = [];
+    #springsFormedFor = 0;
     /** Bumped whenever particle positions/count change outside a grid build. */
     #version = 0;
     #gridVersion = -1;
@@ -101,6 +123,10 @@ export class Fluid<T> implements WorldPlugin<T> {
             viscosityQuadratic: type.viscosityQuadratic ?? 0.1,
             particleMass: type.particleMass ?? 1,
             mixing: type.mixing ?? 0,
+            springStiffness: type.springStiffness ?? 0,
+            plasticity: type.plasticity ?? 0,
+            yieldRatio: type.yieldRatio ?? 0.1,
+            breakStretch: type.breakStretch ?? Infinity,
         };
         const id = this.types.length;
         this.types.push(resolved);
@@ -176,7 +202,29 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.typeId[i] = this.typeId[last]!;
             this.attribute[i] = this.attribute[last]!;
         }
+        for (let sIdx = this.#springI.length - 1; sIdx >= 0; sIdx--) {
+            if (this.#springI[sIdx] === i || this.#springJ[sIdx] === i) {
+                const end = this.#springI.length - 1;
+                this.#springI[sIdx] = this.#springI[end]!;
+                this.#springJ[sIdx] = this.#springJ[end]!;
+                this.#springRest[sIdx] = this.#springRest[end]!;
+                this.#springI.length = end;
+                this.#springJ.length = end;
+                this.#springRest.length = end;
+            } else {
+                if (this.#springI[sIdx] === last) this.#springI[sIdx] = i;
+                if (this.#springJ[sIdx] === last) this.#springJ[sIdx] = i;
+            }
+        }
+        if (this.#springsFormedFor > this.count) {
+            this.#springsFormedFor = this.count;
+        }
         this.#version++;
+    }
+
+    /** Number of jelly springs currently holding particles together. */
+    get springCount() {
+        return this.#springI.length;
     }
 
     /**
@@ -438,6 +486,7 @@ export class Fluid<T> implements WorldPlugin<T> {
                 this.attribute[j]! -= delta;
             }
         });
+        this.#applySprings();
         this.#coupleBodies(world, dt);
         const invDt = 1 / dt;
         for (let i = 0; i < this.count; i++) {
@@ -445,6 +494,51 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.velY[i] = (this.posY[i]! - this.#prevY[i]!) * invDt;
         }
         this.#version++;
+    }
+
+    #applySprings() {
+        // Form springs for newly spawned springy particles.
+        if (this.#springsFormedFor < this.count) {
+            const from = this.#springsFormedFor;
+            this.#forEachPair((i, j, _dx, _dy, dist) => {
+                if (j < from) return;
+                if (this.typeId[i] !== this.typeId[j]) return;
+                if (this.types[this.typeId[i]!]!.springStiffness <= 0) return;
+                this.#springI.push(i);
+                this.#springJ.push(j);
+                this.#springRest.push(dist);
+            });
+            this.#springsFormedFor = this.count;
+        }
+        for (let sIdx = this.#springI.length - 1; sIdx >= 0; sIdx--) {
+            const i = this.#springI[sIdx]!;
+            const j = this.#springJ[sIdx]!;
+            const type = this.types[this.typeId[i]!]!;
+            const dx = this.posX[j]! - this.posX[i]!;
+            const dy = this.posY[j]! - this.posY[i]!;
+            const dist = sqrt(dx * dx + dy * dy) || 1e-9;
+            const rest = this.#springRest[sIdx]!;
+            const stretch = dist / rest - 1;
+            if (stretch > type.breakStretch) {
+                const end = this.#springI.length - 1;
+                this.#springI[sIdx] = this.#springI[end]!;
+                this.#springJ[sIdx] = this.#springJ[end]!;
+                this.#springRest[sIdx] = this.#springRest[end]!;
+                this.#springI.length = end;
+                this.#springJ.length = end;
+                this.#springRest.length = end;
+                continue;
+            }
+            if (type.plasticity > 0 && stretch > type.yieldRatio) {
+                this.#springRest[sIdx] = rest + (dist - rest) * type.plasticity;
+            }
+            const stiffness = min(1, type.springStiffness);
+            const correction = ((dist - rest) / dist) * stiffness * 0.5;
+            this.posX[i]! += dx * correction;
+            this.posY[i]! += dy * correction;
+            this.posX[j]! -= dx * correction;
+            this.posY[j]! -= dy * correction;
+        }
     }
 
     #coupleBodies(world: World<T>, dt: number) {

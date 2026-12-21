@@ -251,3 +251,34 @@ test("queryParticlesRect", () => {
     expect(fluid.queryParticlesRect(0, 0, 100, 100).sort()).toEqual([0, 1]);
     expect(fluid.queryParticlesRect(100, 0, 100, 100)).toEqual([2]);
 });
+
+test("jelly springs hold shape; infinity stiffness is rigid and stable", () => {
+    const world = makeWorld();
+    const fluid = world.addPlugin(new Fluid());
+    const jelly = fluid.registerType({ springStiffness: Infinity });
+    fluid.fillRect(0, 0, 60, 60, 12, jelly);
+    step(world, 1);
+    expect(fluid.springCount).toBeGreaterThan(0);
+    let minX = Infinity,
+        maxX = -Infinity;
+    for (let i = 0; i < fluid.count; i++) {
+        expect(Number.isFinite(fluid.posX[i]!)).toBe(true);
+        minX = Math.min(minX, fluid.posX[i]!);
+        maxX = Math.max(maxX, fluid.posX[i]!);
+    }
+    // Blob fell under gravity but did not splat apart.
+    expect(maxX - minX).toBeLessThan(120);
+});
+
+test("breakStretch springs snap when pulled apart", () => {
+    const world = makeWorld();
+    const fluid = world.addPlugin(new Fluid());
+    const wood = fluid.registerType({ springStiffness: 1, breakStretch: 0.5 });
+    fluid.fillRect(0, 0, 36, 12, 12, wood);
+    step(world, 0.1);
+    const before = fluid.springCount;
+    expect(before).toBeGreaterThan(0);
+    fluid.posX[fluid.count - 1]! += 500;
+    step(world, 0.1);
+    expect(fluid.springCount).toBeLessThan(before);
+});
