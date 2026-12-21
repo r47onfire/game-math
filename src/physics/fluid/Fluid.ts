@@ -196,9 +196,7 @@ export class Fluid<T> implements WorldPlugin<T> {
     }
 
     /**
-     * Indices of particles within radius of (x, y), appended to out (cleared
-     * first if given). Uses the spatial hash grid, rebuilt from current
-     * positions, so drains/pipes can query every step.
+     * Indices of particles within radius of (x, y), stored in out.
      */
     queryParticles(
         x: number,
@@ -206,23 +204,59 @@ export class Fluid<T> implements WorldPlugin<T> {
         radius: number,
         out: number[] = [],
     ): number[] {
+        this.queryParticlesRect(
+            x - radius,
+            y - radius,
+            radius * 2,
+            radius * 2,
+            out,
+        );
+        const radiusSq = radius * radius;
+        let kept = 0;
+        for (let n = 0; n < out.length; n++) {
+            const i = out[n]!;
+            const dx = this.posX[i]! - x;
+            const dy = this.posY[i]! - y;
+            if (dx * dx + dy * dy <= radiusSq) out[kept++] = i;
+        }
+        out.length = kept;
+        return out;
+    }
+
+    /**
+     * Indices of particles inside the rectangle (x, y, width, height), storedin
+     * out (cleared first if given).
+     */
+    queryParticlesRect(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        out: number[] = [],
+    ): number[] {
         out.length = 0;
         if (this.#gridVersion !== this.#version) this.#buildGrid();
         const inv = 1 / this.radius;
-        const minCx = floor((x - radius) * inv);
-        const maxCx = floor((x + radius) * inv);
-        const minCy = floor((y - radius) * inv);
-        const maxCy = floor((y + radius) * inv);
-        const radiusSq = radius * radius;
+        const minCx = floor(x * inv);
+        const maxCx = floor((x + width) * inv);
+        const minCy = floor(y * inv);
+        const maxCy = floor((y + height) * inv);
         for (let gx = minCx; gx <= maxCx; gx++) {
             for (let gy = minCy; gy <= maxCy; gy++) {
                 const cell = this.#grid.get(szudzikPairSigned(gx, gy));
                 if (!cell) continue;
                 for (let n = 0; n < cell.length; n++) {
                     const i = cell[n]!;
-                    const dx = this.posX[i]! - x;
-                    const dy = this.posY[i]! - y;
-                    if (dx * dx + dy * dy <= radiusSq) out.push(i);
+                    const px = this.posX[i]!;
+                    const py = this.posY[i]!;
+                    if (
+                        px >= x &&
+                        px <= x + width &&
+                        py >= y &&
+                        py <= y + height
+                    ) {
+                        out.push(i);
+                    }
                 }
             }
         }

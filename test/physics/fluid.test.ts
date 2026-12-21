@@ -241,3 +241,13 @@ test("removeAll sorts and dedupes", () => {
     expect(fluid.count).toBe(10 - hits.length);
     expect(fluid.queryParticles(25, 0, 20).length).toBe(0);
 });
+
+test("queryParticlesRect", () => {
+    const fluid = new Fluid();
+    fluid.addParticle(0, 0);
+    fluid.addParticle(50, 50);
+    fluid.addParticle(150, 50);
+    fluid.addParticle(50, 150);
+    expect(fluid.queryParticlesRect(0, 0, 100, 100).sort()).toEqual([0, 1]);
+    expect(fluid.queryParticlesRect(100, 0, 100, 100)).toEqual([2]);
+});
