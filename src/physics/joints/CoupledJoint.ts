@@ -1,10 +1,6 @@
+import { Vec2, Vec2_addScaled_m, Vec2_set } from "../../linearAlgebra";
 import { Body } from "../Body";
-import {
-    constraintRow,
-    Joint,
-    JointCoordinate,
-    jointCoordinate,
-} from "./Joint";
+import { ConstraintRow, Joint, JointCoordinate } from "./Joint";
 
 export interface CoupledJointOptions<T> {
     jointA: Joint<T>;
@@ -43,8 +39,8 @@ export class CoupledJoint<T> extends Joint<T> {
     ratio: number;
     constant: number;
     oneSided: boolean;
-    #coordA: JointCoordinate = jointCoordinate();
-    #coordB: JointCoordinate = jointCoordinate();
+    #coordA = new JointCoordinate();
+    #coordB = new JointCoordinate();
     #bodies: Body<T>[] = [];
 
     constructor(options: CoupledJointOptions<T>) {
@@ -70,68 +66,62 @@ export class CoupledJoint<T> extends Joint<T> {
         this.jointB = options.jointB;
         this.ratio = options.ratio ?? 1;
         this.oneSided = options.oneSided ?? false;
-        const row = constraintRow();
+        const row = new ConstraintRow();
         if (this.oneSided) row.maxImpulse = 0;
         this.rows = [row];
-        this.constant = options.constant ?? this.#combined();
+        if (
+            !this.jointA.coordinate(this.#coordA) ||
+            !this.jointB.coordinate(this.#coordB)
+        ) {
+            throw new Error(
+                "CoupledJoint: referenced joint has no scalar coordinate to couple",
+            );
+        }
+        this.constant =
+            options.constant ??
+            this.#coordA.value + this.ratio * this.#coordB.value;
     }
 
-    #combined() {
-        this.jointA.coordinate(this.#coordA);
-        this.jointB.coordinate(this.#coordB);
-        return this.#coordA.value + this.ratio * this.#coordB.value;
+    override referencesJoint(joint: Joint<T>): boolean {
+        return joint === this.jointA || joint === this.jointB;
     }
 
-    #accumulate(
-        body: Body<T>,
-        scale: number,
-        x: number,
-        y: number,
-        angular: number,
-    ) {
+    #accumulate(body: Body<T>, scale: number, v: Vec2, angular: number) {
         const row = this.rows[0]!;
         const slot = this.#bodies.indexOf(body);
         if (slot === 0) {
-            row.ax += scale * x;
-            row.ay += scale * y;
+            Vec2_addScaled_m(row.a, v, scale, row.a);
             row.aAngular += scale * angular;
         } else if (slot === 1) {
-            row.bx += scale * x;
-            row.by += scale * y;
+            Vec2_addScaled_m(row.b, v, scale, row.b);
             row.bAngular += scale * angular;
         } else if (slot === 2) {
-            row.cx += scale * x;
-            row.cy += scale * y;
+            Vec2_addScaled_m(row.c, v, scale, row.c);
             row.cAngular += scale * angular;
         } else {
-            row.dx += scale * x;
-            row.dy += scale * y;
+            Vec2_addScaled_m(row.d, v, scale, row.d);
             row.dAngular += scale * angular;
         }
     }
 
     protected j(_dt: number) {
         const row = this.rows[0]!;
-        row.ax = 0;
-        row.ay = 0;
+        Vec2_set(row.a, 0, 0);
         row.aAngular = 0;
-        row.bx = 0;
-        row.by = 0;
+        Vec2_set(row.b, 0, 0);
         row.bAngular = 0;
-        row.cx = 0;
-        row.cy = 0;
+        Vec2_set(row.c, 0, 0);
         row.cAngular = 0;
-        row.dx = 0;
-        row.dy = 0;
+        Vec2_set(row.d, 0, 0);
         row.dAngular = 0;
         this.jointA.coordinate(this.#coordA);
         this.jointB.coordinate(this.#coordB);
         const a = this.#coordA;
         const b = this.#coordB;
-        this.#accumulate(this.jointA.bodyA, 1, a.ax, a.ay, a.aAngular);
-        this.#accumulate(this.jointA.bodyB, 1, a.bx, a.by, a.bAngular);
-        this.#accumulate(this.jointB.bodyA, this.ratio, b.ax, b.ay, b.aAngular);
-        this.#accumulate(this.jointB.bodyB, this.ratio, b.bx, b.by, b.bAngular);
+        this.#accumulate(this.jointA.bodyA, 1, a.a, a.aAngular);
+        this.#accumulate(this.jointA.bodyB, 1, a.b, a.bAngular);
+        this.#accumulate(this.jointB.bodyA, this.ratio, b.a, b.aAngular);
+        this.#accumulate(this.jointB.bodyB, this.ratio, b.b, b.bAngular);
         row.bias = 0;
         row.error = a.value + this.ratio * b.value - this.constant;
         row.active = !this.oneSided || row.error > -0.5;

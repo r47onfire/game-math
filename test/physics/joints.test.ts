@@ -395,3 +395,72 @@ test("pulley: heavier side pulls lighter side up", () => {
     expect(heavy.pos.y).toBeGreaterThan(210);
     expect(light.pos.y + heavy.pos.y).toBeCloseTo(400, 0);
 });
+
+test("removing a coupled joint's body or referenced joint removes the coupling", () => {
+    const setup = () => {
+        const world = new World<unknown>({
+            dynamicBroadphase: new BVHTree(),
+            staticBroadphase: new BVHTree(),
+            gravity: new Vec2(0, 0),
+        });
+        const mount = box(world, 0, 0, true);
+        const wheelA = box(world, -100, 0);
+        const wheelB = box(world, 100, 0);
+        const hingeA = world.addJoint(
+            new RevoluteJoint({
+                bodyA: mount,
+                bodyB: wheelA,
+                anchor: new Vec2(-100, 0),
+            }),
+        );
+        const hingeB = world.addJoint(
+            new RevoluteJoint({
+                bodyA: mount,
+                bodyB: wheelB,
+                anchor: new Vec2(100, 0),
+            }),
+        );
+        const coupled = world.addJoint(
+            new CoupledJoint({ jointA: hingeA, jointB: hingeB, ratio: 2 }),
+        );
+        return { world, wheelA, wheelB, hingeB, coupled };
+    };
+
+    // wheelB is only bodyC of the coupled joint; it must still cascade.
+    {
+        const { world, wheelA, wheelB, coupled } = setup();
+        world.removeBody(wheelB);
+        expect(world.joints).not.toContain(coupled);
+        wheelA.omega = 2;
+        step(world, 1);
+        expect(wheelA.omega).toBeCloseTo(2, 5);
+        expect(wheelB.theta).toBe(0);
+        expect(wheelB.omega).toBe(0);
+    }
+    // Removing a referenced hinge removes the coupling with it.
+    {
+        const { world, wheelA, wheelB, hingeB, coupled } = setup();
+        world.removeJoint(hingeB);
+        expect(world.joints).not.toContain(coupled);
+        wheelA.omega = 2;
+        step(world, 1);
+        expect(wheelA.omega).toBeCloseTo(2, 5);
+        expect(wheelB.omega).toBe(0);
+    }
+});
+
+test("coupled distance joints use their lengths; weld has no coordinate", () => {
+    const world = makeWorld();
+    const mount = box(world, 0, 0, true);
+    const a = box(world, 100, 0);
+    const b = box(world, -100, 0);
+    const dA = world.addJoint(new DistanceJoint({ bodyA: mount, bodyB: a }));
+    const dB = world.addJoint(new DistanceJoint({ bodyA: mount, bodyB: b }));
+    const coupled = new CoupledJoint({ jointA: dA, jointB: dB });
+    expect(coupled.constant).toBeCloseTo(200, 5);
+
+    const weld = new WeldJoint({ bodyA: mount, bodyB: a });
+    expect(() => new CoupledJoint({ jointA: weld, jointB: dB })).toThrow(
+        "no scalar coordinate",
+    );
+});

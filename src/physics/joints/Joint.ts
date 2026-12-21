@@ -1,5 +1,11 @@
 import { abs, max } from "lib0/math";
-import { solveLinearSmall, Vec2 } from "../../linearAlgebra";
+import {
+    solveLinearSmall,
+    Vec2,
+    Vec2_addScaled_m,
+    Vec2_dot,
+    Vec2_set,
+} from "../../linearAlgebra";
 import { Body } from "../Body";
 
 export interface JointOptions<T> {
@@ -55,62 +61,34 @@ export interface JointOptions<T> {
  *
  * One scalar constraint row. J is (ax, ay, aAngular, bx, by, bAngular).
  */
-export interface ConstraintRow {
-    ax: number;
-    ay: number;
-    aAngular: number;
-    bx: number;
-    by: number;
-    bAngular: number;
+export class ConstraintRow {
+    a = new Vec2();
+    aAngular = 0;
+    b = new Vec2();
+    bAngular = 0;
     /** Extra bodies for coupled joints (up to 4 bodies per row). */
-    cx: number;
-    cy: number;
-    cAngular: number;
-    dx: number;
-    dy: number;
-    dAngular: number;
-    bias: number;
-    gamma: number;
+    c = new Vec2();
+    cAngular = 0;
+    d = new Vec2();
+    dAngular = 0;
+    bias = 0;
+    gamma = 0;
     /** Clamp range for the accumulated impulse. */
-    minImpulse: number;
-    maxImpulse: number;
-    impulse: number;
+    minImpulse = -Infinity;
+    maxImpulse = Infinity;
+    impulse = 0;
     /** Position error C, refreshed by j for the position solver. */
-    error: number;
-    active: boolean;
+    error = 0;
+    active = true;
     /** Effective mass, computed by the solver in prepare. */
-    mass: number;
+    mass = 0;
     /**
      * Rows sharing a nonzero group are solved coupled (matrix inverse), for
      * constraints where sequential rows converge too slowly (point coincidence
      * with a long lever arm). Grouped rows must be unclamped.
      */
-    group: number;
+    constructor(public group = 0) {}
 }
-
-export const constraintRow = (group = 0): ConstraintRow => ({
-    ax: 0,
-    ay: 0,
-    aAngular: 0,
-    bx: 0,
-    by: 0,
-    bAngular: 0,
-    cx: 0,
-    cy: 0,
-    cAngular: 0,
-    dx: 0,
-    dy: 0,
-    dAngular: 0,
-    bias: 0,
-    gamma: 0,
-    minImpulse: -Infinity,
-    maxImpulse: Infinity,
-    impulse: 0,
-    error: 0,
-    active: true,
-    mass: 0,
-    group,
-});
 
 /**
  * A motor: a constraint row driving a relative velocity (angular for a hinge,
@@ -129,7 +107,7 @@ export class Motor {
     prepare: (row: ConstraintRow) => void;
 
     constructor(define: (row: ConstraintRow) => void) {
-        this.row = constraintRow();
+        this.row = new ConstraintRow();
         this.prepare = define;
     }
 }
@@ -139,25 +117,13 @@ export class Motor {
  * and its Jacobian with respect to bodyA/bodyB velocities. Coupled joints
  * combine two joints' coordinates.
  */
-export interface JointCoordinate {
-    value: number;
-    ax: number;
-    ay: number;
-    aAngular: number;
-    bx: number;
-    by: number;
-    bAngular: number;
+export class JointCoordinate {
+    value = 0;
+    a = new Vec2();
+    aAngular = 0;
+    b = new Vec2();
+    bAngular = 0;
 }
-
-export const jointCoordinate = (): JointCoordinate => ({
-    value: 0,
-    ax: 0,
-    ay: 0,
-    aAngular: 0,
-    bx: 0,
-    by: 0,
-    bAngular: 0,
-});
 
 /**
  * Base class for joints. A specialized joint only defines its constraint rows
@@ -174,7 +140,7 @@ export abstract class Joint<T> {
     bodyC?: Body<T>;
     bodyD?: Body<T>;
     protected rows: ConstraintRow[] = [];
-    #motors: Motor[] = [];
+    #motor: Motor | undefined;
     // Scratch for the grouped solve (groups are at most 3 rows), so the
     // velocity/position iterations allocate nothing.
     #groupRows: ConstraintRow[] = [undefined!, undefined!, undefined!];
@@ -203,6 +169,21 @@ export abstract class Joint<T> {
         return false;
     }
 
+    /** Whether removing this body should also remove this joint. */
+    referencesBody(body: Body<T>): boolean {
+        return (
+            body === this.bodyA ||
+            body === this.bodyB ||
+            body === this.bodyC ||
+            body === this.bodyD
+        );
+    }
+
+    /** Whether removing that joint should also remove this joint. */
+    referencesJoint(_joint: Joint<T>): boolean {
+        return false;
+    }
+
     /**
      * Add a motor row to this joint and return its handle: `const motor =
      * joint.addMotor(); motor.value = 2;` The define callback sets the row's
@@ -211,15 +192,13 @@ export abstract class Joint<T> {
      * structural rows, as in Box2D.
      */
     addMotor(define: (row: ConstraintRow) => void): Motor {
-        const motor = new Motor(define);
-        this.#motors.push(motor);
-        return motor;
+        return (this.#motor ??= new Motor(define));
     }
 
     prepare(dt: number) {
         this.j(dt);
-        for (let i = 0; i < this.#motors.length; i++) {
-            const motor = this.#motors[i]!;
+        const motor = this.#motor;
+        if (motor) {
             motor.prepare(motor.row);
             motor.row.bias = -motor.value;
             motor.row.minImpulse = -motor.maxImpulse;
@@ -245,8 +224,8 @@ export abstract class Joint<T> {
     }
 
     vSolve() {
-        for (let i = 0; i < this.#motors.length; i++) {
-            this.#solveRow(this.#motors[i]!.row);
+        if (this.#motor) {
+            this.#solveRow(this.#motor.row);
         }
         for (let i = 0; i < this.rows.length; i++) {
             const row = this.rows[i]!;
@@ -261,20 +240,16 @@ export abstract class Joint<T> {
     #solveRow(row: ConstraintRow) {
         if (!row.active) return;
         const cDot =
-            row.ax * this.bodyA.vel.x +
-            row.ay * this.bodyA.vel.y +
+            Vec2_dot(row.a, this.bodyA.vel) +
             row.aAngular * this.bodyA.omega +
-            row.bx * this.bodyB.vel.x +
-            row.by * this.bodyB.vel.y +
+            Vec2_dot(row.b, this.bodyB.vel) +
             row.bAngular * this.bodyB.omega +
             (this.bodyC
-                ? row.cx * this.bodyC.vel.x +
-                  row.cy * this.bodyC.vel.y +
+                ? Vec2_dot(row.c, this.bodyC.vel) +
                   row.cAngular * this.bodyC.omega
                 : 0) +
             (this.bodyD
-                ? row.dx * this.bodyD.vel.x +
-                  row.dy * this.bodyD.vel.y +
+                ? Vec2_dot(row.d, this.bodyD.vel) +
                   row.dAngular * this.bodyD.omega
                 : 0);
         let lambda = -row.mass * (cDot + row.bias + row.gamma * row.impulse);
@@ -310,22 +285,18 @@ export abstract class Joint<T> {
             if (lambda === 0) continue;
             const a = this.bodyA;
             const b = this.bodyB;
-            a.pos.x += lambda * row.ax * a.invMass;
-            a.pos.y += lambda * row.ay * a.invMass;
+            Vec2_addScaled_m(a.pos, row.a, lambda * a.invMass, a.pos);
             a.theta += lambda * row.aAngular * a.invInertia;
-            b.pos.x += lambda * row.bx * b.invMass;
-            b.pos.y += lambda * row.by * b.invMass;
+            Vec2_addScaled_m(b.pos, row.b, lambda * b.invMass, b.pos);
             b.theta += lambda * row.bAngular * b.invInertia;
             const c = this.bodyC;
             if (c) {
-                c.pos.x += lambda * row.cx * c.invMass;
-                c.pos.y += lambda * row.cy * c.invMass;
+                Vec2_addScaled_m(c.pos, row.c, lambda * c.invMass, c.pos);
                 c.theta += lambda * row.cAngular * c.invInertia;
             }
             const d = this.bodyD;
             if (d) {
-                d.pos.x += lambda * row.dx * d.invMass;
-                d.pos.y += lambda * row.dy * d.invMass;
+                Vec2_addScaled_m(d.pos, row.d, lambda * d.invMass, d.pos);
                 d.theta += lambda * row.dAngular * d.invInertia;
             }
         }
@@ -353,9 +324,9 @@ export abstract class Joint<T> {
         for (let i = start; i < end; i++) {
             const row = rows[i]!;
             const diag =
-                a.invMass * (row.ax * row.ax + row.ay * row.ay) +
+                a.invMass * Vec2_dot(row.a, row.a) +
                 a.invInertia * row.aAngular * row.aAngular +
-                b.invMass * (row.bx * row.bx + row.by * row.by) +
+                b.invMass * Vec2_dot(row.b, row.b) +
                 b.invInertia * row.bAngular * row.bAngular;
             if (diag > 0) this.#groupRows[n++] = row;
         }
@@ -367,20 +338,18 @@ export abstract class Joint<T> {
             rhs[i] = position
                 ? -ri.error
                 : -(
-                      ri.ax * a.vel.x +
-                      ri.ay * a.vel.y +
+                      Vec2_dot(ri.a, a.vel) +
                       ri.aAngular * a.omega +
-                      ri.bx * b.vel.x +
-                      ri.by * b.vel.y +
+                      Vec2_dot(ri.b, b.vel) +
                       ri.bAngular * b.omega +
                       ri.bias
                   );
             for (let j = 0; j < n; j++) {
                 const rj = this.#groupRows[j]!;
                 k[i * n + j] =
-                    a.invMass * (ri.ax * rj.ax + ri.ay * rj.ay) +
+                    a.invMass * Vec2_dot(ri.a, rj.a) +
                     a.invInertia * ri.aAngular * rj.aAngular +
-                    b.invMass * (ri.bx * rj.bx + ri.by * rj.by) +
+                    b.invMass * Vec2_dot(ri.b, rj.b) +
                     b.invInertia * ri.bAngular * rj.bAngular;
             }
         }
@@ -390,11 +359,9 @@ export abstract class Joint<T> {
             const lambda = this.#lambda[i]!;
             if (lambda === 0) continue;
             if (position) {
-                a.pos.x += lambda * row.ax * a.invMass;
-                a.pos.y += lambda * row.ay * a.invMass;
+                Vec2_addScaled_m(a.pos, row.a, lambda * a.invMass, a.pos);
                 a.theta += lambda * row.aAngular * a.invInertia;
-                b.pos.x += lambda * row.bx * b.invMass;
-                b.pos.y += lambda * row.by * b.invMass;
+                Vec2_addScaled_m(b.pos, row.b, lambda * b.invMass, b.pos);
                 b.theta += lambda * row.bAngular * b.invInertia;
             } else {
                 row.impulse += lambda;
@@ -410,16 +377,16 @@ export abstract class Joint<T> {
         const c = this.bodyC;
         const d = this.bodyD;
         const invMass =
-            a.invMass * (row.ax * row.ax + row.ay * row.ay) +
+            a.invMass * Vec2_dot(row.a, row.a) +
             a.invInertia * row.aAngular * row.aAngular +
-            b.invMass * (row.bx * row.bx + row.by * row.by) +
+            b.invMass * Vec2_dot(row.b, row.b) +
             b.invInertia * row.bAngular * row.bAngular +
             (c
-                ? c.invMass * (row.cx * row.cx + row.cy * row.cy) +
+                ? c.invMass * Vec2_dot(row.c, row.c) +
                   c.invInertia * row.cAngular * row.cAngular
                 : 0) +
             (d
-                ? d.invMass * (row.dx * row.dx + row.dy * row.dy) +
+                ? d.invMass * Vec2_dot(row.d, row.d) +
                   d.invInertia * row.dAngular * row.dAngular
                 : 0) +
             row.gamma;
@@ -430,22 +397,18 @@ export abstract class Joint<T> {
         if (lambda === 0) return;
         const a = this.bodyA;
         const b = this.bodyB;
-        a.vel.x += lambda * row.ax * a.invMass;
-        a.vel.y += lambda * row.ay * a.invMass;
+        Vec2_addScaled_m(a.vel, row.a, lambda * a.invMass, a.vel);
         a.omega += lambda * row.aAngular * a.invInertia;
-        b.vel.x += lambda * row.bx * b.invMass;
-        b.vel.y += lambda * row.by * b.invMass;
+        Vec2_addScaled_m(b.vel, row.b, lambda * b.invMass, b.vel);
         b.omega += lambda * row.bAngular * b.invInertia;
         const c = this.bodyC;
         if (c) {
-            c.vel.x += lambda * row.cx * c.invMass;
-            c.vel.y += lambda * row.cy * c.invMass;
+            Vec2_addScaled_m(c.vel, row.c, lambda * c.invMass, c.vel);
             c.omega += lambda * row.cAngular * c.invInertia;
         }
         const d = this.bodyD;
         if (d) {
-            d.vel.x += lambda * row.dx * d.invMass;
-            d.vel.y += lambda * row.dy * d.invMass;
+            Vec2_addScaled_m(d.vel, row.d, lambda * d.invMass, d.vel);
             d.omega += lambda * row.dAngular * d.invInertia;
         }
     }
@@ -457,6 +420,34 @@ export abstract class Joint<T> {
         out.x = body.pos.x + local.x * cos - local.y * sin;
         out.y = body.pos.y + local.x * sin + local.y * cos;
         return out;
+    }
+
+    /**
+     * Fill out with the anchor-distance coordinate (rope/distance length) and
+     * its Jacobian.
+     */
+    protected anchorDistanceCoordinate(
+        out: JointCoordinate,
+        anchorA: Vec2,
+        anchorB: Vec2,
+        pA: Vec2,
+        pB: Vec2,
+    ): boolean {
+        const a = this.bodyA;
+        const b = this.bodyB;
+        this.worldAnchor(a, anchorA, pA);
+        this.worldAnchor(b, anchorB, pB);
+        const dx = pB.x - pA.x;
+        const dy = pB.y - pA.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        out.value = dist;
+        Vec2_set(out.a, -ux, -uy);
+        out.aAngular = (pA.y - a.pos.y) * ux - (pA.x - a.pos.x) * uy;
+        Vec2_set(out.b, ux, uy);
+        out.bAngular = (pB.x - b.pos.x) * uy - (pB.y - b.pos.y) * ux;
+        return true;
     }
 
     /**
@@ -474,11 +465,9 @@ export abstract class Joint<T> {
         rby: number,
         error: number,
     ) {
-        row.ax = -ux;
-        row.ay = -uy;
+        Vec2_set(row.a, -ux, -uy);
         row.aAngular = -(rax * uy - ray * ux);
-        row.bx = ux;
-        row.by = uy;
+        Vec2_set(row.b, ux, uy);
         row.bAngular = rbx * uy - rby * ux;
         row.error = error;
     }

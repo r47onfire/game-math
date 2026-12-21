@@ -1,6 +1,6 @@
-import { Vec2, Vec2_clone } from "../../linearAlgebra";
+import { Vec2, Vec2_clone, Vec2_set } from "../../linearAlgebra";
 import {
-    constraintRow,
+    ConstraintRow,
     Joint,
     JointCoordinate,
     JointOptions,
@@ -61,7 +61,11 @@ export class PrismaticJoint<T> extends Joint<T> {
         this.lowerTranslation = options.lowerTranslation ?? 0;
         this.upperTranslation = options.upperTranslation ?? 0;
         this.enableLimit = options.enableLimit ?? false;
-        this.rows = [constraintRow(), constraintRow(1), constraintRow(1)];
+        this.rows = [
+            new ConstraintRow(),
+            new ConstraintRow(1),
+            new ConstraintRow(1),
+        ];
         if (options.enableMotor) {
             this.motor = this.addMotor();
             this.motor.value = options.motorSpeed ?? 0;
@@ -101,12 +105,10 @@ export class PrismaticJoint<T> extends Joint<T> {
         const rbx = this.#pB.x - b.pos.x;
         const rby = this.#pB.y - b.pos.y;
         out.value = dx * axisX + dy * axisY;
-        out.ax = -axisX;
-        out.ay = -axisY;
+        Vec2_set(out.a, -axisX, -axisY);
         // d/dthetaA: anchor A moves, and the axis itself rotates with A.
         out.aAngular = ray * axisX - rax * axisY + (dx * -axisY + dy * axisX);
-        out.bx = axisX;
-        out.by = axisY;
+        Vec2_set(out.b, axisX, axisY);
         out.bAngular = rbx * axisY - rby * axisX;
         return true;
     }

@@ -1,5 +1,5 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
-import { constraintRow, Joint, JointCoordinate, JointOptions } from "./Joint";
+import { ConstraintRow, Joint, JointCoordinate, JointOptions } from "./Joint";
 
 export interface RopeJointOptions<T> extends JointOptions<T> {
     anchorA?: Vec2;
@@ -24,7 +24,7 @@ export class RopeJoint<T> extends Joint<T> {
         this.anchorB = options.anchorB
             ? Vec2_clone(options.anchorB)
             : new Vec2();
-        const row = constraintRow();
+        const row = new ConstraintRow();
         row.maxImpulse = 0; // only pulls
         this.rows = [row];
         this.maxLength = options.maxLength ?? this.#anchorDistance();
@@ -39,25 +39,13 @@ export class RopeJoint<T> extends Joint<T> {
     }
 
     override coordinate(out: JointCoordinate): boolean {
-        const a = this.bodyA;
-        const b = this.bodyB;
-        this.worldAnchor(a, this.anchorA, this.#pA);
-        this.worldAnchor(b, this.anchorB, this.#pB);
-        const dx = this.#pB.x - this.#pA.x;
-        const dy = this.#pB.y - this.#pA.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const ux = dx / dist;
-        const uy = dy / dist;
-        out.value = dist;
-        out.ax = -ux;
-        out.ay = -uy;
-        out.aAngular =
-            (this.#pA.y - a.pos.y) * ux - (this.#pA.x - a.pos.x) * uy;
-        out.bx = ux;
-        out.by = uy;
-        out.bAngular =
-            (this.#pB.x - b.pos.x) * uy - (this.#pB.y - b.pos.y) * ux;
-        return true;
+        return this.anchorDistanceCoordinate(
+            out,
+            this.anchorA,
+            this.anchorB,
+            this.#pA,
+            this.#pB,
+        );
     }
 
     protected j(_dt: number) {

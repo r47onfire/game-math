@@ -200,11 +200,16 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             this.staticBroadphase.remove(body);
         }
         body.broadphaseKind = undefined;
-        for (let i = this.#joints.length - 1; i >= 0; i--) {
+        // Collect first: removeJoint swap-removes and cascades to joints
+        // referencing a removed joint, so removing in place while iterating
+        // would skip (or run past) entries.
+        const doomed: Joint<T>[] = [];
+        for (let i = 0; i < this.#joints.length; i++) {
             const joint = this.#joints[i]!;
-            if (joint.bodyA === body || joint.bodyB === body) {
-                this.removeJoint(joint);
-            }
+            if (joint.referencesBody(body)) doomed.push(joint);
+        }
+        for (let i = 0; i < doomed.length; i++) {
+            this.removeJoint(doomed[i]!);
         }
         // End any contacts the body was in, so contactbegin/contactend stay
         // paired even when a body is removed mid-contact (the sensor-pickup
@@ -264,6 +269,17 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             const count = (this.#nonCollidingPairs.get(key) ?? 1) - 1;
             if (count <= 0) this.#nonCollidingPairs.delete(key);
             else this.#nonCollidingPairs.set(key, count);
+        }
+        // Joints built on this one (a CoupledJoint over it) go with it;
+        // left behind, they would keep constraining through a joint that
+        // is no longer in the world.
+        const dependents: Joint<T>[] = [];
+        for (let i = 0; i < this.#joints.length; i++) {
+            const other = this.#joints[i]!;
+            if (other.referencesJoint(joint)) dependents.push(other);
+        }
+        for (let i = 0; i < dependents.length; i++) {
+            this.removeJoint(dependents[i]!);
         }
     }
 

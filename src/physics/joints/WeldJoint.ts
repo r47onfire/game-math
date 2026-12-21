@@ -1,5 +1,5 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
-import { constraintRow, Joint, JointOptions } from "./Joint";
+import { ConstraintRow, Joint, JointOptions } from "./Joint";
 
 export interface WeldJointOptions<T> extends JointOptions<T> {
     anchorA?: Vec2;
@@ -23,8 +23,18 @@ export class WeldJoint<T> extends Joint<T> {
             ? Vec2_clone(options.anchorB)
             : new Vec2();
         this.#referenceAngle = this.bodyB.theta - this.bodyA.theta;
-        this.rows = [constraintRow(1), constraintRow(1), constraintRow(1)];
+        this.rows = [
+            new ConstraintRow(1),
+            new ConstraintRow(1),
+            new ConstraintRow(1),
+        ];
     }
+
+    /**
+     * Weld joints cannot have a motor as they have 0 degrees of freedom. At
+     * runtime this is undefined.
+     */
+    override addMotor = undefined as any;
 
     protected j(_dt: number) {
         const a = this.bodyA;

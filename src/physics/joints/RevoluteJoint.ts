@@ -1,7 +1,7 @@
-import { Vec2, Vec2_clone } from "../../linearAlgebra";
+import { Vec2, Vec2_clone, Vec2_set } from "../../linearAlgebra";
 import { Body } from "../Body";
 import {
-    constraintRow,
+    ConstraintRow,
     Joint,
     JointCoordinate,
     JointOptions,
@@ -57,7 +57,11 @@ export class RevoluteJoint<T> extends Joint<T> {
         this.lowerAngle = options.lowerAngle ?? 0;
         this.upperAngle = options.upperAngle ?? 0;
         this.enableLimit = options.enableLimit ?? false;
-        this.rows = [constraintRow(), constraintRow(1), constraintRow(1)];
+        this.rows = [
+            new ConstraintRow(),
+            new ConstraintRow(1),
+            new ConstraintRow(1),
+        ];
         if (options.enableMotor) {
             this.motor = this.addMotor();
             this.motor.value = options.motorSpeed ?? 0;
@@ -75,11 +79,9 @@ export class RevoluteJoint<T> extends Joint<T> {
 
     override coordinate(out: JointCoordinate): boolean {
         out.value = this.jointAngle;
-        out.ax = 0;
-        out.ay = 0;
+        Vec2_set(out.a, 0, 0);
         out.aAngular = -1;
-        out.bx = 0;
-        out.by = 0;
+        Vec2_set(out.b, 0, 0);
         out.bAngular = 1;
         return true;
     }

@@ -1,5 +1,5 @@
 import { Vec2, Vec2_clone, Vec2_distance } from "../../linearAlgebra";
-import { constraintRow, Joint, JointOptions } from "./Joint";
+import { ConstraintRow, Joint, JointCoordinate, JointOptions } from "./Joint";
 
 export interface DistanceJointOptions<T> extends JointOptions<T> {
     anchorA?: Vec2;
@@ -32,7 +32,7 @@ export class DistanceJoint<T> extends Joint<T> {
             : new Vec2();
         this.frequency = options.frequency ?? 0;
         this.dampingRatio = options.dampingRatio ?? 0.7;
-        this.rows = [constraintRow()];
+        this.rows = [new ConstraintRow()];
         this.length = options.length ?? this.#anchorDistance();
     }
 
@@ -40,6 +40,16 @@ export class DistanceJoint<T> extends Joint<T> {
         this.worldAnchor(this.bodyA, this.anchorA, this.#pA);
         this.worldAnchor(this.bodyB, this.anchorB, this.#pB);
         return Vec2_distance(this.#pA, this.#pB);
+    }
+
+    override coordinate(out: JointCoordinate): boolean {
+        return this.anchorDistanceCoordinate(
+            out,
+            this.anchorA,
+            this.anchorB,
+            this.#pA,
+            this.#pB,
+        );
     }
 
     protected j(dt: number) {
