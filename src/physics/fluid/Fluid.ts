@@ -78,6 +78,9 @@ export class Fluid<T> implements WorldPlugin<T> {
     #density = new Float64Array(0);
     #nearDensity = new Float64Array(0);
     #grid = new Map<number, number[]>();
+    /** Bumped whenever particle positions/count change outside a grid build. */
+    #version = 0;
+    #gridVersion = -1;
     // Particle shape for rigid-body coupling
     #particleShape = new Circle(new Vec2(), 1);
     #impulse = new Vec2();
@@ -154,6 +157,7 @@ export class Fluid<T> implements WorldPlugin<T> {
         this.velY[i] = 0;
         this.typeId[i] = type;
         this.attribute[i] = attribute;
+        this.#version++;
         return i;
     }
 
@@ -172,6 +176,23 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.typeId[i] = this.typeId[last]!;
             this.attribute[i] = this.attribute[last]!;
         }
+        this.#version++;
+    }
+
+    /**
+     * Remove all particles at the given indices (e.g. a queryParticles result).
+     * Sorts the array in place descending so swap-removal does not invalidate
+     * pending indices.
+     */
+    removeAll(indices: number[]) {
+        indices.sort((a, b) => b - a);
+        let previous = -1;
+        for (let n = 0; n < indices.length; n++) {
+            const i = indices[n]!;
+            if (i === previous) continue;
+            previous = i;
+            this.removeParticle(i);
+        }
     }
 
     /**
@@ -186,7 +207,7 @@ export class Fluid<T> implements WorldPlugin<T> {
         out: number[] = [],
     ): number[] {
         out.length = 0;
-        this.#buildGrid();
+        if (this.#gridVersion !== this.#version) this.#buildGrid();
         const inv = 1 / this.radius;
         const minCx = floor((x - radius) * inv);
         const maxCx = floor((x + radius) * inv);
@@ -251,6 +272,7 @@ export class Fluid<T> implements WorldPlugin<T> {
     }
 
     #buildGrid() {
+        this.#gridVersion = this.#version;
         this.#grid.clear();
         const inv = 1 / this.radius;
         for (let i = 0; i < this.count; i++) {
@@ -390,6 +412,7 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.velX[i] = (this.posX[i]! - this.#prevX[i]!) * invDt;
             this.velY[i] = (this.posY[i]! - this.#prevY[i]!) * invDt;
         }
+        this.#version++;
     }
 
     #coupleBodies(world: World<T>, dt: number) {

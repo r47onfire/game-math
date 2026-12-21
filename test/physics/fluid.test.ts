@@ -232,3 +232,12 @@ test("drain via queryParticles + removeParticle", () => {
     expect(fluid.count).toBe(before - hits.length);
     expect(fluid.queryParticles(200, 350, 60).length).toBe(0);
 });
+
+test("removeAll sorts and dedupes", () => {
+    const fluid = new Fluid();
+    for (let i = 0; i < 10; i++) fluid.addParticle(i * 10, 0);
+    const hits = fluid.queryParticles(25, 0, 20);
+    fluid.removeAll([...hits, ...hits]);
+    expect(fluid.count).toBe(10 - hits.length);
+    expect(fluid.queryParticles(25, 0, 20).length).toBe(0);
+});
