@@ -115,6 +115,11 @@ export class SparseMatrix {
     #patternHash = 0;
     #patternSize = -1;
     #steps: [pivotRow: number, pivotCol: number, targets: number[]][] = [];
+    // Ordering scratch, pooled at the largest extent seen: circuit size only
+    // changes while editing, so these stop allocating once running.
+    #pattern: Set<number>[] = [];
+    #colCounts = new Int32Array(0);
+    #active: boolean[] = [];
     size = 0;
 
     clear(): void {
@@ -230,9 +235,12 @@ export class SparseMatrix {
         if (hash === this.#patternHash && n === this.#patternSize) return;
         this.#patternHash = hash;
         this.#patternSize = n;
-        const pattern: Set<number>[] = [];
-        const colCounts = new Int32Array(n);
-        for (let r = 0; r < n; r++) pattern.push(new Set());
+        while (this.#pattern.length < n) this.#pattern.push(new Set());
+        if (this.#colCounts.length < n) this.#colCounts = new Int32Array(n);
+        const pattern = this.#pattern;
+        const colCounts = this.#colCounts;
+        colCounts.fill(0, 0, n);
+        for (let r = 0; r < n; r++) pattern[r]!.clear();
         for (let i = 0; i < this.#keys.length; i++) {
             const key = this.#keys[i]!;
             const root = floor(sqrt(key));
@@ -242,8 +250,8 @@ export class SparseMatrix {
             pattern[row]!.add(col);
             colCounts[col]!++;
         }
-        const active = new Array<boolean>(n).fill(true);
-        this.#steps = [];
+        const active = this.#active;
+        for (let r = 0; r < n; r++) active[r] = true;
         for (let step = 0; step < n; step++) {
             let bestRow = -1;
             let bestCol = -1;
@@ -260,7 +268,14 @@ export class SparseMatrix {
                     }
                 }
             }
-            const targets: number[] = [];
+            // Reuse the previous ordering's step tuple and targets array.
+            let entry = this.#steps[step];
+            if (!entry) {
+                entry = [0, 0, []];
+                this.#steps[step] = entry;
+            }
+            const targets = entry[2];
+            targets.length = 0;
             for (let r = 0; r < n; r++) {
                 if (!active[r] || r === bestRow) continue;
                 if (!pattern[r]!.has(bestCol)) continue;
@@ -275,7 +290,9 @@ export class SparseMatrix {
             }
             colCounts[bestCol] = 0;
             active[bestRow] = false;
-            this.#steps.push([bestRow, bestCol, targets]);
+            entry[0] = bestRow;
+            entry[1] = bestCol;
         }
+        this.#steps.length = n;
     }
 }
