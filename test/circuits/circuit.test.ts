@@ -8,6 +8,8 @@ import {
     Dual_variable,
     Memristor,
     MOSFET,
+    Multiplier,
+    OpAmp,
     ZenerDiode,
     Capacitor,
     CurrentSource,
@@ -231,4 +233,55 @@ test("memristor resistance switches with current", () => {
     const before = m.resistance;
     for (let i = 0; i < 100; i++) c.step(1e-3);
     expect(m.resistance).toBeLessThan(before);
+});
+
+test("op-amp follower and saturation", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "in", 2.5));
+    c.add(new OpAmp("out", "in", "out"));
+    c.add(new Resistor("out", GROUND, 1000));
+    for (let i = 0; i < 20; i++) c.step(1e-3);
+    expect(c.voltage("out")).toBeCloseTo(2.5, 2);
+
+    const c2 = new Circuit();
+    c2.add(new VoltageSource(GROUND, "in", 1));
+    c2.add(new OpAmp("out", "in", GROUND, 1e5, 15));
+    c2.add(new Resistor("out", GROUND, 1000));
+    for (let i = 0; i < 20; i++) c2.step(1e-3);
+    // Open loop, 1V diff: saturates near the 15V rail.
+    expect(c2.voltage("out")).toBeGreaterThan(14);
+    expect(c2.voltage("out")).toBeLessThan(15.1);
+});
+
+test("op-amp inverting amplifier", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "in", 1));
+    c.add(new Resistor("in", "sum", 1000));
+    c.add(new Resistor("sum", "out", 10000));
+    c.add(new OpAmp("out", GROUND, "sum"));
+    c.add(new Resistor("out", GROUND, 1000));
+    for (let i = 0; i < 20; i++) c.step(1e-3);
+    expect(c.voltage("out")).toBeCloseTo(-10, 1);
+});
+
+test("analog multiplier", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "x", 3));
+    c.add(new VoltageSource(GROUND, "y", 4));
+    c.add(new Multiplier("x", GROUND, "y", GROUND, GROUND, "w"));
+    c.add(new Resistor("w", GROUND, 1000));
+    for (let i = 0; i < 20; i++) c.step(1e-3);
+    // 3*4/10 = 1.2
+    expect(c.voltage("w")).toBeCloseTo(1.2, 2);
+});
+
+test("multiplier as squarer with z offset", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "x", 5));
+    c.add(new VoltageSource(GROUND, "z", 1));
+    c.add(new Multiplier("x", GROUND, "x", GROUND, "z", "w"));
+    c.add(new Resistor("w", GROUND, 1000));
+    for (let i = 0; i < 20; i++) c.step(1e-3);
+    // 25/10 + 1 = 3.5
+    expect(c.voltage("w")).toBeCloseTo(3.5, 2);
 });

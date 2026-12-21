@@ -5,6 +5,7 @@ import {
     Dual,
     Dual_add_m,
     Dual_addS_m,
+    Dual_copy,
     Dual_divS_m,
     Dual_expClamped_m,
     Dual_mul_m,
@@ -13,6 +14,7 @@ import {
     Dual_set,
     Dual_sub_m,
     Dual_subS_m,
+    Dual_tanh_m,
 } from "./dual";
 
 /**
@@ -462,74 +464,138 @@ export class Diode extends TwoTerminal {
  * models); state lives outside eval and updates in updateState.
  */
 export abstract class NonlinearComponent extends Component {
-    #operatingVoltages: number[] = [];
-    #seeded: Dual[] = [];
+    #operatingVoltages = new Float64Array(0);
+    #operatingCurrents = new Float64Array(0);
+    #seededV: Dual[] = [];
+    #seededJ: Dual[] = [];
     #currents: Dual[] = [];
+    #residuals: Dual[] = [];
     #temps: Dual[] = [];
+    #firstBranchRow = -1;
+    /**
+     * Extra constraint rows (voltage-defined behavior: op-amp output,
+     * multiplier output, wire). Each adds a branch-current unknown j.
+     */
+    branchCount = 0;
     abstract override getSimNodes(): NodeName[];
     /**
-     * Write currents INTO each terminal into out, using temps as scratch. All
-     * Duals are preallocated with gradient length = terminal count; using the
-     * Dual_*_m functions makes eval allocate nothing.
+     * Write currents INTO each terminal into i and constraint residuals into f
+     * (f = 0 at the solution), using temps as scratch. v is terminal voltages,
+     * j is branch currents for the extra rows. All Duals are preallocated with
+     * gradient length = terminals + branches; using the Dual_*_m functions
+     * makes eval allocate nothing.
      */
-    abstract eval(v: Dual[], out: Dual[], temps: Dual[]): void;
+    abstract eval(
+        v: Dual[],
+        j: Dual[],
+        i: Dual[],
+        f: Dual[],
+        temps: Dual[],
+    ): void;
 
-    prepareIteration(voltage: (n: NodeName) => number) {
+    get row() {
+        return this.#firstBranchRow;
+    }
+
+    prepareIteration(voltage: (n: NodeName) => number, branchCurrent?: number) {
         const nodes = this.getSimNodes();
         if (this.#operatingVoltages.length !== nodes.length) {
-            this.#operatingVoltages = new Array(nodes.length).fill(0);
+            this.#operatingVoltages = new Float64Array(nodes.length);
+            this.#operatingCurrents = new Float64Array(this.branchCount);
         }
         for (let i = 0; i < nodes.length; i++) {
             // Limit operating-point movement per Newton iteration;
             // exponential devices otherwise overshoot catastrophically.
             const target = voltage(nodes[i]!);
             const delta = target - this.#operatingVoltages[i]!;
-            const limit = 0.5;
-            this.#operatingVoltages[i]! +=
-                delta > limit ? limit : delta < -limit ? -limit : delta;
+            this.#operatingVoltages[i]! += clamp(delta, -0.5, 0.5);
+        }
+        if (branchCurrent !== undefined && this.branchCount > 0) {
+            this.#operatingCurrents[0] = branchCurrent;
         }
     }
 
     stamp(ctx: StampContext) {
         const nodes = this.getSimNodes();
         const n = nodes.length;
+        const m = this.branchCount;
+        const total = n + m;
         if (this.#operatingVoltages.length !== n) {
-            this.#operatingVoltages = new Array(n).fill(0);
+            this.#operatingVoltages = new Float64Array(n);
+            this.#operatingCurrents = new Float64Array(m);
         }
-        if (this.#seeded.length !== n) {
-            this.#seeded = [];
+        if (this.#seededV.length !== n) {
+            this.#seededV = [];
+            this.#seededJ = [];
             this.#currents = [];
+            this.#residuals = [];
             this.#temps = [];
             for (let i = 0; i < n; i++) {
-                this.#seeded.push(new Dual(0, new Float64Array(n)));
-                this.#currents.push(new Dual(0, new Float64Array(n)));
+                this.#seededV.push(new Dual(0, new Float64Array(total)));
+                this.#currents.push(new Dual(0, new Float64Array(total)));
+            }
+            for (let i = 0; i < m; i++) {
+                this.#seededJ.push(new Dual(0, new Float64Array(total)));
+                this.#residuals.push(new Dual(0, new Float64Array(total)));
             }
             for (let i = 0; i < 8; i++) {
-                this.#temps.push(new Dual(0, new Float64Array(n)));
+                this.#temps.push(new Dual(0, new Float64Array(total)));
             }
         }
-        const v = this.#seeded;
+        const v = this.#seededV;
         for (let i = 0; i < n; i++) {
             v[i]!.val = this.#operatingVoltages[i]!;
             v[i]!.grad.fill(0);
             v[i]!.grad[i] = 1;
         }
+        const branchRows: number[] = [];
+        for (let i = 0; i < m; i++) {
+            const row = ctx.branchRow();
+            branchRows.push(row);
+            if (i === 0) this.#firstBranchRow = row;
+            const j = this.#seededJ[i]!;
+            j.val = this.#operatingCurrents[i]!;
+            j.grad.fill(0);
+            j.grad[n + i] = 1;
+        }
         const currents = this.#currents;
-        this.eval(v, currents, this.#temps);
+        const residuals = this.#residuals;
+        this.eval(v, this.#seededJ, currents, residuals, this.#temps);
+        // Column index in the MNA matrix for gradient slot s.
+        const columnOf = (slot: number): number =>
+            slot < n ? ctx.nodeIndex(nodes[slot]!) : branchRows[slot - n]!;
+        const operatingOf = (slot: number): number =>
+            slot < n
+                ? this.#operatingVoltages[slot]!
+                : this.#operatingCurrents[slot - n]!;
         for (let k = 0; k < n; k++) {
             const nodeK = ctx.nodeIndex(nodes[k]!);
             if (nodeK < 0) continue;
             const ik = currents[k]!;
-            // Linearized KCL row: J v = J v0 - I_k(v0), where I_k is
-            // current into terminal k and J = dI_k/dv from the duals.
+            // Linearized KCL row: J x = J x0 - I_k(x0), where I_k is
+            // current into terminal k and J = dI_k/dx from the duals.
             let rhs = -ik.val;
-            for (let j = 0; j < n; j++) {
-                const jacobian = ik.grad[j]!;
-                rhs += jacobian * this.#operatingVoltages[j]!;
-                const nodeJ = ctx.nodeIndex(nodes[j]!);
-                if (nodeJ >= 0) ctx.matrixEntry(nodeK, nodeJ, jacobian);
+            for (let slot = 0; slot < total; slot++) {
+                const jacobian = ik.grad[slot]!;
+                rhs += jacobian * operatingOf(slot);
+                const col = columnOf(slot);
+                if (col >= 0) ctx.matrixEntry(nodeK, col, jacobian);
             }
             ctx.rhsEntry(nodeK, rhs);
+        }
+        for (let r = 0; r < m; r++) {
+            const fr = residuals[r]!;
+            // Constraint row: J x = J x0 - f_r(x0).
+            let rhs = -fr.val;
+            for (let slot = 0; slot < total; slot++) {
+                const jacobian = fr.grad[slot]!;
+                rhs += jacobian * operatingOf(slot);
+                const col = columnOf(slot);
+                if (col >= 0) {
+                    ctx.matrixEntry(branchRows[r]!, col, jacobian);
+                }
+            }
+            ctx.rhsEntry(branchRows[r]!, rhs);
         }
         this.current = currents[0]?.val ?? 0;
     }
@@ -551,7 +617,7 @@ export class BJT extends NonlinearComponent {
     getSimNodes() {
         return [this.collector, this.base, this.emitter];
     }
-    eval(v: Dual[], out: Dual[], t: Dual[]) {
+    eval(v: Dual[], _j: Dual[], out: Dual[], _f: Dual[], t: Dual[]) {
         const s = this.pnp ? -1 : 1;
         const vt = 0.02585;
         const is = this.saturationCurrent;
@@ -593,7 +659,7 @@ export class MOSFET extends NonlinearComponent {
     getSimNodes() {
         return [this.drain, this.gate, this.source];
     }
-    eval(v: Dual[], out: Dual[], t: Dual[]) {
+    eval(v: Dual[], _j: Dual[], out: Dual[], _f: Dual[], t: Dual[]) {
         const s = this.pmos ? -1 : 1;
         // t0 = vgs, t1 = vds, t2 = overdrive
         Dual_sub_m(v[1]!, v[2]!, t[0]!);
@@ -643,7 +709,7 @@ export class ZenerDiode extends NonlinearComponent {
     getSimNodes() {
         return [this.anode, this.cathode];
     }
-    eval(v: Dual[], out: Dual[], t: Dual[]) {
+    eval(v: Dual[], _j: Dual[], out: Dual[], _f: Dual[], t: Dual[]) {
         const vt = 0.02585;
         Dual_sub_m(v[0]!, v[1]!, t[0]!);
         const vdVal = t[0]!.val;
@@ -679,7 +745,7 @@ export class Memristor extends NonlinearComponent {
     get resistance() {
         return this.rOn * this.w + this.rOff * (1 - this.w);
     }
-    eval(v: Dual[], out: Dual[]) {
+    eval(v: Dual[], _j: Dual[], out: Dual[]) {
         Dual_sub_m(v[0]!, v[1]!, out[0]!);
         Dual_divS_m(out[0]!, this.resistance, out[0]!);
         Dual_neg_m(out[0]!, out[1]!);
@@ -688,5 +754,81 @@ export class Memristor extends NonlinearComponent {
         const i = (voltage(this.a) - voltage(this.b)) / this.resistance;
         this.current = i;
         this.w = clamp(this.w + this.switchingRate * i * dt, 0, 1);
+    }
+}
+
+/**
+ * Op-amp with finite gain, output resistance, and smooth saturation: f = Vout +
+ * Iout_Rout - Vsat_tanh(gain*(V+ - V-)/Vsat) = 0, where Iout is current into
+ * the output terminal (branch unknown j[0]). Inputs draw no current (add
+ * leakage resistors externally if wanted). Terminals: out, inPlus, inMinus.
+ */
+export class OpAmp extends NonlinearComponent {
+    override branchCount = 1;
+    constructor(
+        public out: NodeName,
+        public inPlus: NodeName,
+        public inMinus: NodeName,
+        /** Open-loop gain */
+        public gain = 1e5,
+        /** Supply voltage (+/- this) */
+        public v = 15,
+        /** Output resistance */
+        public outR = 100,
+    ) {
+        super();
+    }
+    getSimNodes() {
+        return [this.out, this.inPlus, this.inMinus];
+    }
+    eval(v: Dual[], j: Dual[], i: Dual[], f: Dual[], t: Dual[]) {
+        // t0 = gain*(V+ - V-)/Vsat, tanh into t1
+        Dual_sub_m(v[1]!, v[2]!, t[0]!);
+        Dual_mulS_m(t[0]!, this.gain / this.v, t[0]!);
+        Dual_tanh_m(t[0]!, t[1]!);
+        Dual_mulS_m(t[1]!, this.v, t[1]!);
+        // f = Vout + j*Rout - saturated target
+        Dual_mulS_m(j[0]!, this.outR, f[0]!);
+        Dual_add_m(f[0]!, v[0]!, f[0]!);
+        Dual_sub_m(f[0]!, t[1]!, f[0]!);
+        Dual_copy(j[0]!, i[0]!);
+        Dual_set(i[1]!, 0);
+        Dual_set(i[2]!, 0);
+    }
+}
+
+/**
+ * Analog multiplier, AD633-style: W = (X1-X2)(Y1-Y2)/scale + Z, with output
+ * resistance. Terminals: x1, x2, y1, y2, z, w.
+ */
+export class Multiplier extends NonlinearComponent {
+    override branchCount = 1;
+    constructor(
+        public x1: NodeName,
+        public x2: NodeName,
+        public y1: NodeName,
+        public y2: NodeName,
+        public z: NodeName,
+        public w: NodeName,
+        public scale = 10,
+        public outputResistance = 0.1,
+    ) {
+        super();
+    }
+    getSimNodes() {
+        return [this.x1, this.x2, this.y1, this.y2, this.z, this.w];
+    }
+    eval(v: Dual[], j: Dual[], i: Dual[], f: Dual[], t: Dual[]) {
+        Dual_sub_m(v[0]!, v[1]!, t[0]!);
+        Dual_sub_m(v[2]!, v[3]!, t[1]!);
+        Dual_mul_m(t[0]!, t[1]!, t[2]!);
+        Dual_divS_m(t[2]!, this.scale, t[2]!);
+        Dual_add_m(t[2]!, v[4]!, t[2]!);
+        // f = Vw + j*Rout - ((X diff)(Y diff)/scale + Z)
+        Dual_mulS_m(j[0]!, this.outputResistance, f[0]!);
+        Dual_add_m(f[0]!, v[5]!, f[0]!);
+        Dual_sub_m(f[0]!, t[2]!, f[0]!);
+        for (let k = 0; k < 5; k++) Dual_set(i[k]!, 0);
+        Dual_copy(j[0]!, i[5]!);
     }
 }

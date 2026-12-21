@@ -11,7 +11,7 @@ export class Dual {
     constructor(
         public val = 0,
         public grad: Float64Array = new Float64Array(0),
-    ) { }
+    ) {}
 }
 
 /** A new Dual with all-zeros gradient */
@@ -60,11 +60,13 @@ const binary_m = (
     return out;
 };
 
-const copyOfSize = (a: Dual): Dual => new Dual(0, new Float64Array(a.grad.length));
+const copyOfSize = (a: Dual): Dual =>
+    new Dual(0, new Float64Array(a.grad.length));
 
 export const Dual_add_m = (a: Dual, b: Dual, out: Dual): Dual =>
     binary_m(a, b, a.val + b.val, 1, 1, out);
-export const Dual_add = (a: Dual, b: Dual): Dual => Dual_add_m(a, b, copyOfSize(a));
+export const Dual_add = (a: Dual, b: Dual): Dual =>
+    Dual_add_m(a, b, copyOfSize(a));
 export const Dual_addS_m = (a: Dual, s: number, out: Dual): Dual =>
     binary_m(a, s, a.val + s, 1, 0, out);
 export const Dual_addS = (a: Dual, s: number): Dual =>
@@ -72,7 +74,8 @@ export const Dual_addS = (a: Dual, s: number): Dual =>
 
 export const Dual_sub_m = (a: Dual, b: Dual, out: Dual): Dual =>
     binary_m(a, b, a.val - b.val, 1, -1, out);
-export const Dual_sub = (a: Dual, b: Dual): Dual => Dual_sub_m(a, b, copyOfSize(a));
+export const Dual_sub = (a: Dual, b: Dual): Dual =>
+    Dual_sub_m(a, b, copyOfSize(a));
 export const Dual_subS_m = (a: Dual, s: number, out: Dual): Dual =>
     binary_m(a, s, a.val - s, 1, 0, out);
 export const Dual_subS = (a: Dual, s: number): Dual =>
@@ -80,7 +83,8 @@ export const Dual_subS = (a: Dual, s: number): Dual =>
 
 export const Dual_mul_m = (a: Dual, b: Dual, out: Dual): Dual =>
     binary_m(a, b, a.val * b.val, b.val, a.val, out);
-export const Dual_mul = (a: Dual, b: Dual): Dual => Dual_mul_m(a, b, copyOfSize(a));
+export const Dual_mul = (a: Dual, b: Dual): Dual =>
+    Dual_mul_m(a, b, copyOfSize(a));
 export const Dual_mulS_m = (a: Dual, s: number, out: Dual): Dual =>
     binary_m(a, s, a.val * s, s, 0, out);
 export const Dual_mulS = (a: Dual, s: number): Dual =>
@@ -88,7 +92,8 @@ export const Dual_mulS = (a: Dual, s: number): Dual =>
 
 export const Dual_div_m = (a: Dual, b: Dual, out: Dual): Dual =>
     binary_m(a, b, a.val / b.val, 1 / b.val, -a.val / (b.val * b.val), out);
-export const Dual_div = (a: Dual, b: Dual): Dual => Dual_div_m(a, b, copyOfSize(a));
+export const Dual_div = (a: Dual, b: Dual): Dual =>
+    Dual_div_m(a, b, copyOfSize(a));
 export const Dual_divS_m = (a: Dual, s: number, out: Dual): Dual =>
     binary_m(a, s, a.val / s, 1 / s, 0, out);
 export const Dual_divS = (a: Dual, s: number): Dual =>

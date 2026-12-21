@@ -121,7 +121,14 @@ export abstract class Component {
         _branchCurrent?: number,
     ): void {}
     /** @internal Newton hook: current node voltages before re-stamping. */
-    prepareIteration(_voltage: (node: NodeName) => number): void {}
+    prepareIteration(
+        _voltage: (node: NodeName) => number,
+        _branchCurrent?: number,
+    ): void {}
+    /** @internal Row for internal voltage source */
+    get row() {
+        return -1;
+    }
 }
 
 export interface CircuitOptions {
@@ -221,7 +228,9 @@ export class Circuit {
                 ctx.matrix.add(i, i, this.#gmin);
             }
             for (let i = 0; i < components.length; i++) {
-                components[i]!.prepareIteration(iterVoltage);
+                const c = components[i]!;
+                const row = c.row;
+                c.prepareIteration(iterVoltage, x[row]);
             }
             for (let i = 0; i < components.length; i++) {
                 components[i]!.stamp(ctx);
