@@ -1,9 +1,5 @@
 import { NodeName, StampContext } from "../Circuit";
-import { Component } from "../Component";
-import { Parasitics } from "../Component";
-import { max } from "lib0/math";
-
-let componentCount = 0;
+import { Component, Parasitics } from "../Component";
 
 /**
  * Two-terminal base. The ideal element sits between internal nodes: a
@@ -19,7 +15,6 @@ export abstract class TwoTerminal extends Component {
     epc: number;
     /** Parallel leakage conductance, mhos. */
     leakage: number;
-    #id = componentCount++;
     #eslCurrent = 0;
     #eslVoltage = 0;
     #epcVoltage = 0;
@@ -44,13 +39,11 @@ export abstract class TwoTerminal extends Component {
     #symMid: symbol | undefined;
     #nodeA(): NodeName {
         return this.esr > 0 || this.esl > 0
-            ? (this.#symA ??= Symbol(`comp#${this.#id}a`))
+            ? (this.#symA ??= Symbol("$comp#a"))
             : this.a;
     }
     #nodeMid(): NodeName {
-        return this.esl > 0
-            ? (this.#symMid ??= Symbol(`comp#${this.#id}m`))
-            : this.a;
+        return this.esl > 0 ? (this.#symMid ??= Symbol("$comp#m")) : this.a;
     }
 
     getSimNodes() {

@@ -1,6 +1,5 @@
 import { NodeName, StampContext } from "./Circuit";
 
-
 export abstract class Component {
     /** Parasitic series resistance (ohms). Regularizes loops/shorts. */
     seriesResistance = 0;
@@ -15,13 +14,13 @@ export abstract class Component {
     updateState(
         _voltage: (node: NodeName) => number,
         _dt: number,
-        _branchCurrent?: number
-    ): void { }
+        _branchCurrent?: number,
+    ): void {}
     /** @internal Newton hook: current node voltages before re-stamping. */
     prepareIteration(
         _voltage: (node: NodeName) => number,
-        _branchCurrent?: number
-    ): void { }
+        _branchCurrent?: number,
+    ): void {}
     /** @internal Row for internal voltage source */
     get row() {
         return -1;

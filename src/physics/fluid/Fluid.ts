@@ -195,9 +195,7 @@ export class Fluid<T> implements WorldPlugin<T> {
         }
     }
 
-    /**
-     * Indices of particles within radius of (x, y), stored in out.
-     */
+    /** Indices of particles within radius of (x, y), stored in out. */
     queryParticles(
         x: number,
         y: number,
