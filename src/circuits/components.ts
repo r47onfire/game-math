@@ -58,11 +58,17 @@ export abstract class TwoTerminal extends Component {
     // Internal nodes are derived from the current terminals/parasitics, not
     // frozen at construction, so rewiring a/b or tweaking esr/esl between
     // steps takes effect instead of silently keeping the old topology.
+    #symA: symbol | undefined;
+    #symMid: symbol | undefined;
     #nodeA(): NodeName {
-        return this.esr > 0 || this.esl > 0 ? Symbol(`comp#${this.#id}a`) : this.a;
+        return this.esr > 0 || this.esl > 0
+            ? (this.#symA ??= Symbol(`comp#${this.#id}a`))
+            : this.a;
     }
     #nodeMid(): NodeName {
-        return this.esl > 0 ? Symbol(`comp#${this.#id}m`) : this.a;
+        return this.esl > 0
+            ? (this.#symMid ??= Symbol(`comp#${this.#id}m`))
+            : this.a;
     }
 
     getSimNodes() {
