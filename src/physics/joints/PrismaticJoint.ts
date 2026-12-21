@@ -1,3 +1,4 @@
+import { cos, sin } from "../../common";
 import { Vec2, Vec2_clone, Vec2_set } from "../../linearAlgebra";
 import {
     ConstraintRow,
@@ -94,10 +95,10 @@ export class PrismaticJoint<T> extends Joint<T> {
         const b = this.bodyB;
         this.worldAnchor(a, this.anchorA, this.#pA);
         this.worldAnchor(b, this.anchorB, this.#pB);
-        const cos = Math.cos(a.theta);
-        const sin = Math.sin(a.theta);
-        const axisX = this.axis.x * cos - this.axis.y * sin;
-        const axisY = this.axis.x * sin + this.axis.y * cos;
+        const cos_ = cos(a.theta);
+        const sin_ = sin(a.theta);
+        const axisX = this.axis.x * cos_ - this.axis.y * sin_;
+        const axisY = this.axis.x * sin_ + this.axis.y * cos_;
         const dx = this.#pB.x - this.#pA.x;
         const dy = this.#pB.y - this.#pA.y;
         const rax = this.#pA.x - a.pos.x;
@@ -117,10 +118,10 @@ export class PrismaticJoint<T> extends Joint<T> {
         const a = this.bodyA;
         this.worldAnchor(a, this.anchorA, this.#pA);
         this.worldAnchor(this.bodyB, this.anchorB, this.#pB);
-        const cos = Math.cos(a.theta);
-        const sin = Math.sin(a.theta);
-        const axisX = this.axis.x * cos - this.axis.y * sin;
-        const axisY = this.axis.x * sin + this.axis.y * cos;
+        const cos_ = cos(a.theta);
+        const sin_ = sin(a.theta);
+        const axisX = this.axis.x * cos_ - this.axis.y * sin_;
+        const axisY = this.axis.x * sin_ + this.axis.y * cos_;
         return (
             (this.#pB.x - this.#pA.x) * axisX +
             (this.#pB.y - this.#pA.y) * axisY
@@ -136,10 +137,10 @@ export class PrismaticJoint<T> extends Joint<T> {
         const ray = this.#pA.y - a.pos.y;
         const rbx = this.#pB.x - b.pos.x;
         const rby = this.#pB.y - b.pos.y;
-        const cos = Math.cos(a.theta);
-        const sin = Math.sin(a.theta);
-        const axisX = this.axis.x * cos - this.axis.y * sin;
-        const axisY = this.axis.x * sin + this.axis.y * cos;
+        const cos_ = cos(a.theta);
+        const sin_ = sin(a.theta);
+        const axisX = this.axis.x * cos_ - this.axis.y * sin_;
+        const axisY = this.axis.x * sin_ + this.axis.y * cos_;
         const dx = this.#pB.x - this.#pA.x;
         const dy = this.#pB.y - this.#pA.y;
         this.#rax = rax;

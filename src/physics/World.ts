@@ -8,6 +8,7 @@ import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
 import { clamp } from "../misc";
 import { Body } from "./Body";
 import { Joint } from "./joints/Joint";
+import { cos, sin } from "../common";
 
 const pairKey = (a: Body<unknown>, b: Body<unknown>) =>
     szudzikPair(min(a.id, b.id), max(a.id, b.id));
@@ -326,13 +327,13 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     }
 
     #refreshWorldShape(body: Body<T>) {
-        const cos = Math.cos(body.theta);
-        const sin = Math.sin(body.theta);
+        const cos_ = cos(body.theta);
+        const sin_ = sin(body.theta);
         const t = this.#scratchTransform;
-        t.a = cos;
-        t.b = sin;
-        t.c = -sin;
-        t.d = cos;
+        t.a = cos_;
+        t.b = sin_;
+        t.c = -sin_;
+        t.d = cos_;
         t.e = body.pos.x;
         t.f = body.pos.y;
         body.worldShape = Shape_transform(body.shape, t, body.worldShape);

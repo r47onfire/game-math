@@ -1,3 +1,4 @@
+import { cos, sin } from "../../common";
 import { Vec2, Vec2_clone, Vec2_set } from "../../linearAlgebra";
 import { Body } from "../Body";
 import {
@@ -151,7 +152,7 @@ export class RevoluteJoint<T> extends Joint<T> {
 const localAnchor = (body: Body<unknown>, world: Vec2): Vec2 => {
     const dx = world.x - body.pos.x;
     const dy = world.y - body.pos.y;
-    const cos = Math.cos(body.theta);
-    const sin = Math.sin(body.theta);
-    return new Vec2(dx * cos + dy * sin, -dx * sin + dy * cos);
+    const cos_ = cos(body.theta);
+    const sin_ = sin(body.theta);
+    return new Vec2(dx * cos_ + dy * sin_, -dx * sin_ + dy * cos_);
 };

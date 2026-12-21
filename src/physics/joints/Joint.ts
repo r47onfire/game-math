@@ -1,4 +1,5 @@
 import { abs, max } from "lib0/math";
+import { cos, sin } from "../../common";
 import {
     solveLinearSmall,
     Vec2,
@@ -414,10 +415,10 @@ export abstract class Joint<T> {
 
     /** World-space anchor point for a local anchor on a body. */
     protected worldAnchor(body: Body<T>, local: Vec2, out: Vec2): Vec2 {
-        const cos = Math.cos(body.theta);
-        const sin = Math.sin(body.theta);
-        out.x = body.pos.x + local.x * cos - local.y * sin;
-        out.y = body.pos.y + local.x * sin + local.y * cos;
+        const cos_ = cos(body.theta);
+        const sin_ = sin(body.theta);
+        out.x = body.pos.x + local.x * cos_ - local.y * sin_;
+        out.y = body.pos.y + local.x * sin_ + local.y * cos_;
         return out;
     }
 
