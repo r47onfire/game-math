@@ -1,7 +1,7 @@
 import { NodeName, StampContext } from "../Circuit";
 import { Parasitics } from "../Component";
 import { TwoTerminal } from "./TwoTerminal";
-import { abs, log, min, pow } from "lib0/math";
+import { abs, log, max, min } from "lib0/math";
 
 /**
  * Diode, Shockley model linearized each Newton iteration, junction on an
@@ -18,7 +18,7 @@ export class Diode extends TwoTerminal {
         return this.#temperature;
     }
     set temperature(value: number) {
-        this.#temperature = value > 0 ? value : 300;
+        this.#temperature = value > 0 ? min(value, 2000) : 300;
     }
     /** Bandgap energy at 300K, eV (silicon 1.12; LEDs higher). */
     bandgap = 1.12;
@@ -44,22 +44,32 @@ export class Diode extends TwoTerminal {
     get #vt() {
         return this.thermalVoltage * (this.temperature / 300);
     }
-    /** Is at the current temperature, SPICE law around 300K. */
-    get #is() {
+    /**
+     * Log(Is) at the current temperature, SPICE law around 300K. Kept in log
+     * form because Is itself underflows toward 0 when cold (the Is of an LED at
+     * 77K is nearing subnormals) while Is * exp(v/Vt) is still an ordinary
+     * current -- capping v/Vt at 80 instead made cold junctions stop conducting
+     * entirely.
+     */
+    get #logIs() {
         const t = this.temperature;
         return (
-            this.saturationCurrent *
-            pow(t / 300, 3) *
-            Math.exp((this.bandgapAtTemperature / 8.617e-5) * (1 / 300 - 1 / t))
+            log(max(this.saturationCurrent, 1e-300)) +
+            3 * log(t / 300) +
+            (this.bandgapAtTemperature / 8.617e-5) * (1 / 300 - 1 / t)
         );
+    }
+    /** Is * exp(v/Vt), evaluated in log form so cold junctions still conduct. */
+    #forwardCurrent(v: number) {
+        return Math.exp(min(this.#logIs + v / this.#vt, 50));
     }
     protected stampIdeal(ctx: StampContext, a: NodeName, b: NodeName) {
         this.#internalA = a;
         this.#internalB = b;
         const v = this.#operatingVoltage;
-        const expTerm = Math.exp(min(v / this.#vt, 80));
-        const i = this.#is * (expTerm - 1);
-        const g = (this.#is * expTerm) / this.#vt;
+        const iForward = this.#forwardCurrent(v);
+        const i = iForward - Math.exp(min(this.#logIs, 50));
+        const g = iForward / this.#vt;
         ctx.conductance(a, b, g);
         ctx.currentSource(a, b, i - g * v);
     }
@@ -70,12 +80,17 @@ export class Diode extends TwoTerminal {
             : 0;
         const vt = this.#vt;
         const vOld = this.#operatingVoltage;
-        const vCrit = vt * log(vt / (Math.SQRT2 * this.#is));
+        const vCrit = vt * (log(vt / Math.SQRT2) - this.#logIs);
         if (v > vCrit && abs(v - vOld) > 2 * vt) {
-            this.#operatingVoltage =
+            // The SPICE crawl from vOld advances ~Vt per iteration, which at
+            // cryogenic Vt never reaches Vf within the iteration budget; jump
+            // at least to vCrit, where the linearized conductance is sane.
+            this.#operatingVoltage = max(
+                vCrit,
                 vOld > 0
                     ? vOld + vt * (2 + log((v - vOld) / vt - 1))
-                    : vt * log(v / vt);
+                    : vt * log(v / vt),
+            );
         } else {
             this.#operatingVoltage = v;
         }
@@ -88,6 +103,6 @@ export class Diode extends TwoTerminal {
     ) {
         this.#operatingVoltage = voltage(a) - voltage(b);
         const v = this.#operatingVoltage;
-        this.current = this.#is * (Math.exp(min(v / this.#vt, 80)) - 1);
+        this.current = this.#forwardCurrent(v) - Math.exp(min(this.#logIs, 50));
     }
 }

@@ -372,6 +372,14 @@ test("diode Vf drops with temperature; LED blue-shifts when cold", () => {
     const cold = vfAt(250);
     const hot = vfAt(350);
     expect(hot).toBeLessThan(cold - 0.1);
+    // Cryogenic junctions still conduct (log-domain Is, no exp cap): silicon
+    // Vf rises toward the bandgap instead of the diode going open-circuit.
+    expect(vfAt(77)).toBeGreaterThan(1);
+    expect(vfAt(77)).toBeLessThan(1.3);
+    expect(vfAt(10)).toBeLessThan(1.4);
+    // Pathological temperatures stay finite.
+    expect(Number.isFinite(vfAt(1e9))).toBe(true);
+    expect(Number.isFinite(vfAt(NaN))).toBe(true);
     const led = new LED("a", "b");
     led.wavelength = 620; // orange
     const warm = Color_fromWavelengthNm(led.currentWavelength);
@@ -380,4 +388,14 @@ test("diode Vf drops with temperature; LED blue-shifts when cold", () => {
     // Orange (red-dominant) -> green-dominant.
     expect(warm.r).toBeGreaterThan(warm.g);
     expect(coldColor.g).toBeGreaterThan(coldColor.r);
+    // ...and it still lights up down there, at a somewhat higher Vf.
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "vcc", 5));
+    const coldLed = c.add(new LED("vcc", "mid", 2));
+    coldLed.temperature = 77;
+    c.add(new Resistor("mid", GROUND, 300));
+    for (let i = 0; i < 20; i++) c.step(1e-4);
+    expect(coldLed.brightness).toBeGreaterThan(0.5);
+    expect(5 - c.voltage("mid")).toBeGreaterThan(2.0);
+    expect(5 - c.voltage("mid")).toBeLessThan(2.4);
 });
