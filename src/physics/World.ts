@@ -51,6 +51,17 @@ export interface WorldOptions<T> {
     slop?: number;
 }
 
+/**
+ * Hookable plugin addition to the world step (fluids, electronics, ...).
+ * preSolve runs after forces are integrated and before the velocity solver, so
+ * plugins can apply impulses bodies then solve with; postStep runs after
+ * position solving.
+ */
+export interface WorldPlugin<T> {
+    preSolve?(world: World<T>, dt: number): void;
+    postStep?(world: World<T>, dt: number): void;
+}
+
 export interface WorldEvents<T> {
     contactbegin: [a: Body<T>, b: Body<T>, manifold: Manifold];
     contactend: [a: Body<T>, b: Body<T>];
@@ -111,6 +122,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     slop: number;
 
     #bodies: Body<T>[] = [];
+    #plugins: WorldPlugin<T>[] = [];
     #joints: Joint<T>[] = [];
     /**
      * Pair keys (szudzik of body ids) that must not collide because a joint
@@ -141,6 +153,17 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.posSteps = options.posSteps ?? 3;
         this.beta = options.beta ?? 0.2;
         this.slop = options.slop ?? 0.5;
+    }
+
+    /** Adding a plugin already present is a no-op. */
+    addPlugin<P extends WorldPlugin<T>>(plugin: P): P {
+        if (!this.#plugins.includes(plugin)) this.#plugins.push(plugin);
+        return plugin;
+    }
+
+    removePlugin(plugin: WorldPlugin<T>) {
+        const index = this.#plugins.indexOf(plugin);
+        if (index >= 0) this.#plugins.splice(index, 1);
     }
 
     /**
@@ -342,6 +365,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             this.#refreshWorldShape(body);
         }
 
+        for (let i = 0; i < this.#plugins.length; i++) {
+            this.#plugins[i]!.preSolve?.(this, dt);
+        }
+
         // Broadphase + narrowphase. Sync membership first in case user
         // code switched isStatic between steps.
         for (let i = 0; i < bodies.length; i++) {
@@ -400,6 +427,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             const body = bodies[n]!;
             body.bumpVersion();
             this.#refreshWorldShape(body);
+        }
+        for (let i = 0; i < this.#plugins.length; i++) {
+            this.#plugins[i]!.postStep?.(this, dt);
         }
     }
 

@@ -1,0 +1,174 @@
+import { expect, test } from "bun:test";
+import { BVHTree } from "../../src/geometry/broadphase";
+import { Rect } from "../../src/geometry/shape";
+import { Vec2 } from "../../src/linearAlgebra";
+import { Body, Fluid, RevoluteJoint, World } from "../../src/physics";
+
+const dt = 1 / 50;
+const makeWorld = () =>
+    new World<unknown>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+    });
+const step = (world: World<unknown>, seconds: number) => {
+    for (let i = 0; i < Math.round(seconds / dt); i++) world.step(dt);
+};
+/** Open-top container: floor + two walls, interior x in [0,400], floor y=400. */
+const container = (world: World<unknown>) => {
+    const add = (x: number, y: number, w: number, h: number) =>
+        world.addBody(
+            new Body(new Rect(new Vec2(-w / 2, -h / 2), w, h), {
+                pos: new Vec2(x, y),
+                isStatic: true,
+            }),
+        );
+    add(200, 420, 440, 40);
+    add(-20, 200, 40, 440);
+    add(420, 200, 40, 440);
+};
+const meanY = (fluid: Fluid<unknown>) => {
+    let sum = 0;
+    for (let i = 0; i < fluid.count; i++) sum += fluid.posY[i]!;
+    return sum / fluid.count;
+};
+
+test("water settles in a container", () => {
+    const world = makeWorld();
+    container(world);
+    const fluid = world.addPlugin(new Fluid());
+    fluid.types[0]!.particleMass = 10;
+    fluid.fillRect(50, 200, 300, 150, 12);
+    step(world, 3);
+    // Particles stay inside and settle near the floor half.
+    expect(meanY(fluid)).toBeGreaterThan(250);
+    expect(meanY(fluid)).toBeLessThan(400);
+    for (let i = 0; i < fluid.count; i++) {
+        expect(fluid.posX[i]).toBeGreaterThan(-10);
+        expect(fluid.posX[i]).toBeLessThan(410);
+        expect(fluid.posY[i]).toBeLessThan(410);
+    }
+});
+
+test("light box floats, heavy box sinks", () => {
+    const run = (densityScale: number) => {
+        const world = makeWorld();
+        container(world);
+        const fluid = world.addPlugin(new Fluid());
+        fluid.types[0]!.particleMass = 200;
+        fluid.fillRect(50, 250, 300, 140, 12);
+        const boxBody = world.addBody(
+            new Body(new Rect(new Vec2(-40, -40), 80, 80), {
+                pos: new Vec2(200, 180),
+            }),
+        );
+        boxBody.material = {
+            ...boxBody.material,
+            density: boxBody.material.density * densityScale,
+        };
+        step(world, 4);
+        return boxBody.pos.y;
+    };
+    const lightY = run(0.2);
+    const heavyY = run(5);
+    expect(lightY).toBeLessThan(320);
+    expect(heavyY).toBeGreaterThan(lightY + 40);
+});
+
+test("attribute mixing homogenizes", () => {
+    const world = makeWorld();
+    container(world);
+    const fluid = world.addPlugin(new Fluid());
+    const dyed = fluid.registerType({ mixing: 0.2 });
+    fluid.fillRect(50, 250, 150, 140, 12, dyed, 0);
+    fluid.fillRect(200, 250, 150, 140, 12, dyed, 1);
+    const variance = () => {
+        let mean = 0;
+        for (let i = 0; i < fluid.count; i++) mean += fluid.attribute[i]!;
+        mean /= fluid.count;
+        let v = 0;
+        for (let i = 0; i < fluid.count; i++) {
+            v += (fluid.attribute[i]! - mean) ** 2;
+        }
+        return v / fluid.count;
+    };
+    const before = variance();
+    step(world, 3);
+    expect(variance()).toBeLessThan(before / 2);
+});
+
+test("denser liquid sinks below lighter", () => {
+    const world = makeWorld();
+    container(world);
+    const fluid = world.addPlugin(new Fluid());
+    // Heavy on top, light below: should swap.
+    const heavy = fluid.registerType({ restDensity: 1.4 });
+    const light = fluid.registerType({ restDensity: 0.35 });
+    const heavyStart = fluid.count;
+    fluid.fillRect(50, 200, 300, 70, 12, heavy);
+    const heavyEnd = fluid.count;
+    fluid.fillRect(50, 280, 300, 70, 12, light);
+    step(world, 4);
+    let heavyY = 0;
+    for (let i = heavyStart; i < heavyEnd; i++) heavyY += fluid.posY[i]!;
+    heavyY /= heavyEnd - heavyStart;
+    let lightY = 0;
+    for (let i = heavyEnd; i < fluid.count; i++) lightY += fluid.posY[i]!;
+    lightY /= fluid.count - heavyEnd;
+    expect(heavyY).toBeGreaterThan(lightY);
+});
+
+test("water wheel turns under a falling stream", () => {
+    const world = makeWorld();
+    container(world);
+    const fluid = world.addPlugin(new Fluid());
+    fluid.types[0]!.particleMass = 200;
+    const mount = world.addBody(
+        new Body(new Rect(new Vec2(-10, -10), 20, 20), {
+            pos: new Vec2(200, 200),
+            isStatic: true,
+        }),
+    );
+    const wheel = world.addBody(
+        new Body(new Rect(new Vec2(-80, -10), 160, 20), {
+            pos: new Vec2(200, 200),
+        }),
+    );
+    world.addJoint(
+        new RevoluteJoint({
+            bodyA: mount,
+            bodyB: wheel,
+            anchor: new Vec2(200, 200),
+        }),
+    );
+    // Stream falling on the right paddle.
+    for (let s = 0; s < 3; s++) {
+        fluid.fillRect(260, 40, 40, 60, 12);
+        step(world, 0.5);
+    }
+    step(world, 1);
+    expect(Math.abs(wheel.theta)).toBeGreaterThan(0.2);
+});
+
+test("oil floats on water and does not mix", () => {
+    const world = makeWorld();
+    container(world);
+    const fluid = world.addPlugin(new Fluid());
+    const oil = fluid.registerType({ restDensity: 0.2, mixing: 0 });
+    const water = fluid.registerType({ restDensity: 0.7, mixing: 0.2 });
+    // Oil layer on top of water: stratification holds, no mixing.
+    const oilStart = fluid.count;
+    fluid.fillRect(50, 220, 300, 60, 12, oil, 1);
+    const oilEnd = fluid.count;
+    fluid.fillRect(50, 290, 300, 70, 12, water, 0);
+    step(world, 6);
+    let oilY = 0;
+    for (let i = oilStart; i < oilEnd; i++) {
+        oilY += fluid.posY[i]!;
+        expect(fluid.attribute[i]).toBeCloseTo(1, 5);
+    }
+    oilY /= oilEnd - oilStart;
+    let waterY = 0;
+    for (let i = oilEnd; i < fluid.count; i++) waterY += fluid.posY[i]!;
+    waterY /= fluid.count - oilEnd;
+    expect(oilY).toBeLessThan(waterY);
+});
