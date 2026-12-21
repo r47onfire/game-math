@@ -22,13 +22,6 @@ class NavEdge {
     }
 }
 
-const NavEdge_isLeft = (edge: NavEdge, x: number, y: number) => {
-    return (
-        (edge.b.x - edge.a.x) * (y - edge.a.y) -
-        (x - edge.a.x) * (edge.b.y - edge.a.y)
-    );
-};
-
 const NavEdge_middle = (edge: NavEdge) => {
     return Vec2_scale_sv(Vec2_add(edge.a, edge.b), 0.5);
 };
