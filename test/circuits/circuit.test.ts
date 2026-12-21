@@ -24,6 +24,7 @@ import {
     LDR,
     CoupledInductors,
 } from "../../src/circuits";
+import { Color_fromWavelengthNm } from "../../src";
 
 test("voltage divider", () => {
     const c = new Circuit();
@@ -356,4 +357,27 @@ test("LED as photodiode: light generates reverse current", () => {
     // Photovoltaic: anode goes positive across the 1k load (~1mA * 1k).
     expect(c.voltage("sense")).toBeGreaterThan(0.5);
     expect(led.brightness).toBeLessThan(0.01);
+});
+
+test("diode Vf drops with temperature; LED blue-shifts when cold", () => {
+    const vfAt = (temperature: number) => {
+        const c = new Circuit();
+        c.add(new VoltageSource(GROUND, "vcc", 5));
+        const d = c.add(new Diode("vcc", "mid"));
+        d.temperature = temperature;
+        c.add(new Resistor("mid", GROUND, 4300));
+        for (let i = 0; i < 20; i++) c.step(1e-4);
+        return 5 - c.voltage("mid");
+    };
+    const cold = vfAt(250);
+    const hot = vfAt(350);
+    expect(hot).toBeLessThan(cold - 0.1);
+    const led = new LED("a", "b");
+    led.wavelength = 620; // orange
+    const warm = Color_fromWavelengthNm(led.currentWavelength);
+    led.temperature = 77; // liquid nitrogen!!
+    const coldColor = Color_fromWavelengthNm(led.currentWavelength);
+    // Orange (red-dominant) -> green-dominant.
+    expect(warm.r).toBeGreaterThan(warm.g);
+    expect(coldColor.g).toBeGreaterThan(coldColor.r);
 });

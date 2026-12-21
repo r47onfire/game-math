@@ -8,6 +8,14 @@ import { abs, log, min } from "lib0/math";
  * internal node behind its series resistance.
  */
 export class Diode extends TwoTerminal {
+    /**
+     * Junction temperature, kelvin. Vt = kT/q and Is follows the standard SPICE
+     * temperature law, so Vf falls ~2mV/K as it heats -- a diode is a usable
+     * temperature sensor at fixed current.
+     */
+    temperature = 300;
+    /** Bandgap energy, eV (silicon 1.12; LEDs higher). */
+    bandgap = 1.12;
     #operatingVoltage = 0.6;
     #internalA: NodeName = "";
     #internalB: NodeName = "";
@@ -20,13 +28,26 @@ export class Diode extends TwoTerminal {
     ) {
         super(a, b, { esr: 0.1, esl: 1e-9, epc: 1e-12, ...parasitics });
     }
+    /** Vt at the current temperature (thermalVoltage is its 300K value). */
+    get #vt() {
+        return this.thermalVoltage * (this.temperature / 300);
+    }
+    /** Is at the current temperature, SPICE law around 300K. */
+    get #is() {
+        const t = this.temperature;
+        return (
+            this.saturationCurrent *
+            Math.pow(t / 300, 3) *
+            Math.exp((this.bandgap / 8.617e-5) * (1 / 300 - 1 / t))
+        );
+    }
     protected stampIdeal(ctx: StampContext, a: NodeName, b: NodeName) {
         this.#internalA = a;
         this.#internalB = b;
         const v = this.#operatingVoltage;
-        const expTerm = Math.exp(min(v / this.thermalVoltage, 80));
-        const i = this.saturationCurrent * (expTerm - 1);
-        const g = (this.saturationCurrent * expTerm) / this.thermalVoltage;
+        const expTerm = Math.exp(min(v / this.#vt, 80));
+        const i = this.#is * (expTerm - 1);
+        const g = (this.#is * expTerm) / this.#vt;
         ctx.conductance(a, b, g);
         ctx.currentSource(a, b, i - g * v);
     }
@@ -35,9 +56,9 @@ export class Diode extends TwoTerminal {
         const v = this.#internalA
             ? voltage(this.#internalA) - voltage(this.#internalB)
             : 0;
-        const vt = this.thermalVoltage;
+        const vt = this.#vt;
         const vOld = this.#operatingVoltage;
-        const vCrit = vt * log(vt / (Math.SQRT2 * this.saturationCurrent));
+        const vCrit = vt * log(vt / (Math.SQRT2 * this.#is));
         if (v > vCrit && abs(v - vOld) > 2 * vt) {
             this.#operatingVoltage =
                 vOld > 0
@@ -55,8 +76,6 @@ export class Diode extends TwoTerminal {
     ) {
         this.#operatingVoltage = voltage(a) - voltage(b);
         const v = this.#operatingVoltage;
-        this.current =
-            this.saturationCurrent *
-            (Math.exp(min(v / this.thermalVoltage, 80)) - 1);
+        this.current = this.#is * (Math.exp(min(v / this.#vt, 80)) - 1);
     }
 }

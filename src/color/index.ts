@@ -190,3 +190,41 @@ export const Color_toHex = (c: Color): string => {
 export const Color_toArray = (c: Color): [r: number, g: number, b: number] => {
     return [c.r, c.g, c.b];
 };
+
+/**
+ * Approximate RGB (0..1 channels into out) for a visible wavelength in nm,
+ * after Dan Bruton's piecewise approximation. Outside 380..780 returns black.
+ */
+export const Color_fromWavelengthNm = (w: number, out?: Color): Color => {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (w >= 380 && w < 440) {
+        r = (440 - w) / 60;
+        b = 1;
+    } else if (w < 490) {
+        g = (w - 440) / 50;
+        b = 1;
+    } else if (w < 510) {
+        g = 1;
+        b = (510 - w) / 20;
+    } else if (w < 580) {
+        r = (w - 510) / 70;
+        g = 1;
+    } else if (w < 645) {
+        r = 1;
+        g = (645 - w) / 65;
+    } else if (w <= 780) {
+        r = 1;
+    }
+    // Intensity falloff near the vision limits.
+    let factor = 1;
+    if (w >= 380 && w < 420) factor = 0.3 + (0.7 * (w - 380)) / 40;
+    else if (w > 700 && w <= 780) factor = 0.3 + (0.7 * (780 - w)) / 80;
+    else if (w < 380 || w > 780) factor = 0;
+    if (!out) return new Color(r * factor, g * factor, b * factor);
+    out.r = r * factor;
+    out.r = g * factor;
+    out.r = b * factor;
+    return out;
+};
