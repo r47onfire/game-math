@@ -176,7 +176,8 @@ export class Fluid<T> implements WorldPlugin<T> {
 
     /**
      * Indices of particles within radius of (x, y), appended to out (cleared
-     * first if given). Linear scan; fine for occasional queries.
+     * first if given). Uses the spatial hash grid, rebuilt from current
+     * positions, so drains/pipes can query every step.
      */
     queryParticles(
         x: number,
@@ -185,11 +186,24 @@ export class Fluid<T> implements WorldPlugin<T> {
         out: number[] = [],
     ): number[] {
         out.length = 0;
+        this.#buildGrid();
+        const inv = 1 / this.radius;
+        const minCx = floor((x - radius) * inv);
+        const maxCx = floor((x + radius) * inv);
+        const minCy = floor((y - radius) * inv);
+        const maxCy = floor((y + radius) * inv);
         const radiusSq = radius * radius;
-        for (let i = 0; i < this.count; i++) {
-            const dx = this.posX[i]! - x;
-            const dy = this.posY[i]! - y;
-            if (dx * dx + dy * dy <= radiusSq) out.push(i);
+        for (let gx = minCx; gx <= maxCx; gx++) {
+            for (let gy = minCy; gy <= maxCy; gy++) {
+                const cell = this.#grid.get(szudzikPairSigned(gx, gy));
+                if (!cell) continue;
+                for (let n = 0; n < cell.length; n++) {
+                    const i = cell[n]!;
+                    const dx = this.posX[i]! - x;
+                    const dy = this.posY[i]! - y;
+                    if (dx * dx + dy * dy <= radiusSq) out.push(i);
+                }
+            }
         }
         return out;
     }

@@ -216,3 +216,19 @@ test("plugin removing itself does not skip the next plugin", () => {
     world.step(dt);
     expect(calls).toEqual(["a", "b", "c", "b", "c"]);
 });
+
+test("drain via queryParticles + removeParticle", () => {
+    const world = makeWorld();
+    container(world);
+    const fluid = world.addPlugin(new Fluid());
+    fluid.fillRect(50, 250, 300, 140, 12);
+    step(world, 1);
+    const before = fluid.count;
+    // Drain at the container center, removing highest indices first so
+    // swap-removal does not invalidate pending indices.
+    const hits = fluid.queryParticles(200, 350, 60).sort((a, b) => b - a);
+    expect(hits.length).toBeGreaterThan(0);
+    for (const i of hits) fluid.removeParticle(i);
+    expect(fluid.count).toBe(before - hits.length);
+    expect(fluid.queryParticles(200, 350, 60).length).toBe(0);
+});
