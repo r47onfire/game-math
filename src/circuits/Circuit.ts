@@ -17,6 +17,7 @@
 
 import { abs, max } from "lib0/math";
 import { SparseMatrix } from "../linearAlgebra";
+import { Component } from "./Component";
 
 export type NodeName = PropertyKey;
 export const GROUND: NodeName = 0;
@@ -101,33 +102,6 @@ export class StampContext {
     /** Direct right-hand-side entry. */
     rhsEntry(row: number, value: number): void {
         if (row >= 0) this.rhs[row]! += value;
-    }
-}
-
-export abstract class Component {
-    /** Parasitic series resistance (ohms). Regularizes loops/shorts. */
-    seriesResistance = 0;
-    /** Parasitic parallel leakage conductance (siemens). */
-    parallelConductance = 0;
-    /** Current through the component from its first terminal, after a step. */
-    current = 0;
-    abstract getSimNodes(): NodeName[];
-    /** @internal Stamp into the MNA matrix. */
-    abstract stamp(ctx: StampContext): void;
-    /** @internal Advance internal state after a successful solve. */
-    updateState(
-        _voltage: (node: NodeName) => number,
-        _dt: number,
-        _branchCurrent?: number,
-    ): void {}
-    /** @internal Newton hook: current node voltages before re-stamping. */
-    prepareIteration(
-        _voltage: (node: NodeName) => number,
-        _branchCurrent?: number,
-    ): void {}
-    /** @internal Row for internal voltage source */
-    get row() {
-        return -1;
     }
 }
 
