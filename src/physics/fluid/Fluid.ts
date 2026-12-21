@@ -521,10 +521,12 @@ export class Fluid<T> implements WorldPlugin<T> {
         this.#pairJ.length = 0;
         this.#forEachPair((i, j, _dx, _dy, dist) => {
             const q = 1 - dist / h;
-            this.#density[i]! += q * q;
-            this.#density[j]! += q * q;
-            this.#nearDensity[i]! += q * q * q;
-            this.#nearDensity[j]! += q * q * q;
+            const q2 = q * q;
+            const q3 = q2 * q;
+            this.#density[i]! += q2;
+            this.#density[j]! += q2;
+            this.#nearDensity[i]! += q3;
+            this.#nearDensity[j]! += q3;
             this.#pairI.push(i);
             this.#pairJ.push(j);
         });
