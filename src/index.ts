@@ -1,4 +1,5 @@
 export * from "./ai";
+export * from "./circuits";
 export * from "./color";
 export * from "./common";
 export * from "./dsa";
