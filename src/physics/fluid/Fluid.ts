@@ -409,14 +409,22 @@ export class Fluid<T> implements WorldPlugin<T> {
     #buildGrid() {
         this.#version &= 0x3fffffff;
         this.#gridVersion = this.#version;
-        this.#grid.clear();
+        // Reuse cell arrays across builds: empty them in place instead
+        // of clearing the map and reallocating every cell each step.
+        for (const cell of this.#grid.values()) cell.length = 0;
         const inv = 1 / this.radius;
         for (let i = 0; i < this.count; i++) {
             const key = szudzikPairSigned(
                 floor(this.posX[i]! * inv),
                 floor(this.posY[i]! * inv),
             );
-            this.#grid.getOrInsertComputed(key, () => []).push(i);
+            // apparently getOrInsertComputed still allocates memory for a closure that closes over nothing
+            let cell = this.#grid.get(key);
+            if (!cell) {
+                cell = [];
+                this.#grid.set(key, cell);
+            }
+            cell.push(i);
         }
     }
 

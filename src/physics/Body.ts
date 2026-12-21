@@ -78,6 +78,7 @@ export class Body<T> {
         this.#shape = shape;
         this.#area = undefined;
         this.#bboxSize = undefined;
+        this.#savedDensity = NaN;
         this.worldShape = Shape_clone(shape);
         this.bumpVersion();
     }
@@ -113,8 +114,15 @@ export class Body<T> {
     //  material/isStatic/fixedRotation, so mutating any of those takes effect
     //  immediately with no invalidation bookkeeping. The cost is a few
     //  multiplies per read.
+    #mass = -1;
+    #savedDensity = NaN;
     get mass() {
-        return this.isStatic ? 0 : this.area * this.material.density;
+        if (this.isStatic) return 0;
+        const density = this.material.density;
+        if (this.#savedDensity !== density || this.#area === undefined) {
+            this.#mass = this.area * (this.#savedDensity = density);
+        }
+        return this.#mass;
     }
     get invMass() {
         const mass = this.mass;
