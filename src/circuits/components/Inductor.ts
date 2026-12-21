@@ -1,13 +1,16 @@
 import { NodeName, StampContext } from "../Circuit";
 import { Parasitics } from "../Component";
-import type { Transformer } from "./Transformer";
+import type { CoupledInductors } from "./CoupledInductors";
 import { TwoTerminal } from "./TwoTerminal";
 
-/** Inductor, trapezoidal companion model. current is real state. */
+/**
+ * Inductor, trapezoidal companion model. current is real state. No iron core,
+ * so no saturation possible.
+ */
 export class Inductor extends TwoTerminal {
-    /** Set by Transformer when this inductor is coupled to another. */
-    transformer: Transformer | undefined;
-    /** @internal Previous ideal-element voltage, for Transformer. */
+    /** Pairwise couplings registered by {@link CoupledInductors}. */
+    couplings: CoupledInductors[] = [];
+    /** @internal Previous ideal-element voltage, for coupled stamping. */
     prevVoltage = 0;
     #g = 0;
     constructor(
@@ -19,7 +22,7 @@ export class Inductor extends TwoTerminal {
         super(a, b, { esr: 0.01, epc: 1e-12, ...parasitics });
     }
     protected stampIdeal(ctx: StampContext, a: NodeName, b: NodeName) {
-        if (this.transformer) return; // Transformer stamps the coupled model.
+        if (this.couplings.length > 0) return; // Coupled group stamps the model.
         const g = (ctx.theta * ctx.dt) / this.inductance;
         ctx.conductance(a, b, g);
         ctx.currentSource(
@@ -36,7 +39,7 @@ export class Inductor extends TwoTerminal {
         a: NodeName,
         b: NodeName,
     ) {
-        if (this.transformer) return;
+        if (this.couplings.length > 0) return;
         const v = voltage(a) - voltage(b);
         if (this.esr === 0 && this.esl === 0) {
             // dt/L * (theta*v + (1-theta)*vPrev); g is theta*dt/L.

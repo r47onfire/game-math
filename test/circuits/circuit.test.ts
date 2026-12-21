@@ -22,7 +22,7 @@ import {
     VoltageSource,
     LED,
     LDR,
-    Transformer,
+    CoupledInductors,
 } from "../../src/circuits";
 
 test("voltage divider", () => {
@@ -303,12 +303,12 @@ test("LED brightness and LDR", () => {
     expect(ldr.resistance).toBeCloseTo(1e6, 0);
 });
 
-test("Transformer couples two inductors, k=1 stays finite", () => {
+test("CoupledInductors pair, k=1 stays finite", () => {
     const c = new Circuit();
     const src = c.add(new VoltageSource(GROUND, "in", 0));
     const l1 = c.add(new Inductor("in", GROUND, 1e-3));
     const l2 = c.add(new Inductor("out", GROUND, 4e-3));
-    c.add(new Transformer(l1, l2, 1));
+    c.add(new CoupledInductors(l1, l2, 1));
     c.add(new Resistor("out", GROUND, 10000));
     let peak = 0;
     for (let i = 0; i < 4000; i++) {
@@ -318,4 +318,31 @@ test("Transformer couples two inductors, k=1 stays finite", () => {
     }
     expect(peak).toBeCloseTo(2, 0.8);
     expect(Number.isFinite(l1.current)).toBe(true);
+});
+
+test("three inductors coupled pairwise compose into one group", () => {
+    const c = new Circuit();
+    const src = c.add(new VoltageSource(GROUND, "in", 0));
+    const l1 = c.add(new Inductor("in", GROUND, 1e-3));
+    const l2 = c.add(new Inductor("out2", GROUND, 4e-3));
+    const l3 = c.add(new Inductor("out3", GROUND, 9e-3));
+    c.add(new CoupledInductors(l1, l2, 0.99));
+    c.add(new CoupledInductors(l1, l3, 0.99));
+    c.add(new CoupledInductors(l2, l3, 0.98));
+    c.add(new Resistor("out2", GROUND, 10000));
+    c.add(new Resistor("out3", GROUND, 10000));
+    let peak2 = 0;
+    let peak3 = 0;
+    for (let i = 0; i < 4000; i++) {
+        src.volts = Math.sin(i * 0.05);
+        c.step(2e-5);
+        if (i > 2000) {
+            peak2 = Math.max(peak2, Math.abs(c.voltage("out2")));
+            peak3 = Math.max(peak3, Math.abs(c.voltage("out3")));
+        }
+    }
+    expect(peak2).toBeGreaterThan(1.5);
+    expect(peak2).toBeLessThan(2.5);
+    expect(peak3).toBeGreaterThan(2.5);
+    expect(peak3).toBeLessThan(3.5);
 });
