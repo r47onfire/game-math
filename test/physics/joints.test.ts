@@ -5,6 +5,8 @@ import { Vec2 } from "../../src/linearAlgebra";
 import {
     Body,
     DistanceJoint,
+    GearJoint,
+    PulleyJoint,
     PrismaticJoint,
     RevoluteJoint,
     RopeJoint,
@@ -223,4 +225,84 @@ test("addMotor handle drives and can be retargeted", () => {
     const omegaBefore = arm.omega;
     step(world, 0.5);
     expect(Math.abs(arm.omega - omegaBefore)).toBeGreaterThan(0.1);
+});
+
+test("gear couples two hinged wheels at ratio", () => {
+    const world = makeWorld();
+    const mount = box(world, 0, 0, true);
+    const wheelA = box(world, -100, 0);
+    const wheelB = box(world, 100, 0);
+    world.addJoint(
+        new RevoluteJoint({
+            bodyA: mount,
+            bodyB: wheelA,
+            anchor: new Vec2(-100, 0),
+        }),
+    );
+    world.addJoint(
+        new RevoluteJoint({
+            bodyA: mount,
+            bodyB: wheelB,
+            anchor: new Vec2(100, 0),
+        }),
+    );
+    world.addJoint(new GearJoint({ bodyA: wheelA, bodyB: wheelB, ratio: -2 }));
+    wheelA.omega = 2;
+    step(world, 1);
+    // thetaA - 2*thetaB constant; B counter-rotates at half speed.
+    expect(wheelB.omega).toBeCloseTo(wheelA.omega / 2, 1);
+    expect(wheelA.theta - 2 * wheelB.theta).toBeCloseTo(0, 1);
+});
+
+test("gear rack and pinion", () => {
+    const world = makeWorld();
+    const mount = box(world, 0, 0, true);
+    const pinion = box(world, 0, 0);
+    const rack = box(world, 0, 100);
+    world.addJoint(
+        new RevoluteJoint({
+            bodyA: mount,
+            bodyB: pinion,
+            anchor: new Vec2(0, 0),
+        }),
+    );
+    world.addJoint(
+        new PrismaticJoint({
+            bodyA: mount,
+            bodyB: rack,
+            axis: new Vec2(1, 0),
+        }),
+    );
+    // theta + x/25 constant: pinion radius 25.
+    world.addJoint(
+        new GearJoint({
+            bodyA: pinion,
+            bodyB: rack,
+            ratio: 1 / 25,
+            axisB: new Vec2(1, 0),
+        }),
+    );
+    pinion.omega = 1;
+    step(world, 1);
+    expect(rack.vel.x).toBeCloseTo(-25 * pinion.omega, 0);
+});
+
+test("pulley: heavier side pulls lighter side up", () => {
+    const world = makeWorld();
+    const light = box(world, -100, 200);
+    const heavy = box(world, 100, 200);
+    heavy.material = { ...heavy.material, density: heavy.material.density * 4 };
+    world.addJoint(
+        new PulleyJoint({
+            bodyA: light,
+            bodyB: heavy,
+            groundAnchorA: new Vec2(-100, 0),
+            groundAnchorB: new Vec2(100, 0),
+        }),
+    );
+    step(world, 0.5);
+    expect(light.pos.y).toBeLessThan(190);
+    expect(heavy.pos.y).toBeGreaterThan(210);
+    // Rope length conserved.
+    expect(light.pos.y + heavy.pos.y).toBeCloseTo(400, 0);
 });
