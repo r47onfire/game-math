@@ -122,6 +122,10 @@ export class Fluid<T> implements WorldPlugin<T> {
     #springRest: number[] = [];
     #springBreakAt: number[] = [];
     #springsFormed = new Uint8Array(0);
+    // Neighbor pairs collected during the density pass, reused by the
+    // pressure pass so the grid is only walked twice per step, not three times.
+    #pairI: number[] = [];
+    #pairJ: number[] = [];
     #typeWasSpringy = new Uint8Array(0);
     /** Bumped whenever particle positions/count change outside a grid build. */
     #version = 0;
@@ -513,15 +517,29 @@ export class Fluid<T> implements WorldPlugin<T> {
         // Double-density relaxation.
         this.#density.fill(0, 0, this.count);
         this.#nearDensity.fill(0, 0, this.count);
+        this.#pairI.length = 0;
+        this.#pairJ.length = 0;
         this.#forEachPair((i, j, _dx, _dy, dist) => {
             const q = 1 - dist / h;
             this.#density[i]! += q * q;
             this.#density[j]! += q * q;
             this.#nearDensity[i]! += q * q * q;
             this.#nearDensity[j]! += q * q * q;
+            this.#pairI.push(i);
+            this.#pairJ.push(j);
         });
         const dtSq = dt * dt;
-        this.#forEachPair((i, j, dx, dy, dist) => {
+        for (let pIdx = 0; pIdx < this.#pairI.length; pIdx++) {
+            const i = this.#pairI[pIdx]!;
+            const j = this.#pairJ[pIdx]!;
+            let dx = this.posX[j]! - this.posX[i]!;
+            const dy = this.posY[j]! - this.posY[i]!;
+            let dist = sqrt(dx * dx + dy * dy);
+            if (dist < 1e-6) {
+                // Coincident: invent a separation direction.
+                dx = h * 0.4;
+                dist = h * 0.4;
+            }
             const q = 1 - dist / h;
             const pair = this.typeId[i]! * typeCount + this.typeId[j]!;
             const stiffness = this.#pairStiffness[pair]!;
@@ -552,7 +570,7 @@ export class Fluid<T> implements WorldPlugin<T> {
                 channel[i]! += delta;
                 channel[j]! -= delta;
             }
-        });
+        }
         this.#applySprings();
         this.#coupleBodies(world, dt);
         const invDt = 1 / dt;

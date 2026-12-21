@@ -3,7 +3,7 @@ import { SparseMatrix } from "../linearAlgebra";
 import { Component } from "./Component";
 
 export type NodeName = PropertyKey;
-export const GROUND: NodeName = 0;
+export const GROUND = 0;
 
 /**
  * Stamp context handed to components during matrix assembly. One reused
@@ -136,6 +136,7 @@ export class Circuit {
         this.#gmin = options.gmin ?? 1e-12;
         this.#maxIterations = options.maxIterations ?? 50;
         this.#theta = options.theta ?? 0.6;
+        this.voltage = this.voltage.bind(this); // So it can be passed as a value
     }
 
     add<T extends Component>(component: T): T {
@@ -160,16 +161,39 @@ export class Circuit {
     step(dt: number): void {
         const ctx = this.#ctx;
         const nodeIndex = ctx.nodeIndices;
-        nodeIndex.clear();
-        this.#nodeNames.length = 0;
         const components = this.#components;
-        for (let i = 0; i < components.length; i++) {
-            const nodes = components[i]!.getSimNodes();
-            for (let j = 0; j < nodes.length; j++) {
-                const t = nodes[j]!;
-                if (t !== GROUND && !nodeIndex.has(t)) {
-                    nodeIndex.set(t, nodeIndex.size);
-                    this.#nodeNames.push(t);
+        // Reuse last step's node numbering when the node set is unchanged
+        // (the common case); rewiring/add/remove triggers a rebuild.
+        let nodeSetSame = nodeIndex.size === this.#nodeNames.length;
+        if (nodeSetSame) {
+            let seen = 0;
+            for (let i = 0; i < components.length && nodeSetSame; i++) {
+                const nodes = components[i]!.getSimNodes();
+                for (let j = 0; j < nodes.length; j++) {
+                    const t = nodes[j]!;
+                    if (t !== GROUND && !nodeIndex.has(t)) {
+                        nodeSetSame = false;
+                        break;
+                    }
+                    seen++;
+                }
+            }
+            // Same nodes but possibly fewer: count distinct via names.
+            if (nodeSetSame && seen === 0 && nodeIndex.size > 0) {
+                nodeSetSame = false;
+            }
+        }
+        if (!nodeSetSame) {
+            nodeIndex.clear();
+            this.#nodeNames.length = 0;
+            for (let i = 0; i < components.length; i++) {
+                const nodes = components[i]!.getSimNodes();
+                for (let j = 0; j < nodes.length; j++) {
+                    const t = nodes[j]!;
+                    if (t !== GROUND && !nodeIndex.has(t)) {
+                        nodeIndex.set(t, nodeIndex.size);
+                        this.#nodeNames.push(t);
+                    }
                 }
             }
         }
@@ -232,12 +256,11 @@ export class Circuit {
         for (let i = 0; i < nodeCount; i++) {
             this.#voltages.set(this.#nodeNames[i]!, x[i]!);
         }
-        const voltage = (node: NodeName) => this.voltage(node);
         for (let i = 0; i < components.length; i++) {
             const c = components[i]!;
             const row = (c as { row?: number }).row;
             c.updateState(
-                voltage,
+                this.voltage,
                 dt,
                 row !== undefined && row >= 0 ? x[row] : undefined,
             );

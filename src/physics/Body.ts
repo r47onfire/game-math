@@ -79,6 +79,8 @@ export class Body<T> {
         this.#area = undefined;
         this.#bboxSize = undefined;
         this.#savedDensity = NaN;
+        this.#invInertiaKey = NaN;
+        this.#invMassKey = NaN;
         this.worldShape = Shape_clone(shape);
         this.bumpVersion();
     }
@@ -124,9 +126,15 @@ export class Body<T> {
         }
         return this.#mass;
     }
+    #invMassCache = 0;
+    #invMassKey = NaN;
     get invMass() {
         const mass = this.mass;
-        return mass > 0 ? 1 / mass : 0;
+        if (this.#invMassKey !== mass) {
+            this.#invMassKey = mass;
+            this.#invMassCache = mass > 0 ? 1 / mass : 0;
+        }
+        return this.#invMassCache;
     }
     get inertia() {
         if (this.isStatic) return 0;
@@ -138,10 +146,16 @@ export class Body<T> {
         // close for circles/ellipses/polygons).
         return (this.mass * Vec2_length_squared(size)) / 12;
     }
+    #invInertiaCache = 0;
+    #invInertiaKey = NaN;
     get invInertia() {
         if (this.fixedRotation) return 0;
         const inertia = this.inertia;
-        return inertia <= 0 ? 0 : 1 / inertia;
+        if (this.#invInertiaKey !== inertia) {
+            this.#invInertiaKey = inertia;
+            this.#invInertiaCache = inertia <= 0 ? 0 : 1 / inertia;
+        }
+        return this.#invInertiaCache;
     }
     /**
      * Shape transformed to world space, refreshed each step.
