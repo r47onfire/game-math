@@ -78,7 +78,7 @@ test("attribute mixing homogenizes", () => {
     const world = makeWorld();
     container(world);
     const fluid = world.addPlugin(new Fluid());
-    const dyed = fluid.registerType({ mixing: 0.2 });
+    const dyed = fluid.registerType({ mixing: [0.2] });
     fluid.fillRect(50, 250, 150, 140, 12, dyed, 0);
     fluid.fillRect(200, 250, 150, 140, 12, dyed, 1);
     const variance = () => {
@@ -153,8 +153,8 @@ test("oil floats on water and does not mix", () => {
     const world = makeWorld();
     container(world);
     const fluid = world.addPlugin(new Fluid());
-    const oil = fluid.registerType({ restDensity: 0.2, mixing: 0 });
-    const water = fluid.registerType({ restDensity: 0.7, mixing: 0.2 });
+    const oil = fluid.registerType({ restDensity: 0.2, mixing: [0] });
+    const water = fluid.registerType({ restDensity: 0.7, mixing: [0.2] });
     // Oil layer on top of water: stratification holds, no mixing.
     const oilStart = fluid.count;
     fluid.fillRect(50, 220, 300, 60, 12, oil, 1);
@@ -281,4 +281,47 @@ test("breakStretch springs snap when pulled apart", () => {
     fluid.posX[fluid.count - 1]! += 500;
     step(world, 0.1);
     expect(fluid.springCount).toBeLessThan(before);
+});
+
+test("grain: springs break across the grain, not along it", () => {
+    const world = makeWorld();
+    const fluid = world.addPlugin(new Fluid());
+    const wood = fluid.registerType({
+        springStiffness: 1,
+        breakStretch: Infinity,
+        grainAngle: 0,
+        breakStretchAcross: 0.2,
+    });
+    fluid.fillRect(0, 0, 36, 36, 12, wood);
+    step(world, 0.1);
+    const before = fluid.springCount;
+    expect(before).toBeGreaterThan(0);
+    // Pull top row up: vertical/diagonal springs stretch and snap,
+    // horizontal (along-grain) springs survive.
+    let minY = Infinity;
+    for (let i = 0; i < fluid.count; i++) minY = Math.min(minY, fluid.posY[i]!);
+    for (let i = 0; i < fluid.count; i++) {
+        if (fluid.posY[i]! < minY + 6) fluid.posY[i]! -= 30;
+    }
+    step(world, 0.1);
+    expect(fluid.springCount).toBeLessThan(before);
+    expect(fluid.springCount).toBeGreaterThan(0);
+});
+
+test("two attribute channels mix at independent rates", () => {
+    const world = makeWorld();
+    const fluid = world.addPlugin(new Fluid({ attributeCount: 2 }));
+    const dye = fluid.registerType({ mixing: [0.5, 0] });
+    fluid.fillRect(0, 0, 60, 60, 12, dye, [1, 1]);
+    const plain = fluid.registerType({ mixing: [0.5, 0] });
+    fluid.fillRect(60, 0, 60, 60, 12, plain, [0, 0]);
+    step(world, 2);
+    let ch0 = 0,
+        ch1 = 0;
+    for (let i = 0; i < fluid.count; i++) {
+        ch0 = Math.max(ch0, Math.abs(fluid.attributes[0]![i]! - 0.5));
+        ch1 = Math.max(ch1, fluid.attributes[1]![i]!);
+    }
+    expect(ch0).toBeLessThan(0.5); // channel 0 homogenized toward mean
+    expect(ch1).toBe(1); // channel 1 never mixed
 });

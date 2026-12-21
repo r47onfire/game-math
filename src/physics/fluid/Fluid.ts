@@ -1,4 +1,5 @@
 import { floor, max, min, sqrt } from "lib0/math";
+import { cos, sin } from "../../common";
 import { collideToManifold } from "../../geometry/narrowphase";
 import { Circle } from "../../geometry/shape";
 import { szudzikPairSigned } from "../../hash";
@@ -19,12 +20,6 @@ export interface FluidType {
     /** Mass per particle for body coupling impulses. @default 1 */
     particleMass?: number;
     /**
-     * Attribute mixing rate with other types, 0..1 per step. Pair rate is the
-     * min of the two types, so one immiscible side (oil) blocks mixing with
-     * everything. @default 0
-     */
-    mixing?: number;
-    /**
      * Spring stiffness 0..1 for jelly/dough: fraction of spring length error
      * corrected per step (position-based, so 1 -- or Infinity -- is a rigid
      * distance constraint and stays stable, unlike a force spring). Springs
@@ -37,6 +32,22 @@ export interface FluidType {
     yieldRatio?: number;
     /** Stretch ratio at which springs snap (splintering). @default Infinity */
     breakStretch?: number;
+    /**
+     * Grain direction (radians) for anisotropic breaking: springs aligned with
+     * the grain use breakStretch, springs across it use breakStretchAcross,
+     * interpolated by cos^2 of the angle between the spring (at formation) and
+     * the grain. Wood: strong along, weak across.
+     */
+    grainAngle?: number;
+    /** Break stretch across the grain. @default breakStretch */
+    breakStretchAcross?: number;
+    /**
+     * Per-attribute-channel mixing rates. Pair rate is the min of the two
+     * types, so one immiscible side (oil) blocks mixing with everything.
+     *
+     * @default 0 for all
+     */
+    mixing?: number[];
 }
 
 interface ResolvedFluidType {
@@ -46,16 +57,20 @@ interface ResolvedFluidType {
     viscosity: number;
     viscosityQuadratic: number;
     particleMass: number;
-    mixing: number;
     springStiffness: number;
     plasticity: number;
     yieldRatio: number;
     breakStretch: number;
+    grainAngle: number;
+    breakStretchAcross: number;
+    mixing: number[];
 }
 
 export interface FluidOptions {
     /** Interaction radius h, pixels. @default 20 */
     radius?: number;
+    /** Attribute channels per particle (e.g. 2 dyes). @default 1 */
+    attributeCount?: number;
 }
 
 /**
@@ -88,8 +103,14 @@ export class Fluid<T> implements WorldPlugin<T> {
     velX = new Float64Array(0);
     velY = new Float64Array(0);
     typeId = new Uint16Array(0);
-    /** Attribute channel (e.g. dye concentration), mixed between neighbors. */
-    attribute = new Float64Array(0);
+    /**
+     * Attribute channels (e.g. dye concentrations), one SoA array per channel,
+     * mixed between neighbors. `attribute` is channel 0.
+     */
+    attributes: Float64Array[] = [];
+    get attribute() {
+        return this.attributes[0]!;
+    }
     #prevX = new Float64Array(0);
     #prevY = new Float64Array(0);
     #density = new Float64Array(0);
@@ -99,7 +120,9 @@ export class Fluid<T> implements WorldPlugin<T> {
     #springI: number[] = [];
     #springJ: number[] = [];
     #springRest: number[] = [];
-    #springsFormedFor = 0;
+    #springBreakAt: number[] = [];
+    #springsFormed = new Uint8Array(0);
+    #typeWasSpringy = new Uint8Array(0);
     /** Bumped whenever particle positions/count change outside a grid build. */
     #version = 0;
     #gridVersion = -1;
@@ -110,6 +133,10 @@ export class Fluid<T> implements WorldPlugin<T> {
 
     constructor(options: FluidOptions = {}) {
         this.radius = options.radius ?? 20;
+        const channels = max(0, options.attributeCount ?? 1);
+        for (let c = 0; c < channels; c++) {
+            this.attributes.push(new Float64Array(0));
+        }
         this.registerType({});
     }
 
@@ -122,11 +149,14 @@ export class Fluid<T> implements WorldPlugin<T> {
             viscosity: type.viscosity ?? 0.05,
             viscosityQuadratic: type.viscosityQuadratic ?? 0.1,
             particleMass: type.particleMass ?? 1,
-            mixing: type.mixing ?? 0,
             springStiffness: type.springStiffness ?? 0,
             plasticity: type.plasticity ?? 0,
             yieldRatio: type.yieldRatio ?? 0.1,
             breakStretch: type.breakStretch ?? Infinity,
+            grainAngle: type.grainAngle ?? 0,
+            breakStretchAcross:
+                type.breakStretchAcross ?? type.breakStretch ?? Infinity,
+            mixing: type.mixing ?? [],
         };
         const id = this.types.length;
         this.types.push(resolved);
@@ -164,12 +194,18 @@ export class Fluid<T> implements WorldPlugin<T> {
                         ? (2 * ta.viscosityQuadratic * tb.viscosityQuadratic) /
                           (ta.viscosityQuadratic + tb.viscosityQuadratic)
                         : 0;
-                this.#pairMixing[i] = Math.min(ta.mixing, tb.mixing);
+                // TODO: per-attribute mix rates
+                // this.#pairMixing[i] = min(ta.mixing, tb.mixing);
             }
         }
     }
 
-    addParticle(x: number, y: number, type = 0, attribute = 0) {
+    addParticle(
+        x: number,
+        y: number,
+        type = 0,
+        attribute: number | number[] = 0,
+    ) {
         if (type < 0 || type >= this.types.length) {
             throw new RangeError(
                 `fluid type ${type} not registered (${this.types.length} types)`,
@@ -182,7 +218,15 @@ export class Fluid<T> implements WorldPlugin<T> {
         this.velX[i] = 0;
         this.velY[i] = 0;
         this.typeId[i] = type;
-        this.attribute[i] = attribute;
+        this.#springsFormed[i] = 0;
+        for (let c = 0; c < this.attributes.length; c++) {
+            this.attributes[c]![i] =
+                typeof attribute === "number"
+                    ? c === 0
+                        ? attribute
+                        : 0
+                    : (attribute[c] ?? 0);
+        }
         this.#version++;
         return i;
     }
@@ -200,7 +244,10 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.velX[i] = this.velX[last]!;
             this.velY[i] = this.velY[last]!;
             this.typeId[i] = this.typeId[last]!;
-            this.attribute[i] = this.attribute[last]!;
+            for (let c = 0; c < this.attributes.length; c++) {
+                this.attributes[c]![i] = this.attributes[c]![last]!;
+            }
+            this.#springsFormed[i] = this.#springsFormed[last]!;
         }
         for (let sIdx = this.#springI.length - 1; sIdx >= 0; sIdx--) {
             if (this.#springI[sIdx] === i || this.#springJ[sIdx] === i) {
@@ -208,16 +255,15 @@ export class Fluid<T> implements WorldPlugin<T> {
                 this.#springI[sIdx] = this.#springI[end]!;
                 this.#springJ[sIdx] = this.#springJ[end]!;
                 this.#springRest[sIdx] = this.#springRest[end]!;
+                this.#springBreakAt[sIdx] = this.#springBreakAt[end]!;
                 this.#springI.length = end;
                 this.#springJ.length = end;
                 this.#springRest.length = end;
+                this.#springBreakAt.length = end;
             } else {
                 if (this.#springI[sIdx] === last) this.#springI[sIdx] = i;
                 if (this.#springJ[sIdx] === last) this.#springJ[sIdx] = i;
             }
-        }
-        if (this.#springsFormedFor > this.count) {
-            this.#springsFormedFor = this.count;
         }
         this.#version++;
     }
@@ -317,7 +363,7 @@ export class Fluid<T> implements WorldPlugin<T> {
         height: number,
         spacing: number,
         type = 0,
-        attribute = 0,
+        attribute: number | number[] = 0,
     ) {
         let added = 0;
         for (let py = y; py < y + height; py += spacing) {
@@ -343,7 +389,12 @@ export class Fluid<T> implements WorldPlugin<T> {
         const typeId = new Uint16Array(next);
         typeId.set(this.typeId);
         this.typeId = typeId;
-        this.attribute = grow(this.attribute);
+        for (let c = 0; c < this.attributes.length; c++) {
+            this.attributes[c] = grow(this.attributes[c]!);
+        }
+        const formed = new Uint8Array(next);
+        formed.set(this.#springsFormed);
+        this.#springsFormed = formed;
         this.#prevX = grow(this.#prevX);
         this.#prevY = grow(this.#prevY);
         this.#density = grow(this.#density);
@@ -352,6 +403,7 @@ export class Fluid<T> implements WorldPlugin<T> {
     }
 
     #buildGrid() {
+        this.#version &= 0x3fffffff;
         this.#gridVersion = this.#version;
         this.#grid.clear();
         const inv = 1 / this.radius;
@@ -415,6 +467,7 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.velY[i]! += world.gravity.y * dt;
         }
         this.#buildGrid();
+        this.#formSprings();
         // Pairwise viscosity (Clavet).
         this.#forEachPair((i, j, dx, dy, dist) => {
             const pair = this.typeId[i]! * typeCount + this.typeId[j]!;
@@ -478,12 +531,19 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.posY[i]! -= uy;
             this.posX[j]! += ux;
             this.posY[j]! += uy;
-            const mixing = this.#pairMixing[pair]!;
-            if (mixing > 0) {
-                const delta =
-                    (this.attribute[j]! - this.attribute[i]!) * mixing * q;
-                this.attribute[i]! += delta;
-                this.attribute[j]! -= delta;
+            for (let c = 0; c < this.attributes.length; c++) {
+                const rateA =
+                    this.types[this.typeId[i]!]!.mixing?.[c] ??
+                    this.#pairMixing[pair]!;
+                const rateB =
+                    this.types[this.typeId[j]!]!.mixing?.[c] ??
+                    this.#pairMixing[pair]!;
+                const mixing = Math.min(rateA, rateB);
+                if (mixing <= 0) continue;
+                const channel = this.attributes[c]!;
+                const delta = (channel[j]! - channel[i]!) * mixing * q;
+                channel[i]! += delta;
+                channel[j]! -= delta;
             }
         });
         this.#applySprings();
@@ -496,20 +556,54 @@ export class Fluid<T> implements WorldPlugin<T> {
         this.#version++;
     }
 
-    #applySprings() {
-        // Form springs for newly spawned springy particles.
-        if (this.#springsFormedFor < this.count) {
-            const from = this.#springsFormedFor;
-            this.#forEachPair((i, j, _dx, _dy, dist) => {
-                if (j < from) return;
-                if (this.typeId[i] !== this.typeId[j]) return;
-                if (this.types[this.typeId[i]!]!.springStiffness <= 0) return;
-                this.#springI.push(i);
-                this.#springJ.push(j);
-                this.#springRest.push(dist);
-            });
-            this.#springsFormedFor = this.count;
+    #formSprings() {
+        // Live type mutation: a type becoming springy unmarks its
+        // particles so springs form this step.
+        if (this.#typeWasSpringy.length < this.types.length) {
+            const n = new Uint8Array(this.types.length);
+            n.set(this.#typeWasSpringy);
+            this.#typeWasSpringy = n;
         }
+        for (let t = 0; t < this.types.length; t++) {
+            const springy = this.types[t]!.springStiffness > 0;
+            if (springy && !this.#typeWasSpringy[t]) {
+                for (let i = 0; i < this.count; i++) {
+                    if (this.typeId[i] === t) this.#springsFormed[i] = 0;
+                }
+            }
+            this.#typeWasSpringy[t] = springy ? 1 : 0;
+        }
+        let anyUnformed = false;
+        for (let i = 0; i < this.count; i++) {
+            if (!this.#springsFormed[i]) {
+                anyUnformed = true;
+                break;
+            }
+        }
+        if (!anyUnformed) return;
+        this.#forEachPair((i, j, dx, dy, dist) => {
+            if (this.#springsFormed[i] && this.#springsFormed[j]) return;
+            if (this.typeId[i] !== this.typeId[j]) return;
+            if (!(this.types[this.typeId[i]!]!.springStiffness > 0)) return;
+            this.#springI.push(i);
+            this.#springJ.push(j);
+            this.#springRest.push(dist);
+            // Break threshold frozen per-spring at formation, from the
+            // spring's angle to the grain then -- bulk rotation of the
+            // piece afterwards cannot change which springs are weak.
+            const type = this.types[this.typeId[i]!]!;
+            const cos_ =
+                (dx * cos(type.grainAngle) + dy * sin(type.grainAngle)) / dist;
+            const cosSq = cos_ * cos_;
+            const compliance =
+                (1 - cosSq) / type.breakStretchAcross +
+                cosSq / type.breakStretch;
+            this.#springBreakAt.push(1 / compliance);
+        });
+        for (let i = 0; i < this.count; i++) this.#springsFormed[i] = 1;
+    }
+
+    #applySprings() {
         for (let sIdx = this.#springI.length - 1; sIdx >= 0; sIdx--) {
             const i = this.#springI[sIdx]!;
             const j = this.#springJ[sIdx]!;
@@ -519,21 +613,29 @@ export class Fluid<T> implements WorldPlugin<T> {
             const dist = sqrt(dx * dx + dy * dy) || 1e-9;
             const rest = this.#springRest[sIdx]!;
             const stretch = dist / rest - 1;
-            if (stretch > type.breakStretch) {
+            const breakAt = this.#springBreakAt[sIdx]!;
+            if (stretch > breakAt) {
                 const end = this.#springI.length - 1;
                 this.#springI[sIdx] = this.#springI[end]!;
                 this.#springJ[sIdx] = this.#springJ[end]!;
                 this.#springRest[sIdx] = this.#springRest[end]!;
+                this.#springBreakAt[sIdx] = this.#springBreakAt[end]!;
                 this.#springI.length = end;
                 this.#springJ.length = end;
                 this.#springRest.length = end;
+                this.#springBreakAt.length = end;
                 continue;
             }
-            if (type.plasticity > 0 && stretch > type.yieldRatio) {
-                this.#springRest[sIdx] = rest + (dist - rest) * type.plasticity;
+            const stiffness =
+                type.springStiffness > 0 ? min(1, type.springStiffness) : 0;
+            if (stiffness === 0) continue;
+            let targetRest = rest;
+            const plasticity = Math.max(0, min(1, type.plasticity || 0));
+            if (plasticity > 0 && Math.abs(stretch) > type.yieldRatio) {
+                targetRest = rest + (dist - rest) * plasticity;
+                this.#springRest[sIdx] = targetRest;
             }
-            const stiffness = min(1, type.springStiffness);
-            const correction = ((dist - rest) / dist) * stiffness * 0.5;
+            const correction = ((dist - targetRest) / dist) * stiffness * 0.5;
             this.posX[i]! += dx * correction;
             this.posY[i]! += dy * correction;
             this.posX[j]! -= dx * correction;
