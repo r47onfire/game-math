@@ -21,6 +21,8 @@ export abstract class Component {
         _voltage: (node: NodeName) => number,
         _branchCurrent?: number,
     ): void {}
+    /** @internal Called when removed from a circuit; unregister hooks. */
+    onRemove(): void {}
     /** @internal Row for internal voltage source */
     get row() {
         return -1;

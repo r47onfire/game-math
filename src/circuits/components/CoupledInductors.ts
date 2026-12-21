@@ -5,57 +5,17 @@ import { Component } from "../Component";
 import { Inductor } from "./Inductor";
 
 /**
- * Pairwise coupling between two Inductors: v1 = L1 di1/dt + M di2/dt with M = k
- * sqrt(L1 L2). Couplings compose: an inductor may appear in many pairs, and the
- * connected group (found by graph walk at stamp time) is stamped as one coupled
- * system, so adding a pair never breaks existing ones and no monolithic group
- * needs to be declared up front. coupling is mutable, so proximity systems can
- * update k as inductors move. |k| is clamped below 1; negative k reverses the
- * dot convention. The coupling matrix of a group must be positive-semidefinite
- * to be physical. If you couple an inductor to itself, or the same pair of
- * inductors twice, the simulation will explode, so don't do that.
+ * Shared companion model for a group of inductors (a lone inductor is a group
+ * of one): v = L di/dt, theta method, stamped as G = theta_dt_L^-1 plus history
+ * current sources.
+ *
+ * @internal
  */
-export class CoupledInductors extends Component {
-    constructor(
-        public inductor1: Inductor,
-        public inductor2: Inductor,
-        public coupling = 0.999,
-    ) {
-        super();
-        inductor1.couplings.push(this);
-        inductor2.couplings.push(this);
-    }
-    /** The other inductor of the pair. */
-    other(inductor: Inductor) {
-        return inductor === this.inductor1 ? this.inductor2 : this.inductor1;
-    }
-    getSimNodes() {
-        return [
-            this.inductor1.idealNodeA,
-            this.inductor1.b,
-            this.inductor2.idealNodeA,
-            this.inductor2.b,
-        ];
-    }
-    /** Connected group containing this pair, in deterministic order. */
-    #group(): Inductor[] {
-        const group: Inductor[] = [];
-        const stack = [this.inductor1];
-        while (stack.length > 0) {
-            const ind = stack.pop()!;
-            if (group.indexOf(ind) >= 0) continue;
-            group.push(ind);
-            for (let i = 0; i < ind.couplings.length; i++) {
-                stack.push(ind.couplings[i]!.other(ind));
-            }
-        }
-        return group;
-    }
-    stamp(ctx: StampContext) {
-        const group = this.#group();
-        // Only the pair touching the group's first inductor stamps the
-        // whole group; other pairs in the group skip.
-        if (group[0]!.couplings[0] !== this) return;
+export class InductorGroup {
+    #group: Inductor[] = [];
+    #g = new Float64Array(0);
+    #hist = 0;
+    stamp(ctx: StampContext, group: Inductor[]) {
         const n = group.length;
         const a = new Float64Array(n * 2 * n);
         for (let i = 0; i < n; i++) {
@@ -67,6 +27,7 @@ export class CoupledInductors extends Component {
             for (let c = 0; c < ind.couplings.length; c++) {
                 const pair = ind.couplings[c]!;
                 const j = group.indexOf(pair.other(ind));
+                if (j < 0 || j === i) continue;
                 const k = clamp(pair.coupling, -0.999999, 0.999999);
                 a[i * 2 * n + j] =
                     k *
@@ -101,10 +62,9 @@ export class CoupledInductors extends Component {
             }
         }
         const scale = ctx.theta * ctx.dt;
-        const hist = (1 - ctx.theta) / ctx.theta;
-        this.#groupCache = group;
-        this.#g = new Float64Array(n * n);
-        this.#hist = hist;
+        this.#hist = (1 - ctx.theta) / ctx.theta;
+        this.#group = group;
+        if (this.#g.length < n * n) this.#g = new Float64Array(n * n);
         for (let i = 0; i < n; i++) {
             const piv = a[i * 2 * n + i]!;
             for (let j = 0; j < n; j++) {
@@ -125,18 +85,15 @@ export class CoupledInductors extends Component {
                 ctx.matrixEntry(ia, jb, -g);
                 ctx.matrixEntry(ib, ja, -g);
                 ctx.matrixEntry(ib, jb, g);
-                history += hist * g * indJ.prevVoltage;
+                history += this.#hist * g * indJ.prevVoltage;
             }
             ctx.currentSource(indI.idealNodeA, indI.b, history);
         }
     }
-    #groupCache: Inductor[] = [];
-    #g = new Float64Array(0);
-    #hist = 0;
-    updateState(voltage: (n: NodeName) => number) {
-        if (this.#groupCache.length === 0) return;
-        const group = this.#groupCache;
+    update(voltage: (n: NodeName) => number) {
+        const group = this.#group;
         const n = group.length;
+        if (n === 0) return;
         const voltages = new Float64Array(n);
         for (let i = 0; i < n; i++) {
             voltages[i] = voltage(group[i]!.idealNodeA) - voltage(group[i]!.b);
@@ -153,6 +110,75 @@ export class CoupledInductors extends Component {
         for (let i = 0; i < n; i++) {
             group[i]!.prevVoltage = voltages[i]!;
         }
-        this.#groupCache = [];
+        this.#group = [];
+    }
+}
+
+/**
+ * Pairwise coupling between two Inductors: v1 = L1 di1/dt + M di2/dt with M = k
+ * sqrt(L1 L2). Couplings compose: an inductor may appear in many pairs, and the
+ * connected group (found by graph walk at stamp time) is stamped as one coupled
+ * system. coupling is mutable for proximity systems. |k| is clamped below 1;
+ * negative k reverses the dot. Coupling an inductor to itself is a no-op, and
+ * coupling the same pair twice forwards to the existing pair instead of
+ * double-registering. Removing this component unregisters the coupling.
+ */
+export class CoupledInductors extends Component {
+    #model = new InductorGroup();
+    constructor(
+        public inductor1: Inductor,
+        public inductor2: Inductor,
+        public coupling = 0.999,
+    ) {
+        super();
+        if (inductor1 === inductor2) {
+            throw new Error("Cannot couple an inductor to itself.");
+        }
+        for (let i = 0; i < inductor1.couplings.length; i++) {
+            const existing = inductor1.couplings[i]!;
+            if (existing.other(inductor1) === inductor2) {
+                throw new Error("Already coupled those 2 inductors.");
+            }
+        }
+        inductor1.couplings.push(this);
+        inductor2.couplings.push(this);
+    }
+    onRemove() {
+        for (const ind of [this.inductor1, this.inductor2]) {
+            const i = ind.couplings.indexOf(this);
+            if (i >= 0) ind.couplings.splice(i, 1);
+        }
+    }
+    other(inductor: Inductor) {
+        return inductor === this.inductor1 ? this.inductor2 : this.inductor1;
+    }
+    getSimNodes() {
+        return [
+            this.inductor1.idealNodeA,
+            this.inductor1.b,
+            this.inductor2.idealNodeA,
+            this.inductor2.b,
+        ];
+    }
+    #group(): Inductor[] {
+        const group: Inductor[] = [];
+        const stack = [this.inductor1];
+        while (stack.length > 0) {
+            const ind = stack.pop()!;
+            if (group.indexOf(ind) >= 0) continue;
+            group.push(ind);
+            for (let i = 0; i < ind.couplings.length; i++) {
+                stack.push(ind.couplings[i]!.other(ind));
+            }
+        }
+        return group;
+    }
+    stamp(ctx: StampContext) {
+        const group = this.#group();
+        if (group[0]!.couplings[0] !== this) return;
+        this.#model.stamp(ctx, group);
+    }
+    updateState(voltage: (n: NodeName) => number) {
+        this.#model.update(voltage);
     }
 }

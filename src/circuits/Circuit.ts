@@ -145,7 +145,10 @@ export class Circuit {
 
     remove(component: Component): void {
         const i = this.#components.indexOf(component);
-        if (i >= 0) this.#components.splice(i, 1);
+        if (i >= 0) {
+            this.#components.splice(i, 1);
+            component.onRemove();
+        }
     }
 
     voltage(node: NodeName): number {

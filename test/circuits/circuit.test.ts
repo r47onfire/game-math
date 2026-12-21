@@ -25,6 +25,11 @@ import {
     CoupledInductors,
 } from "../../src/circuits";
 import { Color_fromWavelengthNm } from "../../src";
+import { CircuitPlugin, DCMotor } from "../../src/circuits";
+import { BVHTree } from "../../src/geometry/broadphase";
+import { Circle } from "../../src/geometry/shape";
+import { Vec2 } from "../../src/linearAlgebra";
+import { Body, RevoluteJoint, World } from "../../src/physics";
 
 test("voltage divider", () => {
     const c = new Circuit();
@@ -398,4 +403,60 @@ test("diode Vf drops with temperature; LED blue-shifts when cold", () => {
     expect(coldLed.brightness).toBeGreaterThan(0.5);
     expect(5 - c.voltage("mid")).toBeGreaterThan(2.0);
     expect(5 - c.voltage("mid")).toBeLessThan(2.4);
+});
+
+test("self/duplicate coupling are safe; removal unregisters", () => {
+    const c = new Circuit();
+    const src = c.add(new VoltageSource(GROUND, "in", 5));
+    const l1 = c.add(new Inductor("in", GROUND, 1e-3));
+    const l2 = c.add(new Inductor("out", GROUND, 4e-3));
+    expect(() => new CoupledInductors(l1, l1, 0.999)).toThrow();
+    const pair = c.add(new CoupledInductors(l1, l2, 0.99));
+    expect(() => new CoupledInductors(l2, l1, 0.99)).toThrow();
+    c.add(new Resistor("out", GROUND, 1000));
+    for (let i = 0; i < 100; i++) c.step(1e-5);
+    expect(c.voltage("out")).toBeFinite();
+    expect(l1.couplings.length).toBe(1);
+    c.remove(pair);
+    expect(l1.couplings.length).toBe(0);
+    expect(l2.couplings.length).toBe(0);
+    src.volts = 0;
+    for (let i = 0; i < 100; i++) c.step(1e-5);
+    expect(l1.current).toBeFinite();
+});
+
+test("DC motor is bidirectional: spinning joint generates voltage", () => {
+    const world = new World<unknown>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+        gravity: new Vec2(0, 0),
+    });
+    const frame = world.addBody(
+        new Body(new Circle(new Vec2(0, 0), 10), {
+            pos: new Vec2(0, 0),
+            isStatic: true,
+        }),
+    );
+    const wheel = world.addBody(
+        new Body(new Circle(new Vec2(0, 0), 50), { pos: new Vec2(0, 0) }),
+    );
+    const joint = world.addJoint(
+        new RevoluteJoint({
+            bodyA: frame,
+            bodyB: wheel,
+            anchor: new Vec2(0, 0),
+        }),
+    );
+    // Kick wheel to start.
+    wheel.omega = 20;
+    const c = new Circuit();
+    const motor = c.add(new DCMotor("gen", GROUND, joint, 5, 1e7, 0.5));
+    c.add(new Resistor("gen", GROUND, 1000));
+    world.addPlugin(new CircuitPlugin(c, 4));
+    for (let i = 0; i < 10; i++) world.step(1 / 50);
+    // Back-EMF ke*omega = 10V open-circuit-ish across 1k load.
+    expect(c.voltage("gen")).toBeGreaterThan(5);
+    // Generating current brakes the wheel.
+    expect(wheel.omega).toBeLessThan(20);
+    expect(motor.current).toBeLessThan(0);
 });

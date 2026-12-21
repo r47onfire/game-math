@@ -19,9 +19,11 @@ export class DCMotor<T> extends TwoTerminal {
         a: NodeName,
         b: NodeName,
         public joint: Joint<T> | undefined,
-        public windingResistance = 5,
-        public torqueConstant = 0.1,
-        public backEmfConstant = 0.1,
+        public windingR = 5,
+        /** Torque constant */
+        public kT = 0.1,
+        /** Back-EMF constant */
+        public kE = 0.1,
         parasitics: Parasitics = {},
     ) {
         super(a, b, { esr: 0.01, esl: 1e-3, ...parasitics });
@@ -30,9 +32,9 @@ export class DCMotor<T> extends TwoTerminal {
         return this.joint ? this.joint.bodyB.omega - this.joint.bodyA.omega : 0;
     }
     protected stampIdeal(ctx: StampContext, a: NodeName, b: NodeName) {
-        const g = 1 / max(this.windingResistance, 1e-12);
+        const g = 1 / max(this.windingR, 1e-12);
         ctx.conductance(a, b, g);
-        ctx.currentSource(a, b, -this.backEmfConstant * this.#omegaRel() * g);
+        ctx.currentSource(a, b, -this.kE * this.#omegaRel() * g);
     }
     protected updateIdealState(
         voltage: (n: NodeName) => number,
@@ -41,18 +43,16 @@ export class DCMotor<T> extends TwoTerminal {
         b: NodeName,
     ) {
         this.current =
-            (voltage(a) -
-                voltage(b) -
-                this.backEmfConstant * this.#omegaRel()) /
-            max(this.windingResistance, 1e-12);
+            (voltage(a) - voltage(b) - this.kE * this.#omegaRel()) /
+            max(this.windingR, 1e-12);
         if (this.joint) {
-            const impulse = this.torqueConstant * this.current * dt;
+            const impulse = this.torque * dt;
             this.joint.bodyB.omega += impulse * this.joint.bodyB.invInertia;
             this.joint.bodyA.omega -= impulse * this.joint.bodyA.invInertia;
         }
     }
     /** Torque the motor is currently producing. */
     get torque() {
-        return this.torqueConstant * this.current;
+        return this.kT * this.current;
     }
 }
