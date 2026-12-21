@@ -173,7 +173,7 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.#pairNearStiffness = new Float64Array(len);
             this.#pairViscosity = new Float64Array(len);
             this.#pairViscosityQuadratic = new Float64Array(len);
-            this.#pairMixing = new Float64Array(len);
+            this.#pairMixing = new Float64Array(len * this.attributes.length);
         }
         for (let a = 0; a < n; a++) {
             for (let b = 0; b < n; b++) {
@@ -194,8 +194,12 @@ export class Fluid<T> implements WorldPlugin<T> {
                         ? (2 * ta.viscosityQuadratic * tb.viscosityQuadratic) /
                           (ta.viscosityQuadratic + tb.viscosityQuadratic)
                         : 0;
-                // TODO: per-attribute mix rates
-                // this.#pairMixing[i] = min(ta.mixing, tb.mixing);
+                for (let c = 0; c < this.attributes.length; c++) {
+                    this.#pairMixing[i * this.attributes.length + c] = min(
+                        ta.mixing[c] ?? 0,
+                        tb.mixing[c] ?? 0,
+                    );
+                }
             }
         }
     }
@@ -532,13 +536,8 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.posX[j]! += ux;
             this.posY[j]! += uy;
             for (let c = 0; c < this.attributes.length; c++) {
-                const rateA =
-                    this.types[this.typeId[i]!]!.mixing?.[c] ??
-                    this.#pairMixing[pair]!;
-                const rateB =
-                    this.types[this.typeId[j]!]!.mixing?.[c] ??
-                    this.#pairMixing[pair]!;
-                const mixing = Math.min(rateA, rateB);
+                const mixing =
+                    this.#pairMixing[pair * this.attributes.length + c]!;
                 if (mixing <= 0) continue;
                 const channel = this.attributes[c]!;
                 const delta = (channel[j]! - channel[i]!) * mixing * q;

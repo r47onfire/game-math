@@ -303,9 +303,35 @@ test("grain: springs break across the grain, not along it", () => {
     for (let i = 0; i < fluid.count; i++) {
         if (fluid.posY[i]! < minY + 6) fluid.posY[i]! -= 30;
     }
+    const topRow: number[] = [];
+    for (let i = 0; i < fluid.count; i++) {
+        if (fluid.posY[i]! < minY - 20) topRow.push(i);
+    }
+    expect(topRow.length).toBe(3);
     step(world, 0.1);
     expect(fluid.springCount).toBeLessThan(before);
     expect(fluid.springCount).toBeGreaterThan(0);
+    // How it broke: the top row split off as one splinter (its
+    // along-grain springs intact, so it stays a coherent strip) and
+    // separated from the block below, instead of shattering.
+    let stripMinX = Infinity,
+        stripMaxX = -Infinity;
+    let stripMinY = Infinity,
+        stripMaxY = -Infinity;
+    for (const i of topRow) {
+        stripMinX = Math.min(stripMinX, fluid.posX[i]!);
+        stripMaxX = Math.max(stripMaxX, fluid.posX[i]!);
+        stripMinY = Math.min(stripMinY, fluid.posY[i]!);
+        stripMaxY = Math.max(stripMaxY, fluid.posY[i]!);
+    }
+    expect(stripMaxX - stripMinX).toBeCloseTo(24, 0);
+    expect(stripMaxY - stripMinY).toBeLessThan(6);
+    let blockMinY = Infinity;
+    for (let i = 0; i < fluid.count; i++) {
+        if (!topRow.includes(i))
+            blockMinY = Math.min(blockMinY, fluid.posY[i]!);
+    }
+    expect(blockMinY - stripMaxY).toBeGreaterThan(12);
 });
 
 test("two attribute channels mix at independent rates", () => {
