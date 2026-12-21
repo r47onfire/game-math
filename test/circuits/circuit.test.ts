@@ -346,3 +346,14 @@ test("three inductors coupled pairwise compose into one group", () => {
     expect(peak3).toBeGreaterThan(2.5);
     expect(peak3).toBeLessThan(3.5);
 });
+
+test("LED as photodiode: light generates reverse current", () => {
+    const c = new Circuit();
+    const led = c.add(new LED("sense", GROUND, 2, 1e-3));
+    c.add(new Resistor("sense", GROUND, 1000));
+    led.light = 1;
+    for (let i = 0; i < 20; i++) c.step(1e-4);
+    // Photovoltaic: anode goes positive across the 1k load (~1mA * 1k).
+    expect(c.voltage("sense")).toBeGreaterThan(0.5);
+    expect(led.brightness).toBeLessThan(0.01);
+});

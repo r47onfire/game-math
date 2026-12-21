@@ -10,7 +10,6 @@ export * from "./MOSFET";
 export * from "./Multiplier";
 export * from "./NonlinearComponent";
 export * from "./OpAmp";
-export * from "./Photodiode";
 export * from "./Resistor";
 export * from "./TwoTerminal";
 export * from "./VCCS";
