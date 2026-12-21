@@ -38,9 +38,6 @@ export abstract class TwoTerminal extends Component {
     /** Parallel leakage conductance, mhos. */
     leakage: number;
     #id = componentCount++;
-    #nodeA: NodeName;
-    #nodeB: NodeName;
-    #nodeMid: NodeName;
     #eslCurrent = 0;
     #eslVoltage = 0;
     #epcVoltage = 0;
@@ -56,15 +53,24 @@ export abstract class TwoTerminal extends Component {
         this.esl = parasitics.esl ?? 0;
         this.epc = parasitics.epc ?? 0;
         this.leakage = parasitics.leakage ?? 0;
-        this.#nodeA = this.esr > 0 || this.esl > 0 ? `comp#${this.#id}a` : a;
-        this.#nodeMid = this.esl > 0 ? `comp#${this.#id}m` : a;
-        this.#nodeB = b;
+    }
+
+    // Internal nodes are derived from the current terminals/parasitics, not
+    // frozen at construction, so rewiring a/b or tweaking esr/esl between
+    // steps takes effect instead of silently keeping the old topology.
+    #nodeA(): NodeName {
+        return this.esr > 0 || this.esl > 0 ? Symbol(`comp#${this.#id}a`) : this.a;
+    }
+    #nodeMid(): NodeName {
+        return this.esl > 0 ? Symbol(`comp#${this.#id}m`) : this.a;
     }
 
     getSimNodes() {
         const nodes = [this.a, this.b];
-        if (this.#nodeA !== this.a) nodes.push(this.#nodeA);
-        if (this.#nodeMid !== this.a) nodes.push(this.#nodeMid);
+        const nodeA = this.#nodeA();
+        const nodeMid = this.#nodeMid();
+        if (nodeA !== this.a) nodes.push(nodeA);
+        if (nodeMid !== this.a) nodes.push(nodeMid);
         return nodes;
     }
 
@@ -76,46 +82,50 @@ export abstract class TwoTerminal extends Component {
 
     stamp(ctx: StampContext) {
         this.theta = ctx.theta;
+        const nodeA = this.#nodeA();
+        const nodeMid = this.#nodeMid();
         if (this.leakage > 0) ctx.conductance(this.a, this.b, this.leakage);
         if (this.esl > 0) {
             // a --[ESL]--> mid --[ESR]--> ideal
             const g = (ctx.theta * ctx.dt) / this.esl;
-            ctx.conductance(this.a, this.#nodeMid, g);
+            ctx.conductance(this.a, nodeMid, g);
             ctx.currentSource(
                 this.a,
-                this.#nodeMid,
+                nodeMid,
                 this.#eslCurrent +
                     ((g * (1 - ctx.theta)) / ctx.theta) * this.#eslVoltage,
             );
             this.#seriesG = g;
-            ctx.conductance(
-                this.#nodeMid,
-                this.#nodeA,
-                1 / Math.max(this.esr, 1e-12),
-            );
+            ctx.conductance(nodeMid, nodeA, 1 / Math.max(this.esr, 1e-12));
         } else if (this.esr > 0) {
-            ctx.conductance(this.a, this.#nodeA, 1 / this.esr);
+            ctx.conductance(this.a, nodeA, 1 / this.esr);
         }
         if (this.epc > 0) {
             const g = this.epc / (ctx.theta * ctx.dt);
-            ctx.conductance(this.#nodeA, this.#nodeB, g);
+            ctx.conductance(nodeA, this.b, g);
             ctx.currentSource(
-                this.#nodeB,
-                this.#nodeA,
+                this.b,
+                nodeA,
                 g * this.#epcVoltage +
                     ((1 - ctx.theta) / ctx.theta) * this.#epcCurrent,
             );
             this.#epcG = g;
         }
-        this.stampIdeal(ctx, this.#nodeA, this.#nodeB);
+        this.stampIdeal(ctx, nodeA, this.b);
     }
     #seriesG = 0;
     #epcG = 0;
     protected theta = 0.6;
 
-    updateState(voltage: (n: NodeName) => number, dt: number) {
+    updateState(
+        voltage: (n: NodeName) => number,
+        dt: number,
+        branchCurrent?: number,
+    ) {
+        const nodeA = this.#nodeA();
+        const nodeMid = this.#nodeMid();
         if (this.esl > 0) {
-            const v = voltage(this.a) - voltage(this.#nodeMid);
+            const v = voltage(this.a) - voltage(nodeMid);
             this.#eslCurrent =
                 this.#seriesG * v +
                 this.#eslCurrent +
@@ -124,16 +134,19 @@ export abstract class TwoTerminal extends Component {
             this.#eslVoltage = v;
             this.current = this.#eslCurrent;
         } else if (this.esr > 0) {
-            this.current = (voltage(this.a) - voltage(this.#nodeA)) / this.esr;
+            this.current = (voltage(this.a) - voltage(nodeA)) / this.esr;
+        } else if (branchCurrent !== undefined) {
+            // No series parasitic to derive current from; use the branch row.
+            this.current = branchCurrent;
         }
         if (this.epc > 0) {
-            const v = voltage(this.#nodeA) - voltage(this.#nodeB);
+            const v = voltage(nodeA) - voltage(this.b);
             this.#epcCurrent =
-                this.#epcG * v -
-                (this.#epcG * this.#epcVoltage + this.#epcCurrent);
+                this.#epcG * (v - this.#epcVoltage) -
+                ((1 - this.theta) / this.theta) * this.#epcCurrent;
             this.#epcVoltage = v;
         }
-        this.updateIdealState(voltage, dt, this.#nodeA, this.#nodeB);
+        this.updateIdealState(voltage, dt, nodeA, this.b);
     }
 
     protected updateIdealState(
@@ -167,6 +180,7 @@ export class Resistor extends TwoTerminal {
 }
 
 export class VoltageSource extends TwoTerminal {
+    #row = -1;
     constructor(
         a: NodeName,
         b: NodeName,
@@ -176,7 +190,10 @@ export class VoltageSource extends TwoTerminal {
         super(a, b, { esr: 1e-6, esl: 1e-9, ...parasitics });
     }
     protected stampIdeal(ctx: StampContext, a: NodeName, b: NodeName) {
-        ctx.voltageSource(ctx.branchRow(), a, b, this.volts);
+        ctx.voltageSource((this.#row = ctx.branchRow()), a, b, this.volts);
+    }
+    get row() {
+        return this.#row;
     }
 }
 
@@ -231,8 +248,12 @@ export class Capacitor extends TwoTerminal {
         b: NodeName,
     ) {
         const v = voltage(a) - voltage(b);
+        // Must match the stamp's history term: i = g*(v - vPrev)
+        // - ((1-theta)/theta)*iPrev. The trapezoidal form (coefficient 1)
+        // is only correct at theta = 0.5.
         const i =
-            this.#g * v - (this.#g * this.voltageAcross + this.#prevCurrent);
+            this.#g * (v - this.voltageAcross) -
+            ((1 - this.theta) / this.theta) * this.#prevCurrent;
         this.#prevCurrent = i;
         this.voltageAcross = v;
         if (this.esr === 0 && this.esl === 0) this.current = i;
@@ -270,7 +291,10 @@ export class Inductor extends TwoTerminal {
     ) {
         const v = voltage(a) - voltage(b);
         if (this.esr === 0 && this.esl === 0) {
-            this.current += this.#g * (v + this.#prevVoltage);
+            // dt/L * (theta*v + (1-theta)*vPrev); g is theta*dt/L.
+            this.current +=
+                this.#g * v +
+                ((this.#g * (1 - this.theta)) / this.theta) * this.#prevVoltage;
         }
         this.#prevVoltage = v;
     }

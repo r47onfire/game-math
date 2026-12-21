@@ -18,8 +18,8 @@
 import { abs, max } from "lib0/math";
 import { SparseMatrix } from "../linearAlgebra";
 
-export type NodeName = string;
-export const GROUND: NodeName = "gnd";
+export type NodeName = PropertyKey;
+export const GROUND: NodeName = 0;
 
 /**
  * Stamp context handed to components during matrix assembly. One reused

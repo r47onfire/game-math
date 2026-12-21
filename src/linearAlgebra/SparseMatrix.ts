@@ -1,4 +1,5 @@
-import { abs } from "lib0/math";
+import { abs, floor, sqrt } from "lib0/math";
+import { szudzikPair } from "../hash";
 
 /**
  * Solve A x = rhs for dense row-major A (n x n) into out, by Gaussian
@@ -52,6 +53,54 @@ export const solveLinear = (
 };
 
 /**
+ * Solve A x = rhs for n <= 3 via Cramer's rule into out; false if singular.
+ * Straight-line arithmetic beats Gaussian elimination's loops and pivot search
+ * at this size; use {@link solveLinear} for anything larger. A and rhs are
+ * _not_ mutated (unlike {@link solveLinear}).
+ */
+export const solveLinearSmall = (
+    a: Float64Array,
+    n: number,
+    rhs: Float64Array,
+    out: Float64Array,
+): boolean => {
+    if (n === 1) {
+        if (a[0] === 0) return false;
+        out[0] = rhs[0]! / a[0]!;
+        return true;
+    }
+    if (n === 2) {
+        const det = a[0]! * a[3]! - a[1]! * a[2]!;
+        if (det === 0) return false;
+        out[0] = (rhs[0]! * a[3]! - a[1]! * rhs[1]!) / det;
+        out[1] = (a[0]! * rhs[1]! - rhs[0]! * a[2]!) / det;
+        return true;
+    }
+    const det =
+        a[0]! * (a[4]! * a[8]! - a[5]! * a[7]!) -
+        a[1]! * (a[3]! * a[8]! - a[5]! * a[6]!) +
+        a[2]! * (a[3]! * a[7]! - a[4]! * a[6]!);
+    if (det === 0) return false;
+    const invDet = 1 / det;
+    out[0] =
+        (rhs[0]! * (a[4]! * a[8]! - a[5]! * a[7]!) -
+            a[1]! * (rhs[1]! * a[8]! - a[5]! * rhs[2]!) +
+            a[2]! * (rhs[1]! * a[7]! - a[4]! * rhs[2]!)) *
+        invDet;
+    out[1] =
+        (a[0]! * (rhs[1]! * a[8]! - a[5]! * rhs[2]!) -
+            rhs[0]! * (a[3]! * a[8]! - a[5]! * a[6]!) +
+            a[2]! * (a[3]! * rhs[2]! - rhs[1]! * a[6]!)) *
+        invDet;
+    out[2] =
+        (a[0]! * (a[4]! * rhs[2]! - rhs[1]! * a[7]!) -
+            a[1]! * (a[3]! * rhs[2]! - rhs[1]! * a[6]!) +
+            rhs[0]! * (a[3]! * a[7]! - a[4]! * a[6]!)) *
+        invDet;
+    return true;
+};
+
+/**
  * Sparse square matrix in dictionary-of-keys form: only nonzero entries are
  * stored, so stamping a mostly-empty system (circuit MNA with parasitic
  * internal nodes, say) allocates nothing per zero. Size grows on demand as
@@ -79,8 +128,7 @@ export class SparseMatrix {
         if (value === 0) return;
         if (row >= this.size) this.size = row + 1;
         if (col >= this.size) this.size = col + 1;
-        // Key packs row/col; size is bounded well below 2^26 in practice.
-        const key = row * 67108864 + col;
+        const key = szudzikPair(row, col);
         const i = this.#index.get(key);
         if (i === undefined) {
             this.#index.set(key, this.#keys.length);
@@ -92,7 +140,7 @@ export class SparseMatrix {
     }
 
     get(row: number, col: number): number {
-        const i = this.#index.get(row * 67108864 + col);
+        const i = this.#index.get(szudzikPair(row, col));
         return i === undefined ? 0 : this.#values[i]!;
     }
 
@@ -113,8 +161,11 @@ export class SparseMatrix {
         dense.fill(0, 0, n * n);
         for (let i = 0; i < this.#keys.length; i++) {
             const key = this.#keys[i]!;
-            const row = Math.floor(key / 67108864);
-            const col = key - row * 67108864;
+            // unszudzik, inlined to avoid the tuple allocation.
+            const root = floor(sqrt(key));
+            const rest = key - root * root;
+            const row = rest < root ? rest : root;
+            const col = rest < root ? root : rest - root;
             dense[row * n + col] = this.#values[i]!;
         }
         return solveLinear(dense, n, rhs, out);

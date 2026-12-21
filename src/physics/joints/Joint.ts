@@ -1,5 +1,5 @@
 import { abs, max } from "lib0/math";
-import { solveLinear, Vec2 } from "../../linearAlgebra";
+import { solveLinearSmall, Vec2 } from "../../linearAlgebra";
 import { Body } from "../Body";
 
 export interface JointOptions<T> {
@@ -312,7 +312,7 @@ export abstract class Joint<T> {
                     b.invInertia * ri.bAngular * rj.bAngular;
             }
         }
-        if (!solveLinear(k, n, rhs, this.#lambda)) return end;
+        if (!solveLinearSmall(k, n, rhs, this.#lambda)) return end;
         for (let i = 0; i < n; i++) {
             const row = this.#groupRows[i]!;
             const lambda = this.#lambda[i]!;

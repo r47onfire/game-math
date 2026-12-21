@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
     Capacitor,
+    CurrentSource,
     Circuit,
     Diode,
     GROUND,
@@ -120,4 +121,56 @@ test("VCVS current reads back", () => {
     c.add(new Resistor("out", GROUND, 1000));
     c.step(1e-3);
     expect(Math.abs(amp.current)).toBeCloseTo(0.0025, 3);
+});
+
+test("theta companion state updates match stamps (constant current cap)", () => {
+    // 1A into 1F: voltage rises exactly dt per step after the first,
+    // at any theta.
+    const c = new Circuit();
+    const cap = c.add(
+        new Capacitor("n", GROUND, 1, { esr: 0, esl: 0, leakage: 0 }),
+    );
+    c.add(new CurrentSource(GROUND, "n", 1, { leakage: 0, epc: 0 }));
+    for (let i = 0; i < 5; i++) c.step(0.1);
+    expect(c.voltage("n")).toBeCloseTo(0.46, 6);
+    expect(cap.current).toBeCloseTo(1, 6);
+});
+
+test("theta companion state updates match stamps (constant voltage inductor)", () => {
+    const c = new Circuit();
+    const ind = c.add(new Inductor("n", GROUND, 1, { esr: 0, esl: 0, epc: 0 }));
+    c.add(new VoltageSource(GROUND, "n", 1, { esr: 0, esl: 0 }));
+    for (let i = 0; i < 5; i++) c.step(0.1);
+    expect(ind.current).toBeCloseTo(0.46, 6);
+});
+
+test("voltage source current reads back with zero parasitics", () => {
+    const c = new Circuit();
+    const vs = c.add(new VoltageSource(GROUND, "vcc", 5, { esr: 0, esl: 0 }));
+    c.add(new Resistor("vcc", GROUND, 1000));
+    c.step(1e-3);
+    expect(vs.current).toBeCloseTo(-0.005, 6);
+});
+
+test("rewiring a terminal between steps takes effect", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "vcc", 5));
+    const r = c.add(new Resistor("vcc", "n1", 1000));
+    c.add(new Resistor("n1", GROUND, 1000));
+    c.step(1e-3);
+    expect(c.voltage("n1")).toBeCloseTo(2.5, 2);
+    r.b = "n2";
+    c.add(new Resistor("n2", GROUND, 1000));
+    c.step(1e-3);
+    expect(c.voltage("n2")).toBeCloseTo(2.5, 2);
+});
+
+test("zeroing parasitics after construction keeps component connected", () => {
+    const c = new Circuit();
+    const cap = c.add(new Capacitor("n", GROUND, 1e-6));
+    cap.esr = 0;
+    cap.esl = 0;
+    c.add(new VoltageSource(GROUND, "n", 5));
+    for (let i = 0; i < 10; i++) c.step(1e-5);
+    expect(cap.voltageAcross).toBeCloseTo(5, 2);
 });
