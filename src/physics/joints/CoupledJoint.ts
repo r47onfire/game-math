@@ -3,91 +3,112 @@ import { Body } from "../Body";
 import { ConstraintRow, Joint, JointCoordinate } from "./Joint";
 
 export interface CoupledJointOptions<T> {
-    jointA: Joint<T>;
-    jointB: Joint<T>;
+    /** Joints whose scalar coordinates are coupled. */
+    joints: Joint<T>[];
     /**
-     * CoordinateA + ratio * coordinateB stays constant. A coordinate is
-     * whatever the referenced joint exposes: hinge angle, slider translation,
-     * rope/distance length.
+     * Constraint rows over the coordinates: each row's coefficients times the
+     * coordinates stays constant. One row [1, 1, 1] over three prismatic joints
+     * is a hydraulic tee (2DOF: any two move, third compensates); two rows over
+     * three joints leaves 1DOF. Defaults to a single row of all 1s. Legacy
+     * two-joint form: jointA/jointB/ratio.
      */
-    ratio?: number;
-    /** Constant value; defaults to the current coordinate combination. */
-    constant?: number;
-    /**
-     * Only pull (accumulated impulse <= 0, active only when stretched), for
-     * pulley-style coupling of two ropes.
-     */
+    coefficients: number[][];
+    /** Constant per row; defaults to current coordinate combinations. */
+    constants?: number[];
+    /** Only pull (accumulated impulse <= 0), for pulley-style coupling. */
     oneSided?: boolean;
     collideConnected?: boolean;
 }
 
 /**
- * Higher-order joint: couples the scalar coordinates of two other joints,
- * measured relative to those joints' own bodies -- so a gear pair mounted on a
- * rotating carrier (planetary gears) behaves correctly, which a world-angle
- * coupling would not.
- *
- * Common combinations: revolute+revolute = gears, revolute+prismatic =
- * rack-and-pinion, prismatic+prismatic = hydraulic coupling, rope+rope
- * one-sided = pulley. The referenced joints still do their own constraining;
- * this only ties their coordinates together. Add all three joints to the
- * world.
+ * Higher-order joint: couples scalar coordinates of other joints, measured
+ * relative to those joints' own bodies -- so a gear pair on a rotating carrier
+ * (planetary gears) behaves correctly. Revolute+revolute = gears,
+ * revolute+prismatic = rack-and-pinion, prismatic+prismatic = hydraulics, three
+ * prismatics with one [1,1,1] row = hydraulic tee, rope+rope one-sided =
+ * pulley. Referenced joints still do their own constraining; add all joints to
+ * the world.
  */
 export class CoupledJoint<T> extends Joint<T> {
-    readonly jointA: Joint<T>;
-    readonly jointB: Joint<T>;
-    ratio: number;
-    constant: number;
+    readonly joints: Joint<T>[];
+    coefficients: number[][];
+    constants: number[];
     oneSided: boolean;
-    #coordA = new JointCoordinate();
-    #coordB = new JointCoordinate();
+    #coords: JointCoordinate[] = [];
     #bodies: Body<T>[] = [];
 
     constructor(options: CoupledJointOptions<T>) {
+        const joints = options.joints;
         const bodies: Body<T>[] = [];
-        const add = (body: Body<T>) => {
-            if (bodies.indexOf(body) < 0) bodies.push(body);
-        };
-        add(options.jointA.bodyA);
-        add(options.jointA.bodyB);
-        add(options.jointB.bodyA);
-        add(options.jointB.bodyB);
+        for (let i = 0; i < joints.length; i++) {
+            for (const body of [joints[i]!.bodyA, joints[i]!.bodyB]) {
+                if (bodies.indexOf(body) < 0) bodies.push(body);
+            }
+        }
         super({
             bodyA: bodies[0]!,
             bodyB: bodies[1] ?? bodies[0]!,
-            // Coupling alone should not disable collisions between the
-            // bodies; the referenced joints decide that.
             collideConnected: options.collideConnected ?? true,
         });
+        this.joints = joints;
         this.#bodies = bodies;
-        this.bodyC = bodies[2];
-        this.bodyD = bodies[3];
-        this.jointA = options.jointA;
-        this.jointB = options.jointB;
-        this.ratio = options.ratio ?? 1;
+        this.extraBodies = bodies.slice(2);
+        this.coefficients = options.coefficients;
         this.oneSided = options.oneSided ?? false;
-        const row = new ConstraintRow();
-        if (this.oneSided) row.maxImpulse = 0;
-        this.rows = [row];
-        if (
-            !this.jointA.coordinate(this.#coordA) ||
-            !this.jointB.coordinate(this.#coordB)
-        ) {
-            throw new Error(
-                "CoupledJoint: referenced joint has no scalar coordinate to couple",
-            );
+        for (let i = 0; i < joints.length; i++) {
+            const coord = new JointCoordinate();
+            if (!joints[i]!.coordinate(coord)) {
+                throw new Error(
+                    "CoupledJoint: referenced joint has no scalar coordinate to couple",
+                );
+            }
+            this.#coords.push(coord);
         }
-        this.constant =
-            options.constant ??
-            this.#coordA.value + this.ratio * this.#coordB.value;
+        this.constants = this.coefficients.map((row, r) => {
+            if (options.constants?.[r] !== undefined) {
+                return options.constants[r]!;
+            }
+            let sum = 0;
+            for (let i = 0; i < joints.length; i++) {
+                sum += row[i]! * this.#coords[i]!.value;
+            }
+            return sum;
+        });
+        this.rows = this.coefficients.map(() => {
+            const row = new ConstraintRow();
+            if (this.oneSided) row.maxImpulse = 0;
+            for (let e = 0; e < this.extraBodies.length; e++) {
+                row.extra.push(new Vec2());
+                row.extraAngular.push(0);
+            }
+            return row;
+        });
+    }
+
+    get jointA() {
+        return this.joints[0]!;
+    }
+    get jointB() {
+        return this.joints[1]!;
+    }
+    get ratio() {
+        return this.coefficients[0]![1]!;
+    }
+    get constant() {
+        return this.constants[0]!;
     }
 
     override referencesJoint(joint: Joint<T>): boolean {
-        return joint === this.jointA || joint === this.jointB;
+        return this.joints.indexOf(joint) >= 0;
     }
 
-    #accumulate(body: Body<T>, scale: number, v: Vec2, angular: number) {
-        const row = this.rows[0]!;
+    #accumulate(
+        row: ConstraintRow,
+        body: Body<T>,
+        scale: number,
+        v: Vec2,
+        angular: number,
+    ) {
         const slot = this.#bodies.indexOf(body);
         if (slot === 0) {
             Vec2_addScaled_m(row.a, v, scale, row.a);
@@ -95,35 +116,55 @@ export class CoupledJoint<T> extends Joint<T> {
         } else if (slot === 1) {
             Vec2_addScaled_m(row.b, v, scale, row.b);
             row.bAngular += scale * angular;
-        } else if (slot === 2) {
-            Vec2_addScaled_m(row.c, v, scale, row.c);
-            row.cAngular += scale * angular;
         } else {
-            Vec2_addScaled_m(row.d, v, scale, row.d);
-            row.dAngular += scale * angular;
+            Vec2_addScaled_m(
+                row.extra[slot - 2]!,
+                v,
+                scale,
+                row.extra[slot - 2]!,
+            );
+            row.extraAngular[slot - 2]! += scale * angular;
         }
     }
 
     protected j(_dt: number) {
-        const row = this.rows[0]!;
-        Vec2_set(row.a, 0, 0);
-        row.aAngular = 0;
-        Vec2_set(row.b, 0, 0);
-        row.bAngular = 0;
-        Vec2_set(row.c, 0, 0);
-        row.cAngular = 0;
-        Vec2_set(row.d, 0, 0);
-        row.dAngular = 0;
-        this.jointA.coordinate(this.#coordA);
-        this.jointB.coordinate(this.#coordB);
-        const a = this.#coordA;
-        const b = this.#coordB;
-        this.#accumulate(this.jointA.bodyA, 1, a.a, a.aAngular);
-        this.#accumulate(this.jointA.bodyB, 1, a.b, a.bAngular);
-        this.#accumulate(this.jointB.bodyA, this.ratio, b.a, b.aAngular);
-        this.#accumulate(this.jointB.bodyB, this.ratio, b.b, b.bAngular);
-        row.bias = 0;
-        row.error = a.value + this.ratio * b.value - this.constant;
-        row.active = !this.oneSided || row.error > -0.5;
+        for (let i = 0; i < this.joints.length; i++) {
+            this.joints[i]!.coordinate(this.#coords[i]!);
+        }
+        for (let r = 0; r < this.rows.length; r++) {
+            const row = this.rows[r]!;
+            Vec2_set(row.a, 0, 0);
+            row.aAngular = 0;
+            Vec2_set(row.b, 0, 0);
+            row.bAngular = 0;
+            for (let e = 0; e < row.extra.length; e++) {
+                Vec2_set(row.extra[e]!, 0, 0);
+                row.extraAngular[e] = 0;
+            }
+            let error = -this.constants[r]!;
+            for (let i = 0; i < this.joints.length; i++) {
+                const c = this.coefficients[r]![i]!;
+                if (c === 0) continue;
+                const coord = this.#coords[i]!;
+                error += c * coord.value;
+                this.#accumulate(
+                    row,
+                    this.joints[i]!.bodyA,
+                    c,
+                    coord.a,
+                    coord.aAngular,
+                );
+                this.#accumulate(
+                    row,
+                    this.joints[i]!.bodyB,
+                    c,
+                    coord.b,
+                    coord.bAngular,
+                );
+            }
+            row.bias = 0;
+            row.error = error;
+            row.active = !this.oneSided || error > -0.5;
+        }
     }
 }

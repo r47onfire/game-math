@@ -66,11 +66,12 @@ export class ConstraintRow {
     aAngular = 0;
     b = new Vec2();
     bAngular = 0;
-    /** Extra bodies for coupled joints (up to 4 bodies per row). */
-    c = new Vec2();
-    cAngular = 0;
-    d = new Vec2();
-    dAngular = 0;
+    /**
+     * Extra bodies beyond bodyA/bodyB (coupled joints), parallel to
+     * Joint.extraBodies.
+     */
+    extra: Vec2[] = [];
+    extraAngular: number[] = [];
     bias = 0;
     gamma = 0;
     /** Clamp range for the accumulated impulse. */
@@ -137,8 +138,7 @@ export abstract class Joint<T> {
     readonly bodyB: Body<T>;
     readonly collideConnected: boolean;
     /** Extra bodies a coupled joint's rows may act on. */
-    bodyC?: Body<T>;
-    bodyD?: Body<T>;
+    extraBodies: Body<T>[] = [];
     protected rows: ConstraintRow[] = [];
     #motor: Motor | undefined;
     // Scratch for the grouped solve (groups are at most 3 rows), so the
@@ -174,8 +174,7 @@ export abstract class Joint<T> {
         return (
             body === this.bodyA ||
             body === this.bodyB ||
-            body === this.bodyC ||
-            body === this.bodyD
+            this.extraBodies.indexOf(body) >= 0
         );
     }
 
@@ -244,14 +243,7 @@ export abstract class Joint<T> {
             row.aAngular * this.bodyA.omega +
             Vec2_dot(row.b, this.bodyB.vel) +
             row.bAngular * this.bodyB.omega +
-            (this.bodyC
-                ? Vec2_dot(row.c, this.bodyC.vel) +
-                  row.cAngular * this.bodyC.omega
-                : 0) +
-            (this.bodyD
-                ? Vec2_dot(row.d, this.bodyD.vel) +
-                  row.dAngular * this.bodyD.omega
-                : 0);
+            this.#extraDot(row, false);
         let lambda = -row.mass * (cDot + row.bias + row.gamma * row.impulse);
         const oldImpulse = row.impulse;
         row.impulse = Math.max(
@@ -289,15 +281,15 @@ export abstract class Joint<T> {
             a.theta += lambda * row.aAngular * a.invInertia;
             Vec2_addScaled_m(b.pos, row.b, lambda * b.invMass, b.pos);
             b.theta += lambda * row.bAngular * b.invInertia;
-            const c = this.bodyC;
-            if (c) {
-                Vec2_addScaled_m(c.pos, row.c, lambda * c.invMass, c.pos);
-                c.theta += lambda * row.cAngular * c.invInertia;
-            }
-            const d = this.bodyD;
-            if (d) {
-                Vec2_addScaled_m(d.pos, row.d, lambda * d.invMass, d.pos);
-                d.theta += lambda * row.dAngular * d.invInertia;
+            for (let e = 0; e < this.extraBodies.length; e++) {
+                const body = this.extraBodies[e]!;
+                Vec2_addScaled_m(
+                    body.pos,
+                    row.extra[e]!,
+                    lambda * body.invMass,
+                    body.pos,
+                );
+                body.theta += lambda * row.extraAngular[e]! * body.invInertia;
             }
         }
         return maxError;
@@ -371,25 +363,32 @@ export abstract class Joint<T> {
         return end;
     }
 
+    #extraDot(row: ConstraintRow, _position: boolean): number {
+        let sum = 0;
+        for (let e = 0; e < this.extraBodies.length; e++) {
+            const body = this.extraBodies[e]!;
+            sum +=
+                Vec2_dot(row.extra[e]!, body.vel) +
+                row.extraAngular[e]! * body.omega;
+        }
+        return sum;
+    }
+
     #effectiveMass(row: ConstraintRow): number {
         const a = this.bodyA;
         const b = this.bodyB;
-        const c = this.bodyC;
-        const d = this.bodyD;
-        const invMass =
+        let invMass =
             a.invMass * Vec2_dot(row.a, row.a) +
             a.invInertia * row.aAngular * row.aAngular +
             b.invMass * Vec2_dot(row.b, row.b) +
             b.invInertia * row.bAngular * row.bAngular +
-            (c
-                ? c.invMass * Vec2_dot(row.c, row.c) +
-                  c.invInertia * row.cAngular * row.cAngular
-                : 0) +
-            (d
-                ? d.invMass * Vec2_dot(row.d, row.d) +
-                  d.invInertia * row.dAngular * row.dAngular
-                : 0) +
             row.gamma;
+        for (let e = 0; e < this.extraBodies.length; e++) {
+            const body = this.extraBodies[e]!;
+            invMass +=
+                body.invMass * Vec2_dot(row.extra[e]!, row.extra[e]!) +
+                body.invInertia * row.extraAngular[e]! * row.extraAngular[e]!;
+        }
         return invMass > 0 ? 1 / invMass : 0;
     }
 
@@ -401,15 +400,15 @@ export abstract class Joint<T> {
         a.omega += lambda * row.aAngular * a.invInertia;
         Vec2_addScaled_m(b.vel, row.b, lambda * b.invMass, b.vel);
         b.omega += lambda * row.bAngular * b.invInertia;
-        const c = this.bodyC;
-        if (c) {
-            Vec2_addScaled_m(c.vel, row.c, lambda * c.invMass, c.vel);
-            c.omega += lambda * row.cAngular * c.invInertia;
-        }
-        const d = this.bodyD;
-        if (d) {
-            Vec2_addScaled_m(d.vel, row.d, lambda * d.invMass, d.vel);
-            d.omega += lambda * row.dAngular * d.invInertia;
+        for (let e = 0; e < this.extraBodies.length; e++) {
+            const body = this.extraBodies[e]!;
+            Vec2_addScaled_m(
+                body.vel,
+                row.extra[e]!,
+                lambda * body.invMass,
+                body.vel,
+            );
+            body.omega += lambda * row.extraAngular[e]! * body.invInertia;
         }
     }
 

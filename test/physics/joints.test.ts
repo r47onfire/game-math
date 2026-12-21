@@ -246,7 +246,7 @@ test("gear couples two hinged wheels at ratio", () => {
         }),
     );
     world.addJoint(
-        new CoupledJoint({ jointA: hingeA, jointB: hingeB, ratio: 2 }),
+        new CoupledJoint({ joints: [hingeA, hingeB], coefficients: [[1, 2]] }),
     );
     wheelA.omega = 2;
     step(world, 1);
@@ -286,7 +286,7 @@ test("planetary: gear coupling is relative to the carrier", () => {
         }),
     );
     world.addJoint(
-        new CoupledJoint({ jointA: hingeA, jointB: hingeB, ratio: 1 }),
+        new CoupledJoint({ joints: [hingeA, hingeB], coefficients: [[1, 1]] }),
     );
     // Carrier spins at 1 rad/s; wheel A spins at +1 relative to the
     // carrier, so meshing forces wheel B to -1 relative to the carrier:
@@ -320,9 +320,9 @@ test("rack and pinion", () => {
     const slider = world.addJoint(
         new PrismaticJoint({ bodyA: mount, bodyB: rack, axis: new Vec2(1, 0) }),
     );
-    // angle + translation/25 constant: pinion radius 25.
+    // angle + translation/25 constant: pinion circumference 25.
     world.addJoint(
-        new CoupledJoint({ jointA: hinge, jointB: slider, ratio: 1 / 25 }),
+        new CoupledJoint({ joints: [hinge, slider], coefficients: [[25, 1]] }),
     );
     pinion.omega = 1;
     step(world, 1);
@@ -349,7 +349,10 @@ test("hydraulic: coupled sliders move opposite", () => {
         }),
     );
     world.addJoint(
-        new CoupledJoint({ jointA: sliderA, jointB: sliderB, ratio: 1 }),
+        new CoupledJoint({
+            joints: [sliderA, sliderB],
+            coefficients: [[1, 1]],
+        }),
     );
     pistonA.vel.y = -100;
     step(world, 0.5);
@@ -388,7 +391,11 @@ test("pulley: heavier side pulls lighter side up", () => {
         }),
     );
     world.addJoint(
-        new CoupledJoint({ jointA: ropeA, jointB: ropeB, oneSided: true }),
+        new CoupledJoint({
+            joints: [ropeA, ropeB],
+            coefficients: [[1, 1]],
+            oneSided: true,
+        }),
     );
     step(world, 0.5);
     expect(light.pos.y).toBeLessThan(190);
@@ -421,7 +428,10 @@ test("removing a coupled joint's body or referenced joint removes the coupling",
             }),
         );
         const coupled = world.addJoint(
-            new CoupledJoint({ jointA: hingeA, jointB: hingeB, ratio: 2 }),
+            new CoupledJoint({
+                joints: [hingeA, hingeB],
+                coefficients: [[1, 2]],
+            }),
         );
         return { world, wheelA, wheelB, hingeB, coupled };
     };
@@ -456,11 +466,38 @@ test("coupled distance joints use their lengths; weld has no coordinate", () => 
     const b = box(world, -100, 0);
     const dA = world.addJoint(new DistanceJoint({ bodyA: mount, bodyB: a }));
     const dB = world.addJoint(new DistanceJoint({ bodyA: mount, bodyB: b }));
-    const coupled = new CoupledJoint({ jointA: dA, jointB: dB });
+    const coupled = new CoupledJoint({
+        joints: [dA, dB],
+        coefficients: [[1, 1]],
+    });
     expect(coupled.constant).toBeCloseTo(200, 5);
 
     const weld = new WeldJoint({ bodyA: mount, bodyB: a });
-    expect(() => new CoupledJoint({ jointA: weld, jointB: dB })).toThrow(
-        "no scalar coordinate",
+    expect(
+        () => new CoupledJoint({ joints: [weld, dA], coefficients: [[1, 1]] }),
+    ).toThrow("no scalar coordinate");
+});
+
+test("hydraulic tee: three prismatics, one [1,1,1] row, 2DOF", () => {
+    const world = makeWorld();
+    const mount = box(world, 0, -200, true);
+    const pistons = [box(world, -100, 0), box(world, 0, 0), box(world, 100, 0)];
+    const joints = pistons.map((p) =>
+        world.addJoint(
+            new PrismaticJoint({
+                bodyA: mount,
+                bodyB: p,
+                anchorA: new Vec2(p.pos.x, 0),
+                axis: new Vec2(0, 1),
+            }),
+        ),
     );
+    world.addJoint(new CoupledJoint({ joints, coefficients: [[1, 1, 1]] }));
+    pistons[0]!.vel.y = 100;
+    step(world, 0.5);
+    const sum = pistons[0]!.pos.y + pistons[1]!.pos.y + pistons[2]!.pos.y;
+    expect(Math.abs(sum)).toBeLessThan(5);
+    // 2DOF: pushing one down lifts the other two (shared), not just one.
+    expect(pistons[1]!.pos.y).toBeLessThan(-1);
+    expect(pistons[2]!.pos.y).toBeLessThan(-1);
 });
