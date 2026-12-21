@@ -13,10 +13,6 @@ import { Diode } from "./Diode";
 export class LED extends Diode {
     /** Incident light, 0..1 (game sets this; >1 extrapolates). */
     light = 0;
-    /** Emission wavelength at 300K, nm (red = ~700). */
-    wavelength = 700;
-    /** Wavelength temperature coefficient, nm/K (cooling blue-shifts). */
-    wavelengthTempco = 0.25;
     constructor(
         a: NodeName,
         b: NodeName,
@@ -30,17 +26,32 @@ export class LED extends Diode {
             esr: 5,
             ...parasitics,
         });
+        this.wavelength = 700;
+        // III-V bandgaps shrink faster with temperature than silicon's.
+        this.bandgapTempco = -8e-4;
+    }
+    /**
+     * Emission wavelength at 300K, nm. Derived from / sets the bandgap via E =
+     * hc/lambda (1240 eV*nm), so the two never disagree.
+     */
+    get wavelength() {
+        return 1240 / this.bandgap;
+    }
+    set wavelength(value: number) {
+        this.bandgap = 1240 / (value > 0 ? value : 700);
     }
     protected stampIdeal(ctx: StampContext, a: NodeName, b: NodeName) {
         super.stampIdeal(ctx, a, b);
         const photocurrent = max(0, this.light) * this.maxPhotocurrent;
         if (photocurrent > 0) ctx.currentSource(a, b, -photocurrent);
     }
-    /** Emission wavelength at the current temperature, nm. */
+    /**
+     * Emission wavelength at the current temperature, nm: bandgap widens as it
+     * cools (bandgapTempco), so emission blue-shifts -- orange LEDs go green in
+     * liquid nitrogen. No separate wavelength tempco needed.
+     */
     get currentWavelength() {
-        return (
-            this.wavelength + this.wavelengthTempco * (this.temperature - 300)
-        );
+        return 1240 / this.bandgapAtTemperature;
     }
     /** 0..1-ish brightness from forward current (10mA = 1). Read after step. */
     get brightness() {

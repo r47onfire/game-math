@@ -1,21 +1,33 @@
 import { NodeName, StampContext } from "../Circuit";
 import { Parasitics } from "../Component";
 import { TwoTerminal } from "./TwoTerminal";
-import { abs, log, min } from "lib0/math";
+import { abs, log, min, pow } from "lib0/math";
 
 /**
  * Diode, Shockley model linearized each Newton iteration, junction on an
  * internal node behind its series resistance.
  */
 export class Diode extends TwoTerminal {
+    #temperature = 300;
     /**
      * Junction temperature, kelvin. Vt = kT/q and Is follows the standard SPICE
      * temperature law, so Vf falls ~2mV/K as it heats -- a diode is a usable
      * temperature sensor at fixed current.
      */
-    temperature = 300;
-    /** Bandgap energy, eV (silicon 1.12; LEDs higher). */
+    get temperature() {
+        return this.#temperature;
+    }
+    set temperature(value: number) {
+        this.#temperature = value > 0 ? value : 300;
+    }
+    /** Bandgap energy at 300K, eV (silicon 1.12; LEDs higher). */
     bandgap = 1.12;
+    /** Bandgap temperature coefficient, eV/K (Varshni, linearized). */
+    bandgapTempco = -4e-4;
+    /** Bandgap at the current temperature, eV. */
+    get bandgapAtTemperature() {
+        return this.bandgap + this.bandgapTempco * (this.temperature - 300);
+    }
     #operatingVoltage = 0.6;
     #internalA: NodeName = "";
     #internalB: NodeName = "";
@@ -37,8 +49,8 @@ export class Diode extends TwoTerminal {
         const t = this.temperature;
         return (
             this.saturationCurrent *
-            Math.pow(t / 300, 3) *
-            Math.exp((this.bandgap / 8.617e-5) * (1 / 300 - 1 / t))
+            pow(t / 300, 3) *
+            Math.exp((this.bandgapAtTemperature / 8.617e-5) * (1 / 300 - 1 / t))
         );
     }
     protected stampIdeal(ctx: StampContext, a: NodeName, b: NodeName) {
