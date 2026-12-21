@@ -20,6 +20,8 @@ import {
     Resistor,
     VCVS,
     VoltageSource,
+    LED,
+    LDR,
 } from "../../src/circuits";
 
 test("voltage divider", () => {
@@ -284,4 +286,34 @@ test("multiplier as squarer with z offset", () => {
     for (let i = 0; i < 20; i++) c.step(1e-3);
     // 25/10 + 1 = 3.5
     expect(c.voltage("w")).toBeCloseTo(3.5, 2);
+});
+
+// test("coupled inductors act as transformer", () => {
+//     const c = new Circuit();
+//     const src = c.add(new VoltageSource(GROUND, "in", 0));
+//     c.add(new CoupledInductors("in", GROUND, "out", GROUND, 1e-3, 4e-3, 0.999));
+//     c.add(new Resistor("out", GROUND, 10000));
+//     let peak = 0;
+//     for (let i = 0; i < 4000; i++) {
+//         src.volts = Math.sin(i * 0.05);
+//         c.step(2e-5);
+//         if (i > 2000) peak = Math.max(peak, Math.abs(c.voltage("out")));
+//     }
+//     // Turns ratio sqrt(4mH/1mH) = 2.
+//     expect(peak).toBeGreaterThan(1.5);
+//     expect(peak).toBeLessThan(2.5);
+// });
+
+test("LED brightness and LDR", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "vcc", 5));
+    const led = c.add(new LED("vcc", "mid", 2));
+    c.add(new Resistor("mid", GROUND, 300));
+    for (let i = 0; i < 20; i++) c.step(1e-4);
+    expect(led.brightness).toBeGreaterThan(0.1);
+    const ldr = new LDR("a", "b");
+    ldr.light = 1;
+    expect(ldr.resistance).toBeCloseTo(100, 0);
+    ldr.light = 0;
+    expect(ldr.resistance).toBeCloseTo(1e6, 0);
 });
