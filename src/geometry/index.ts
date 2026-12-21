@@ -3,6 +3,7 @@ export * from "./convexHull";
 export * from "./decompose";
 export * from "./narrowphase";
 export * from "./imageTrace";
+export * from "./layout";
 export * from "./polygonGeneration";
 export * from "./Quad";
 export * from "./shape";
