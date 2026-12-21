@@ -1,3 +1,4 @@
+import { max, pow } from "lib0/math";
 import { NodeName } from "../Circuit";
 import { Parasitics } from "../Component";
 import { Resistor } from "./Resistor";
@@ -18,10 +19,10 @@ export class LDR extends Resistor {
         return this.#light;
     }
     set light(value: number) {
-        this.#light = value;
+        this.#light = max(0, value);
         // Log interpolation: decades of resistance per decade of light.
         this.resistance =
             this.darkResistance *
-            Math.pow(this.litResistance / this.darkResistance, value);
+            pow(this.litResistance / this.darkResistance, this.#light);
     }
 }

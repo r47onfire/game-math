@@ -1,3 +1,4 @@
+import { max, round } from "lib0/math";
 import { World, WorldPlugin } from "../physics/World";
 import { Circuit } from "./Circuit";
 
@@ -14,7 +15,8 @@ export class CircuitPlugin<T> implements WorldPlugin<T> {
         public substeps = 1,
     ) {}
     preSolve(_world: World<T>, dt: number) {
-        const sub = dt / this.substeps;
-        for (let i = 0; i < this.substeps; i++) this.circuit.step(sub);
+        const steps = max(1, round(this.substeps));
+        const sub = dt / steps;
+        for (let i = 0; i < steps; i++) this.circuit.step(sub);
     }
 }

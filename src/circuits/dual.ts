@@ -1,4 +1,6 @@
-const { exp, log, sqrt, tanh } = Math;
+import { pow, sqrt, log } from "lib0/math";
+
+const { exp, tanh } = Math;
 
 /**
  * Forward-mode automatic differentiation with dual numbers: a value plus its
@@ -139,6 +141,6 @@ export const Dual_tanh = (a: Dual): Dual => Dual_tanh_m(a, copyOfSize(a));
 
 /** Constant power. */
 export const Dual_powS_m = (a: Dual, p: number, out: Dual): Dual =>
-    binary_m(a, 0, Math.pow(a.val, p), p * Math.pow(a.val, p - 1), 0, out);
+    binary_m(a, 0, pow(a.val, p), p * pow(a.val, p - 1), 0, out);
 export const Dual_powS = (a: Dual, p: number): Dual =>
     Dual_powS_m(a, p, copyOfSize(a));

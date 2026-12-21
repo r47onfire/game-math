@@ -1,3 +1,4 @@
+import { max } from "lib0/math";
 import { NodeName } from "../Circuit";
 import { Parasitics } from "../Component";
 import { CurrentSource } from "./CurrentSource";
@@ -22,7 +23,7 @@ export class Photodiode extends CurrentSource {
         return this.#light;
     }
     set light(value: number) {
-        this.#light = value;
-        this.amps = -value * this.maxCurrent;
+        this.#light = max(0, value);
+        this.amps = -this.#light * this.maxCurrent;
     }
 }
