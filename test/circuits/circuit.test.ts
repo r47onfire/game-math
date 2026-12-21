@@ -22,6 +22,7 @@ import {
     VoltageSource,
     LED,
     LDR,
+    Transformer,
 } from "../../src/circuits";
 
 test("voltage divider", () => {
@@ -288,22 +289,6 @@ test("multiplier as squarer with z offset", () => {
     expect(c.voltage("w")).toBeCloseTo(3.5, 2);
 });
 
-// test("coupled inductors act as transformer", () => {
-//     const c = new Circuit();
-//     const src = c.add(new VoltageSource(GROUND, "in", 0));
-//     c.add(new CoupledInductors("in", GROUND, "out", GROUND, 1e-3, 4e-3, 0.999));
-//     c.add(new Resistor("out", GROUND, 10000));
-//     let peak = 0;
-//     for (let i = 0; i < 4000; i++) {
-//         src.volts = Math.sin(i * 0.05);
-//         c.step(2e-5);
-//         if (i > 2000) peak = Math.max(peak, Math.abs(c.voltage("out")));
-//     }
-//     // Turns ratio sqrt(4mH/1mH) = 2.
-//     expect(peak).toBeGreaterThan(1.5);
-//     expect(peak).toBeLessThan(2.5);
-// });
-
 test("LED brightness and LDR", () => {
     const c = new Circuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
@@ -316,4 +301,21 @@ test("LED brightness and LDR", () => {
     expect(ldr.resistance).toBeCloseTo(100, 0);
     ldr.light = 0;
     expect(ldr.resistance).toBeCloseTo(1e6, 0);
+});
+
+test("Transformer couples two inductors, k=1 stays finite", () => {
+    const c = new Circuit();
+    const src = c.add(new VoltageSource(GROUND, "in", 0));
+    const l1 = c.add(new Inductor("in", GROUND, 1e-3));
+    const l2 = c.add(new Inductor("out", GROUND, 4e-3));
+    c.add(new Transformer(l1, l2, 1));
+    c.add(new Resistor("out", GROUND, 10000));
+    let peak = 0;
+    for (let i = 0; i < 4000; i++) {
+        src.volts = Math.sin(i * 0.05);
+        c.step(2e-5);
+        if (i > 2000) peak = Math.max(peak, Math.abs(c.voltage("out")));
+    }
+    expect(peak).toBeCloseTo(2, 0.8);
+    expect(Number.isFinite(l1.current)).toBe(true);
 });

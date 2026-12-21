@@ -17,3 +17,5 @@ export * from "./VCCS";
 export * from "./VCVS";
 export * from "./VoltageSource";
 export * from "./ZenerDiode";
+export * from "./DCMotor";
+export * from "./Transformer";

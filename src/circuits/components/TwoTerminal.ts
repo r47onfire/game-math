@@ -46,6 +46,11 @@ export abstract class TwoTerminal extends Component {
         return this.esl > 0 ? (this.#symMid ??= Symbol("$comp#m")) : this.a;
     }
 
+    /** @internal Node on the ideal-element side of the series parasitics. */
+    get idealNodeA(): NodeName {
+        return this.#nodeA();
+    }
+
     getSimNodes() {
         const nodes = [this.a, this.b];
         const nodeA = this.#nodeA();

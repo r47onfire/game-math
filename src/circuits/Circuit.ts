@@ -1,20 +1,3 @@
-/**
- * Electric circuit simulator backend, modeled on Paul Falstad's modified nodal
- * analysis (MNA) but with a game-friendly twist: there are no error states.
- * Floating subcircuits get a tiny leakage conductance to ground (SPICE's gmin),
- * and every component can carry parasitic series resistance / parallel leakage,
- * so voltage-source loops, capacitor loops, and shorted outputs always solve to
- * finite (if large) currents instead of a singular matrix.
- *
- * Nodes are named (strings); the same name anywhere is the same node, which
- * gives nonlocal information transmission for free. "gnd" is ground (0 V).
- *
- * Each step assembles A x = b where x is node voltages plus one branch current
- * per voltage-source-like component, then solves by Gaussian elimination.
- * Nonlinear components (diode) re-linearize and iterate (Newton) until node
- * voltages stop moving.
- */
-
 import { abs, max } from "lib0/math";
 import { SparseMatrix } from "../linearAlgebra";
 import { Component } from "./Component";
@@ -121,6 +104,23 @@ export interface CircuitOptions {
     theta?: number;
 }
 
+/**
+ * Electric circuit simulator backend, modeled on Paul Falstad's modified nodal
+ * analysis (MNA) but with a game-friendly twist: there are no error states.
+ * Floating subcircuits get a tiny leakage conductance to ground (SPICE's gmin),
+ * and every component can carry parasitic series resistance / parallel leakage,
+ * so voltage-source loops, capacitor loops, and shorted outputs always solve to
+ * finite (if large) currents instead of a singular matrix.
+ *
+ * Nodes are named with strings, numbers, or Symbols; the same name anywhere is
+ * the same node, which gives nonlocal information transmission for free. By
+ * convention, node 0 is ground.
+ *
+ * Each step assembles A x = b where x is node voltages plus one branch current
+ * per voltage-source-like component, then solves the matrix. Nonlinear
+ * components (diode) re-linearize and iterate (Newton) until node voltages stop
+ * moving.
+ */
 export class Circuit {
     #components: Component[] = [];
     #voltages = new Map<NodeName, number>();
