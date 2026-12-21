@@ -1,6 +1,12 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
 import { Body } from "../Body";
-import { constraintRow, Joint, JointOptions, Motor } from "./Joint";
+import {
+    constraintRow,
+    Joint,
+    JointCoordinate,
+    JointOptions,
+    Motor,
+} from "./Joint";
 
 export interface RevoluteJointOptions<T> extends JointOptions<T> {
     /** World-space hinge point; anchors are derived from it. */
@@ -65,6 +71,17 @@ export class RevoluteJoint<T> extends Joint<T> {
             row.aAngular = -1;
             row.bAngular = 1;
         });
+    }
+
+    override coordinate(out: JointCoordinate): boolean {
+        out.value = this.jointAngle;
+        out.ax = 0;
+        out.ay = 0;
+        out.aAngular = -1;
+        out.bx = 0;
+        out.by = 0;
+        out.bAngular = 1;
+        return true;
     }
 
     get jointAngle() {

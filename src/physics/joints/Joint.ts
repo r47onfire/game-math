@@ -62,6 +62,13 @@ export interface ConstraintRow {
     bx: number;
     by: number;
     bAngular: number;
+    /** Extra bodies for coupled joints (up to 4 bodies per row). */
+    cx: number;
+    cy: number;
+    cAngular: number;
+    dx: number;
+    dy: number;
+    dAngular: number;
     bias: number;
     gamma: number;
     /** Clamp range for the accumulated impulse. */
@@ -88,6 +95,12 @@ export const constraintRow = (group = 0): ConstraintRow => ({
     bx: 0,
     by: 0,
     bAngular: 0,
+    cx: 0,
+    cy: 0,
+    cAngular: 0,
+    dx: 0,
+    dy: 0,
+    dAngular: 0,
     bias: 0,
     gamma: 0,
     minImpulse: -Infinity,
@@ -122,6 +135,31 @@ export class Motor {
 }
 
 /**
+ * A joint's scalar coordinate (hinge angle, slider translation, rope length)
+ * and its Jacobian with respect to bodyA/bodyB velocities. Coupled joints
+ * combine two joints' coordinates.
+ */
+export interface JointCoordinate {
+    value: number;
+    ax: number;
+    ay: number;
+    aAngular: number;
+    bx: number;
+    by: number;
+    bAngular: number;
+}
+
+export const jointCoordinate = (): JointCoordinate => ({
+    value: 0,
+    ax: 0,
+    ay: 0,
+    aAngular: 0,
+    bx: 0,
+    by: 0,
+    bAngular: 0,
+});
+
+/**
  * Base class for joints. A specialized joint only defines its constraint rows
  * (Jacobian, bias, clamp, activation) in j(); the velocity and position
  * iteration bodies live here. See ConstraintRow for the math.
@@ -132,6 +170,9 @@ export abstract class Joint<T> {
     readonly bodyA: Body<T>;
     readonly bodyB: Body<T>;
     readonly collideConnected: boolean;
+    /** Extra bodies a coupled joint's rows may act on. */
+    bodyC?: Body<T>;
+    bodyD?: Body<T>;
     protected rows: ConstraintRow[] = [];
     #motors: Motor[] = [];
     // Scratch for the grouped solve (groups are at most 3 rows), so the
@@ -153,6 +194,14 @@ export abstract class Joint<T> {
      * iteration.
      */
     protected abstract j(dt: number): void;
+
+    /**
+     * Fill out with this joint's coordinate and Jacobian; return false if the
+     * joint has no scalar coordinate to couple.
+     */
+    coordinate(_out: JointCoordinate): boolean {
+        return false;
+    }
 
     /**
      * Add a motor row to this joint and return its handle: `const motor =
@@ -217,7 +266,17 @@ export abstract class Joint<T> {
             row.aAngular * this.bodyA.omega +
             row.bx * this.bodyB.vel.x +
             row.by * this.bodyB.vel.y +
-            row.bAngular * this.bodyB.omega;
+            row.bAngular * this.bodyB.omega +
+            (this.bodyC
+                ? row.cx * this.bodyC.vel.x +
+                  row.cy * this.bodyC.vel.y +
+                  row.cAngular * this.bodyC.omega
+                : 0) +
+            (this.bodyD
+                ? row.dx * this.bodyD.vel.x +
+                  row.dy * this.bodyD.vel.y +
+                  row.dAngular * this.bodyD.omega
+                : 0);
         let lambda = -row.mass * (cDot + row.bias + row.gamma * row.impulse);
         const oldImpulse = row.impulse;
         row.impulse = Math.max(
@@ -248,6 +307,7 @@ export abstract class Joint<T> {
             // One-sided rows only push in their allowed direction.
             if (row.minImpulse === 0 && lambda < 0) lambda = 0;
             if (row.maxImpulse === 0 && lambda > 0) lambda = 0;
+            if (lambda === 0) continue;
             const a = this.bodyA;
             const b = this.bodyB;
             a.pos.x += lambda * row.ax * a.invMass;
@@ -256,6 +316,18 @@ export abstract class Joint<T> {
             b.pos.x += lambda * row.bx * b.invMass;
             b.pos.y += lambda * row.by * b.invMass;
             b.theta += lambda * row.bAngular * b.invInertia;
+            const c = this.bodyC;
+            if (c) {
+                c.pos.x += lambda * row.cx * c.invMass;
+                c.pos.y += lambda * row.cy * c.invMass;
+                c.theta += lambda * row.cAngular * c.invInertia;
+            }
+            const d = this.bodyD;
+            if (d) {
+                d.pos.x += lambda * row.dx * d.invMass;
+                d.pos.y += lambda * row.dy * d.invMass;
+                d.theta += lambda * row.dAngular * d.invInertia;
+            }
         }
         return maxError;
     }
@@ -335,16 +407,27 @@ export abstract class Joint<T> {
     #effectiveMass(row: ConstraintRow): number {
         const a = this.bodyA;
         const b = this.bodyB;
+        const c = this.bodyC;
+        const d = this.bodyD;
         const invMass =
             a.invMass * (row.ax * row.ax + row.ay * row.ay) +
             a.invInertia * row.aAngular * row.aAngular +
             b.invMass * (row.bx * row.bx + row.by * row.by) +
             b.invInertia * row.bAngular * row.bAngular +
+            (c
+                ? c.invMass * (row.cx * row.cx + row.cy * row.cy) +
+                  c.invInertia * row.cAngular * row.cAngular
+                : 0) +
+            (d
+                ? d.invMass * (row.dx * row.dx + row.dy * row.dy) +
+                  d.invInertia * row.dAngular * row.dAngular
+                : 0) +
             row.gamma;
         return invMass > 0 ? 1 / invMass : 0;
     }
 
     #applyRowImpulse(row: ConstraintRow, lambda: number) {
+        if (lambda === 0) return;
         const a = this.bodyA;
         const b = this.bodyB;
         a.vel.x += lambda * row.ax * a.invMass;
@@ -353,6 +436,18 @@ export abstract class Joint<T> {
         b.vel.x += lambda * row.bx * b.invMass;
         b.vel.y += lambda * row.by * b.invMass;
         b.omega += lambda * row.bAngular * b.invInertia;
+        const c = this.bodyC;
+        if (c) {
+            c.vel.x += lambda * row.cx * c.invMass;
+            c.vel.y += lambda * row.cy * c.invMass;
+            c.omega += lambda * row.cAngular * c.invInertia;
+        }
+        const d = this.bodyD;
+        if (d) {
+            d.vel.x += lambda * row.dx * d.invMass;
+            d.vel.y += lambda * row.dy * d.invMass;
+            d.omega += lambda * row.dAngular * d.invInertia;
+        }
     }
 
     /** World-space anchor point for a local anchor on a body. */

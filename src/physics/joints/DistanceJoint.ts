@@ -1,4 +1,3 @@
-import { sqrt } from "lib0/math";
 import { Vec2, Vec2_clone, Vec2_distance } from "../../linearAlgebra";
 import { constraintRow, Joint, JointOptions } from "./Joint";
 

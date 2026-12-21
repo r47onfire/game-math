@@ -1,5 +1,11 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
-import { constraintRow, Joint, JointOptions, Motor } from "./Joint";
+import {
+    constraintRow,
+    Joint,
+    JointCoordinate,
+    JointOptions,
+    Motor,
+} from "./Joint";
 
 export interface PrismaticJointOptions<T> extends JointOptions<T> {
     anchorA?: Vec2;
@@ -77,6 +83,32 @@ export class PrismaticJoint<T> extends Joint<T> {
                 0,
             );
         });
+    }
+
+    override coordinate(out: JointCoordinate): boolean {
+        const a = this.bodyA;
+        const b = this.bodyB;
+        this.worldAnchor(a, this.anchorA, this.#pA);
+        this.worldAnchor(b, this.anchorB, this.#pB);
+        const cos = Math.cos(a.theta);
+        const sin = Math.sin(a.theta);
+        const axisX = this.axis.x * cos - this.axis.y * sin;
+        const axisY = this.axis.x * sin + this.axis.y * cos;
+        const dx = this.#pB.x - this.#pA.x;
+        const dy = this.#pB.y - this.#pA.y;
+        const rax = this.#pA.x - a.pos.x;
+        const ray = this.#pA.y - a.pos.y;
+        const rbx = this.#pB.x - b.pos.x;
+        const rby = this.#pB.y - b.pos.y;
+        out.value = dx * axisX + dy * axisY;
+        out.ax = -axisX;
+        out.ay = -axisY;
+        // d/dthetaA: anchor A moves, and the axis itself rotates with A.
+        out.aAngular = ray * axisX - rax * axisY + (dx * -axisY + dy * axisX);
+        out.bx = axisX;
+        out.by = axisY;
+        out.bAngular = rbx * axisY - rby * axisX;
+        return true;
     }
 
     get jointTranslation() {

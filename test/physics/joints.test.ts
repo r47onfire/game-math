@@ -5,8 +5,7 @@ import { Vec2 } from "../../src/linearAlgebra";
 import {
     Body,
     DistanceJoint,
-    GearJoint,
-    PulleyJoint,
+    CoupledJoint,
     PrismaticJoint,
     RevoluteJoint,
     RopeJoint,
@@ -232,77 +231,167 @@ test("gear couples two hinged wheels at ratio", () => {
     const mount = box(world, 0, 0, true);
     const wheelA = box(world, -100, 0);
     const wheelB = box(world, 100, 0);
-    world.addJoint(
+    const hingeA = world.addJoint(
         new RevoluteJoint({
             bodyA: mount,
             bodyB: wheelA,
             anchor: new Vec2(-100, 0),
         }),
     );
-    world.addJoint(
+    const hingeB = world.addJoint(
         new RevoluteJoint({
             bodyA: mount,
             bodyB: wheelB,
             anchor: new Vec2(100, 0),
         }),
     );
-    world.addJoint(new GearJoint({ bodyA: wheelA, bodyB: wheelB, ratio: -2 }));
+    world.addJoint(
+        new CoupledJoint({ jointA: hingeA, jointB: hingeB, ratio: 2 }),
+    );
     wheelA.omega = 2;
     step(world, 1);
-    // thetaA - 2*thetaB constant; B counter-rotates at half speed.
-    expect(wheelB.omega).toBeCloseTo(wheelA.omega / 2, 1);
-    expect(wheelA.theta - 2 * wheelB.theta).toBeCloseTo(0, 1);
+    expect(wheelB.omega).toBeCloseTo(-wheelA.omega / 2, 1);
+    expect(hingeA.jointAngle + 2 * hingeB.jointAngle).toBeCloseTo(0, 1);
 });
 
-test("gear rack and pinion", () => {
+test("planetary: gear coupling is relative to the carrier", () => {
+    const world = new World<unknown>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+        gravity: new Vec2(0, 0),
+    });
+    const ground = box(world, 0, 0, true);
+    const carrier = box(world, 0, 0);
+    const wheelA = box(world, -100, 0);
+    const wheelB = box(world, 100, 0);
+    world.addJoint(
+        new RevoluteJoint({
+            bodyA: ground,
+            bodyB: carrier,
+            anchor: new Vec2(0, 0),
+        }),
+    );
+    const hingeA = world.addJoint(
+        new RevoluteJoint({
+            bodyA: carrier,
+            bodyB: wheelA,
+            anchor: new Vec2(-100, 0),
+        }),
+    );
+    const hingeB = world.addJoint(
+        new RevoluteJoint({
+            bodyA: carrier,
+            bodyB: wheelB,
+            anchor: new Vec2(100, 0),
+        }),
+    );
+    world.addJoint(
+        new CoupledJoint({ jointA: hingeA, jointB: hingeB, ratio: 1 }),
+    );
+    // Carrier spins at 1 rad/s; wheel A spins at +1 relative to the
+    // carrier, so meshing forces wheel B to -1 relative to the carrier:
+    // B keeps fixed world orientation while being carried around.
+    // World-angle coupling would get this wrong.
+    carrier.omega = 1;
+    wheelA.omega = 2;
+    wheelB.omega = 0;
+    // Orbital velocity of the hinge points on the rotating carrier.
+    wheelA.vel.y = -100;
+    wheelB.vel.y = 100;
+    step(world, 1);
+    expect(carrier.theta).toBeCloseTo(1, 0);
+    expect(hingeA.jointAngle).toBeCloseTo(1, 0);
+    expect(hingeB.jointAngle).toBeCloseTo(-1, 0);
+    expect(Math.abs(wheelB.theta)).toBeLessThan(0.2);
+});
+
+test("rack and pinion", () => {
     const world = makeWorld();
     const mount = box(world, 0, 0, true);
     const pinion = box(world, 0, 0);
     const rack = box(world, 0, 100);
-    world.addJoint(
+    const hinge = world.addJoint(
         new RevoluteJoint({
             bodyA: mount,
             bodyB: pinion,
             anchor: new Vec2(0, 0),
         }),
     );
-    world.addJoint(
-        new PrismaticJoint({
-            bodyA: mount,
-            bodyB: rack,
-            axis: new Vec2(1, 0),
-        }),
+    const slider = world.addJoint(
+        new PrismaticJoint({ bodyA: mount, bodyB: rack, axis: new Vec2(1, 0) }),
     );
-    // theta + x/25 constant: pinion radius 25.
+    // angle + translation/25 constant: pinion radius 25.
     world.addJoint(
-        new GearJoint({
-            bodyA: pinion,
-            bodyB: rack,
-            ratio: 1 / 25,
-            axisB: new Vec2(1, 0),
-        }),
+        new CoupledJoint({ jointA: hinge, jointB: slider, ratio: 1 / 25 }),
     );
     pinion.omega = 1;
     step(world, 1);
     expect(rack.vel.x).toBeCloseTo(-25 * pinion.omega, 0);
 });
 
+test("hydraulic: coupled sliders move opposite", () => {
+    const world = makeWorld();
+    const mount = box(world, 0, 0, true);
+    const pistonA = box(world, -100, 0);
+    const pistonB = box(world, 100, 0);
+    const sliderA = world.addJoint(
+        new PrismaticJoint({
+            bodyA: mount,
+            bodyB: pistonA,
+            axis: new Vec2(0, 1),
+        }),
+    );
+    const sliderB = world.addJoint(
+        new PrismaticJoint({
+            bodyA: mount,
+            bodyB: pistonB,
+            axis: new Vec2(0, 1),
+        }),
+    );
+    world.addJoint(
+        new CoupledJoint({ jointA: sliderA, jointB: sliderB, ratio: 1 }),
+    );
+    pistonA.vel.y = -100;
+    step(world, 0.5);
+    // translationA + translationB constant: B rises as A is pushed up...
+    // (velocities opposite in sign, sum of translations conserved)
+    expect(sliderA.jointTranslation + sliderB.jointTranslation).toBeCloseTo(
+        0,
+        0,
+    );
+    expect(Math.sign(pistonB.vel.y)).toBe(-Math.sign(pistonA.vel.y));
+});
+
 test("pulley: heavier side pulls lighter side up", () => {
     const world = makeWorld();
+    const mount = box(world, 0, 0, true);
     const light = box(world, -100, 200);
     const heavy = box(world, 100, 200);
-    heavy.material = { ...heavy.material, density: heavy.material.density * 4 };
-    world.addJoint(
-        new PulleyJoint({
-            bodyA: light,
-            bodyB: heavy,
-            groundAnchorA: new Vec2(-100, 0),
-            groundAnchorB: new Vec2(100, 0),
+    heavy.material = {
+        ...heavy.material,
+        density: heavy.material.density * 4,
+    };
+    const ropeA = world.addJoint(
+        new RopeJoint({
+            bodyA: mount,
+            bodyB: light,
+            anchorA: new Vec2(-100, 0),
+            maxLength: 10000,
         }),
+    );
+    const ropeB = world.addJoint(
+        new RopeJoint({
+            bodyA: mount,
+            bodyB: heavy,
+            anchorA: new Vec2(100, 0),
+            maxLength: 10000,
+        }),
+    );
+    world.addJoint(
+        new CoupledJoint({ jointA: ropeA, jointB: ropeB, oneSided: true }),
     );
     step(world, 0.5);
     expect(light.pos.y).toBeLessThan(190);
     expect(heavy.pos.y).toBeGreaterThan(210);
-    // Rope length conserved.
     expect(light.pos.y + heavy.pos.y).toBeCloseTo(400, 0);
 });
