@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
 import {
+    BJT,
+    Dual,
+    Dual_add,
+    Dual_exp,
+    Dual_mul,
+    Dual_variable,
+    Memristor,
+    MOSFET,
+    ZenerDiode,
     Capacitor,
     CurrentSource,
     Circuit,
@@ -173,4 +182,53 @@ test("zeroing parasitics after construction keeps component connected", () => {
     c.add(new VoltageSource(GROUND, "n", 5));
     for (let i = 0; i < 10; i++) c.step(1e-5);
     expect(cap.voltageAcross).toBeCloseTo(5, 2);
+});
+
+test("dual numbers give exact gradients", () => {
+    const x = Dual_variable(3, 0, 1);
+    const y = Dual_add(Dual_mul(x, x), Dual_exp(x));
+    expect(y.val).toBeCloseTo(9 + Math.exp(3), 10);
+    expect(y.grad[0]).toBeCloseTo(6 + Math.exp(3), 10);
+});
+
+test("BJT common-emitter switch", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "vcc", 5));
+    c.add(new Resistor("vcc", "col", 1000));
+    const q = c.add(new BJT("col", "base", GROUND));
+    c.add(new VoltageSource(GROUND, "drive", 5));
+    c.add(new Resistor("drive", "base", 10000));
+    for (let i = 0; i < 20; i++) c.step(1e-3);
+    // Base driven hard: collector pulled near ground (saturation).
+    expect(c.voltage("col")).toBeLessThan(0.5);
+    expect(q.current).toBeGreaterThan(0.003);
+});
+
+test("MOSFET switch", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "vcc", 5));
+    c.add(new Resistor("vcc", "drain", 1000));
+    c.add(new MOSFET("drain", "gate", GROUND, 1, 1e-3));
+    c.add(new VoltageSource(GROUND, "gate", 5));
+    for (let i = 0; i < 20; i++) c.step(1e-3);
+    expect(c.voltage("drain")).toBeLessThan(1);
+});
+
+test("zener clamps reverse voltage", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "vcc", 12));
+    c.add(new Resistor("vcc", "z", 1000));
+    c.add(new ZenerDiode(GROUND, "z", 5.1));
+    for (let i = 0; i < 20; i++) c.step(1e-3);
+    expect(c.voltage("z")).toBeGreaterThan(4.8);
+    expect(c.voltage("z")).toBeLessThan(5.6);
+});
+
+test("memristor resistance switches with current", () => {
+    const c = new Circuit();
+    c.add(new VoltageSource(GROUND, "vcc", 1));
+    const m = c.add(new Memristor("vcc", GROUND));
+    const before = m.resistance;
+    for (let i = 0; i < 100; i++) c.step(1e-3);
+    expect(m.resistance).toBeLessThan(before);
 });

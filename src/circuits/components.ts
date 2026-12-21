@@ -1,5 +1,19 @@
 import { abs, log, max, min } from "lib0/math";
+import { clamp } from "../misc";
 import { Component, NodeName, StampContext } from "./Circuit";
+import {
+    Dual,
+    Dual_add_m,
+    Dual_addS_m,
+    Dual_divS_m,
+    Dual_expClamped_m,
+    Dual_mul_m,
+    Dual_mulS_m,
+    Dual_neg_m,
+    Dual_set,
+    Dual_sub_m,
+    Dual_subS_m,
+} from "./dual";
 
 /**
  * Parasitic elements every real component has, modeled explicitly: ESR
@@ -436,5 +450,243 @@ export class Diode extends TwoTerminal {
         this.current =
             this.saturationCurrent *
             (Math.exp(min(v / this.thermalVoltage, 80)) - 1);
+    }
+}
+
+/**
+ * Generic nonlinear component via dual-number automatic differentiation.
+ * Subclasses write one eval(): terminal voltages (Dual) in, currents INTO each
+ * terminal (Dual) out. The Jacobian di/dv comes from the output gradients,
+ * exact to float precision, and stamps as a conductance matrix plus offset
+ * currents each Newton iteration. Branching on .val is allowed (piecewise
+ * models); state lives outside eval and updates in updateState.
+ */
+export abstract class NonlinearComponent extends Component {
+    #operatingVoltages: number[] = [];
+    #seeded: Dual[] = [];
+    #currents: Dual[] = [];
+    #temps: Dual[] = [];
+    abstract override getSimNodes(): NodeName[];
+    /**
+     * Write currents INTO each terminal into out, using temps as scratch. All
+     * Duals are preallocated with gradient length = terminal count; using the
+     * Dual_*_m functions makes eval allocate nothing.
+     */
+    abstract eval(v: Dual[], out: Dual[], temps: Dual[]): void;
+
+    prepareIteration(voltage: (n: NodeName) => number) {
+        const nodes = this.getSimNodes();
+        if (this.#operatingVoltages.length !== nodes.length) {
+            this.#operatingVoltages = new Array(nodes.length).fill(0);
+        }
+        for (let i = 0; i < nodes.length; i++) {
+            // Limit operating-point movement per Newton iteration;
+            // exponential devices otherwise overshoot catastrophically.
+            const target = voltage(nodes[i]!);
+            const delta = target - this.#operatingVoltages[i]!;
+            const limit = 0.5;
+            this.#operatingVoltages[i]! +=
+                delta > limit ? limit : delta < -limit ? -limit : delta;
+        }
+    }
+
+    stamp(ctx: StampContext) {
+        const nodes = this.getSimNodes();
+        const n = nodes.length;
+        if (this.#operatingVoltages.length !== n) {
+            this.#operatingVoltages = new Array(n).fill(0);
+        }
+        if (this.#seeded.length !== n) {
+            this.#seeded = [];
+            this.#currents = [];
+            this.#temps = [];
+            for (let i = 0; i < n; i++) {
+                this.#seeded.push(new Dual(0, new Float64Array(n)));
+                this.#currents.push(new Dual(0, new Float64Array(n)));
+            }
+            for (let i = 0; i < 8; i++) {
+                this.#temps.push(new Dual(0, new Float64Array(n)));
+            }
+        }
+        const v = this.#seeded;
+        for (let i = 0; i < n; i++) {
+            v[i]!.val = this.#operatingVoltages[i]!;
+            v[i]!.grad.fill(0);
+            v[i]!.grad[i] = 1;
+        }
+        const currents = this.#currents;
+        this.eval(v, currents, this.#temps);
+        for (let k = 0; k < n; k++) {
+            const nodeK = ctx.nodeIndex(nodes[k]!);
+            if (nodeK < 0) continue;
+            const ik = currents[k]!;
+            // Linearized KCL row: J v = J v0 - I_k(v0), where I_k is
+            // current into terminal k and J = dI_k/dv from the duals.
+            let rhs = -ik.val;
+            for (let j = 0; j < n; j++) {
+                const jacobian = ik.grad[j]!;
+                rhs += jacobian * this.#operatingVoltages[j]!;
+                const nodeJ = ctx.nodeIndex(nodes[j]!);
+                if (nodeJ >= 0) ctx.matrixEntry(nodeK, nodeJ, jacobian);
+            }
+            ctx.rhsEntry(nodeK, rhs);
+        }
+        this.current = currents[0]?.val ?? 0;
+    }
+}
+
+/** BJT, Ebers-Moll transport model. Terminals: collector, base, emitter. */
+export class BJT extends NonlinearComponent {
+    constructor(
+        public collector: NodeName,
+        public base: NodeName,
+        public emitter: NodeName,
+        public saturationCurrent = 1e-16,
+        public betaForward = 100,
+        public betaReverse = 1,
+        public pnp = false,
+    ) {
+        super();
+    }
+    getSimNodes() {
+        return [this.collector, this.base, this.emitter];
+    }
+    eval(v: Dual[], out: Dual[], t: Dual[]) {
+        const s = this.pnp ? -1 : 1;
+        const vt = 0.02585;
+        const is = this.saturationCurrent;
+        // t0 = ebe-1, t1 = ebc-1
+        Dual_sub_m(v[1]!, v[2]!, t[0]!);
+        Dual_mulS_m(t[0]!, s / vt, t[0]!);
+        Dual_expClamped_m(t[0]!, t[0]!);
+        Dual_subS_m(t[0]!, 1, t[0]!);
+        Dual_sub_m(v[1]!, v[0]!, t[1]!);
+        Dual_mulS_m(t[1]!, s / vt, t[1]!);
+        Dual_expClamped_m(t[1]!, t[1]!);
+        Dual_subS_m(t[1]!, 1, t[1]!);
+        // ic into out[0], ib into out[1]
+        Dual_mulS_m(t[1]!, is / this.betaReverse, t[2]!);
+        Dual_mulS_m(t[0]!, is, out[0]!);
+        Dual_sub_m(out[0]!, t[2]!, out[0]!);
+        Dual_mulS_m(t[0]!, is / this.betaForward, out[1]!);
+        Dual_add_m(out[1]!, t[2]!, out[1]!);
+        Dual_add_m(out[0]!, out[1]!, out[2]!);
+        Dual_mulS_m(out[2]!, -s, out[2]!);
+        Dual_mulS_m(out[0]!, s, out[0]!);
+        Dual_mulS_m(out[1]!, s, out[1]!);
+    }
+}
+
+/** MOSFET, level-1 square law. Terminals: drain, gate, source. */
+export class MOSFET extends NonlinearComponent {
+    constructor(
+        public drain: NodeName,
+        public gate: NodeName,
+        public source: NodeName,
+        public thresholdVoltage = 1,
+        public transconductance = 1e-4,
+        public lambda = 0.02,
+        public pmos = false,
+    ) {
+        super();
+    }
+    getSimNodes() {
+        return [this.drain, this.gate, this.source];
+    }
+    eval(v: Dual[], out: Dual[], t: Dual[]) {
+        const s = this.pmos ? -1 : 1;
+        // t0 = vgs, t1 = vds, t2 = overdrive
+        Dual_sub_m(v[1]!, v[2]!, t[0]!);
+        Dual_mulS_m(t[0]!, s, t[0]!);
+        Dual_sub_m(v[0]!, v[2]!, t[1]!);
+        Dual_mulS_m(t[1]!, s, t[1]!);
+        Dual_subS_m(t[0]!, this.thresholdVoltage, t[2]!);
+        const id = out[0]!;
+        if (t[2]!.val <= 0) {
+            Dual_set(id, 0);
+        } else if (t[1]!.val < t[2]!.val) {
+            // Linear: Kp*(2*over*vds - vds^2)*(1+lambda*vds)
+            Dual_mul_m(t[2]!, t[1]!, t[3]!);
+            Dual_mulS_m(t[3]!, 2, t[3]!);
+            Dual_mul_m(t[1]!, t[1]!, t[4]!);
+            Dual_sub_m(t[3]!, t[4]!, id);
+            Dual_mulS_m(id, this.transconductance, id);
+            Dual_mulS_m(t[1]!, this.lambda, t[3]!);
+            Dual_addS_m(t[3]!, 1, t[3]!);
+            Dual_mul_m(id, t[3]!, id);
+        } else {
+            // Saturation: Kp*over^2*(1+lambda*vds)
+            Dual_mul_m(t[2]!, t[2]!, id);
+            Dual_mulS_m(id, this.transconductance, id);
+            Dual_mulS_m(t[1]!, this.lambda, t[3]!);
+            Dual_addS_m(t[3]!, 1, t[3]!);
+            Dual_mul_m(id, t[3]!, id);
+        }
+        Dual_set(out[1]!, 0);
+        Dual_mulS_m(id, -s, out[2]!);
+        Dual_mulS_m(id, s, id);
+    }
+}
+
+/** Zener diode: forward Shockley plus reverse breakdown. */
+export class ZenerDiode extends NonlinearComponent {
+    constructor(
+        public anode: NodeName,
+        public cathode: NodeName,
+        public breakdownVoltage = 5.1,
+        public breakdownCurrent = 1e-3,
+        public zenerResistance = 10,
+        public saturationCurrent = 1e-14,
+    ) {
+        super();
+    }
+    getSimNodes() {
+        return [this.anode, this.cathode];
+    }
+    eval(v: Dual[], out: Dual[], t: Dual[]) {
+        const vt = 0.02585;
+        Dual_sub_m(v[0]!, v[1]!, t[0]!);
+        const vdVal = t[0]!.val;
+        Dual_divS_m(t[0]!, vt, out[0]!);
+        Dual_expClamped_m(out[0]!, out[0]!);
+        Dual_subS_m(out[0]!, 1, out[0]!);
+        Dual_mulS_m(out[0]!, this.saturationCurrent, out[0]!);
+        if (vdVal < -this.breakdownVoltage) {
+            Dual_subS_m(out[0]!, this.breakdownCurrent, out[0]!);
+            Dual_addS_m(t[0]!, this.breakdownVoltage, t[1]!);
+            Dual_divS_m(t[1]!, this.zenerResistance, t[1]!);
+            Dual_add_m(out[0]!, t[1]!, out[0]!);
+        }
+        Dual_neg_m(out[0]!, out[1]!);
+    }
+}
+
+/** Memristor: resistance interpolates with state w in [0,1]. */
+export class Memristor extends NonlinearComponent {
+    w = 0.5;
+    constructor(
+        public a: NodeName,
+        public b: NodeName,
+        public rOn = 100,
+        public rOff = 16000,
+        public switchingRate = 1e4,
+    ) {
+        super();
+    }
+    getSimNodes() {
+        return [this.a, this.b];
+    }
+    get resistance() {
+        return this.rOn * this.w + this.rOff * (1 - this.w);
+    }
+    eval(v: Dual[], out: Dual[]) {
+        Dual_sub_m(v[0]!, v[1]!, out[0]!);
+        Dual_divS_m(out[0]!, this.resistance, out[0]!);
+        Dual_neg_m(out[0]!, out[1]!);
+    }
+    updateState(voltage: (n: NodeName) => number, dt: number) {
+        const i = (voltage(this.a) - voltage(this.b)) / this.resistance;
+        this.current = i;
+        this.w = clamp(this.w + this.switchingRate * i * dt, 0, 1);
     }
 }
