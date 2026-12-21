@@ -1,5 +1,5 @@
 import { abs, max } from "lib0/math";
-import { Vec2 } from "../../linearAlgebra";
+import { solveLinear, Vec2 } from "../../linearAlgebra";
 import { Body } from "../Body";
 
 export interface JointOptions<T> {
@@ -312,7 +312,7 @@ export abstract class Joint<T> {
                     b.invInertia * ri.bAngular * rj.bAngular;
             }
         }
-        if (!solveLinear(k, rhs, n, this.#lambda)) return end;
+        if (!solveLinear(k, n, rhs, this.#lambda)) return end;
         for (let i = 0; i < n; i++) {
             const row = this.#groupRows[i]!;
             const lambda = this.#lambda[i]!;
@@ -388,46 +388,3 @@ export abstract class Joint<T> {
         row.error = error;
     }
 }
-
-/** Solve k x = rhs for n <= 3 via Cramer's rule into out; false if singular. */
-const solveLinear = (
-    k: Float64Array,
-    rhs: Float64Array,
-    n: number,
-    out: Float64Array,
-): boolean => {
-    if (n === 1) {
-        if (k[0] === 0) return false;
-        out[0] = rhs[0]! / k[0]!;
-        return true;
-    }
-    if (n === 2) {
-        const det = k[0]! * k[3]! - k[1]! * k[2]!;
-        if (det === 0) return false;
-        out[0] = (rhs[0]! * k[3]! - k[1]! * rhs[1]!) / det;
-        out[1] = (k[0]! * rhs[1]! - rhs[0]! * k[2]!) / det;
-        return true;
-    }
-    const det =
-        k[0]! * (k[4]! * k[8]! - k[5]! * k[7]!) -
-        k[1]! * (k[3]! * k[8]! - k[5]! * k[6]!) +
-        k[2]! * (k[3]! * k[7]! - k[4]! * k[6]!);
-    if (det === 0) return false;
-    const invDet = 1 / det;
-    out[0] =
-        (rhs[0]! * (k[4]! * k[8]! - k[5]! * k[7]!) -
-            k[1]! * (rhs[1]! * k[8]! - k[5]! * rhs[2]!) +
-            k[2]! * (rhs[1]! * k[7]! - k[4]! * rhs[2]!)) *
-        invDet;
-    out[1] =
-        (k[0]! * (rhs[1]! * k[8]! - k[5]! * rhs[2]!) -
-            rhs[0]! * (k[3]! * k[8]! - k[5]! * k[6]!) +
-            k[2]! * (k[3]! * rhs[2]! - rhs[1]! * k[6]!)) *
-        invDet;
-    out[2] =
-        (k[0]! * (k[4]! * rhs[2]! - rhs[1]! * k[7]!) -
-            k[1]! * (k[3]! * rhs[2]! - rhs[1]! * k[6]!) +
-            rhs[0]! * (k[3]! * k[7]! - k[4]! * k[6]!)) *
-        invDet;
-    return true;
-};

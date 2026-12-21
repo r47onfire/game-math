@@ -6,3 +6,4 @@ export * from "./Quat";
 export * from "./Vec2";
 export * from "./Vec3";
 export * from "./Matrix";
+export * from "./SparseMatrix";

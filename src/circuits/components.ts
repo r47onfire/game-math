@@ -279,6 +279,7 @@ export class Inductor extends TwoTerminal {
 /** Voltage-controlled voltage source: V(b)-V(a) = gain * (V(ctrlB)-V(ctrlA)). */
 export class VCVS extends Component {
     esr: number;
+    #row = -1;
     constructor(
         public a: NodeName,
         public b: NodeName,
@@ -298,13 +299,16 @@ export class VCVS extends Component {
         if (this.parallelConductance > 0) {
             ctx.conductance(this.a, this.b, this.parallelConductance);
         }
-        const row = ctx.branchRow();
+        const row = (this.#row = ctx.branchRow());
         ctx.voltageSource(row, this.a, this.b, 0);
-        ctx.matrix(row, row, this.esr);
+        ctx.matrixEntry(row, row, this.esr);
         const ia = ctx.nodeIndex(this.ctrlA);
         const ib = ctx.nodeIndex(this.ctrlB);
-        if (ia >= 0) ctx.matrix(row, ia, this.gain);
-        if (ib >= 0) ctx.matrix(row, ib, -this.gain);
+        if (ia >= 0) ctx.matrixEntry(row, ia, this.gain);
+        if (ib >= 0) ctx.matrixEntry(row, ib, -this.gain);
+    }
+    get row() {
+        return this.#row;
     }
     updateState(_v: (n: NodeName) => number, _dt: number, branch?: number) {
         if (branch !== undefined) this.current = branch;
@@ -336,10 +340,10 @@ export class VCCS extends Component {
         const ca = ctx.nodeIndex(this.ctrlA);
         const cb = ctx.nodeIndex(this.ctrlB);
         const g = this.transconductance;
-        if (ia >= 0 && cb >= 0) ctx.matrix(ia, cb, -g);
-        if (ia >= 0 && ca >= 0) ctx.matrix(ia, ca, g);
-        if (ib >= 0 && cb >= 0) ctx.matrix(ib, cb, g);
-        if (ib >= 0 && ca >= 0) ctx.matrix(ib, ca, -g);
+        if (ia >= 0 && cb >= 0) ctx.matrixEntry(ia, cb, -g);
+        if (ia >= 0 && ca >= 0) ctx.matrixEntry(ia, ca, g);
+        if (ib >= 0 && cb >= 0) ctx.matrixEntry(ib, cb, g);
+        if (ib >= 0 && ca >= 0) ctx.matrixEntry(ib, ca, -g);
     }
     updateState(voltage: (n: NodeName) => number) {
         this.current =

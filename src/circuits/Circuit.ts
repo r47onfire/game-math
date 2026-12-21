@@ -16,32 +16,92 @@
  */
 
 import { abs, max } from "lib0/math";
+import { SparseMatrix } from "../linearAlgebra";
 
 export type NodeName = string;
 export const GROUND: NodeName = "gnd";
 
-/** Stamp context handed to components during matrix assembly. */
-export interface StampContext {
+/**
+ * Stamp context handed to components during matrix assembly. One reused
+ * instance per circuit, so stamping allocates no closures.
+ */
+export class StampContext {
+    dt = 0;
+    /** Theta-method integration parameter: 0.5 trapezoidal, 1 backward Euler. */
+    theta = 0.6;
+    /** @internal */
+    matrix = new SparseMatrix();
+    /** @internal */
+    rhs = new Float64Array(0);
+    /** @internal */
+    nodeIndices = new Map<NodeName, number>();
+    /** @internal */
+    nodeCount = 0;
+    /** @internal */
+    branchCount = 0;
+
     /** Index of a node in x, or -1 for ground. */
-    nodeIndex(node: NodeName): number;
+    nodeIndex(node: NodeName): number {
+        return node === GROUND ? -1 : this.nodeIndices.get(node)!;
+    }
+
     /** Add conductance g between nodes a and b. */
-    conductance(a: NodeName, b: NodeName, g: number): void;
+    conductance(a: NodeName, b: NodeName, g: number): void {
+        const ia = this.nodeIndex(a);
+        const ib = this.nodeIndex(b);
+        if (ia >= 0) this.matrix.add(ia, ia, g);
+        if (ib >= 0) this.matrix.add(ib, ib, g);
+        if (ia >= 0 && ib >= 0) {
+            this.matrix.add(ia, ib, -g);
+            this.matrix.add(ib, ia, -g);
+        }
+    }
+
     /** Inject current i flowing from a to b. */
-    currentSource(a: NodeName, b: NodeName, i: number): void;
+    currentSource(a: NodeName, b: NodeName, i: number): void {
+        const ia = this.nodeIndex(a);
+        const ib = this.nodeIndex(b);
+        if (ia >= 0) this.rhs[ia]! -= i;
+        if (ib >= 0) this.rhs[ib]! += i;
+    }
+
     /**
      * Reserve a branch-current row for a voltage-source-like component. Returns
      * the row index; call voltageSource() to stamp it.
      */
-    branchRow(): number;
+    branchRow(): number {
+        const row = this.nodeCount + this.branchCount++;
+        if (row >= this.rhs.length) {
+            const grown = new Float64Array(row + 16);
+            grown.set(this.rhs);
+            this.rhs = grown;
+        }
+        if (row >= this.matrix.size) this.matrix.size = row + 1;
+        return row;
+    }
+
     /** Stamp V(b) - V(a) = volts, branch current flowing a -> b. */
-    voltageSource(row: number, a: NodeName, b: NodeName, volts: number): void;
+    voltageSource(row: number, a: NodeName, b: NodeName, volts: number): void {
+        const ia = this.nodeIndex(a);
+        const ib = this.nodeIndex(b);
+        // KCL: branch current flows a -> b.
+        if (ia >= 0) this.matrix.add(ia, row, -1);
+        if (ib >= 0) this.matrix.add(ib, row, 1);
+        // Constraint: V(b) - V(a) = volts.
+        if (ia >= 0) this.matrix.add(row, ia, -1);
+        if (ib >= 0) this.matrix.add(row, ib, 1);
+        this.rhs[row]! += volts;
+    }
+
     /** Direct matrix entry, for dependent sources. */
-    matrix(row: number, col: number, value: number): void;
+    matrixEntry(row: number, col: number, value: number): void {
+        if (row >= 0 && col >= 0) this.matrix.add(row, col, value);
+    }
+
     /** Direct right-hand-side entry. */
-    rhs(row: number, value: number): void;
-    dt: number;
-    /** Theta-method integration parameter: 0.5 trapezoidal, 1 backward Euler. */
-    theta: number;
+    rhsEntry(row: number, value: number): void {
+        if (row >= 0) this.rhs[row]! += value;
+    }
 }
 
 export abstract class Component {
@@ -86,6 +146,10 @@ export class Circuit {
     #gmin: number;
     #maxIterations: number;
     #theta: number;
+    #ctx = new StampContext();
+    #x = new Float64Array(0);
+    #solved = new Float64Array(0);
+    #nodeNames: NodeName[] = [];
 
     constructor(options: CircuitOptions = {}) {
         this.#gmin = options.gmin ?? 1e-12;
@@ -110,111 +174,81 @@ export class Circuit {
 
     /** Solve one timestep of length dt (seconds). */
     step(dt: number): void {
-        // Collect nodes.
-        const nodeIndex = new Map<NodeName, number>();
-        for (const c of this.#components) {
-            for (const t of c.getSimNodes()) {
+        const ctx = this.#ctx;
+        const nodeIndex = ctx.nodeIndices;
+        nodeIndex.clear();
+        this.#nodeNames.length = 0;
+        const components = this.#components;
+        for (let i = 0; i < components.length; i++) {
+            const nodes = components[i]!.getSimNodes();
+            for (let j = 0; j < nodes.length; j++) {
+                const t = nodes[j]!;
                 if (t !== GROUND && !nodeIndex.has(t)) {
                     nodeIndex.set(t, nodeIndex.size);
+                    this.#nodeNames.push(t);
                 }
             }
         }
         const nodeCount = nodeIndex.size;
-
-        // Branch rows are allocated during stamping; first pass counts them
-        // by stamping into a throwaway context is wasteful, so components
-        // declare via a counting stamp with size discovered iteratively:
-        // we stamp with a growable matrix instead.
-        let x: Float64Array = new Float64Array(nodeCount);
+        ctx.nodeCount = nodeCount;
+        ctx.dt = dt;
+        ctx.theta = this.#theta;
+        if (ctx.rhs.length < nodeCount) {
+            ctx.rhs = new Float64Array(nodeCount + 16);
+        }
+        if (this.#x.length < nodeCount + 16) {
+            this.#x = new Float64Array(nodeCount + 16);
+            this.#solved = new Float64Array(nodeCount + 16);
+        }
+        const x = this.#x;
+        const solved = this.#solved;
         // Seed Newton with last step's voltages.
-        nodeIndex.forEach((i, name) => {
-            x[i] = this.#voltages.get(name) ?? 0;
-        });
+        for (let i = 0; i < nodeCount; i++) {
+            x[i] = this.#voltages.get(this.#nodeNames[i]!) ?? 0;
+        }
+        const iterVoltage = (node: NodeName) =>
+            node === GROUND ? 0 : x[nodeIndex.get(node)!]!;
 
         for (let iter = 0; iter < this.#maxIterations; iter++) {
-            const rows: number[][] = [];
-            const rhs: number[] = [];
-            // Construct dense matrix.
-            const ensure = (n: number) => {
-                while (rows.length < n) {
-                    rows.push(new Array(n).fill(0));
-                    rhs.push(0);
-                }
-                for (const r of rows) while (r.length < n) r.push(0);
-            };
-            ensure(nodeCount);
-            let branchCount = 0;
-            const idx = (node: NodeName) =>
-                node === GROUND ? -1 : nodeIndex.get(node)!;
-            const ctx: StampContext = {
-                dt,
-                theta: this.#theta,
-                nodeIndex: idx,
-                conductance(a, b, g) {
-                    const ia = idx(a);
-                    const ib = idx(b);
-                    if (ia >= 0) rows[ia]![ia]! += g;
-                    if (ib >= 0) rows[ib]![ib]! += g;
-                    if (ia >= 0 && ib >= 0) {
-                        rows[ia]![ib]! -= g;
-                        rows[ib]![ia]! -= g;
-                    }
-                },
-                currentSource(a, b, i) {
-                    const ia = idx(a);
-                    const ib = idx(b);
-                    if (ia >= 0) rhs[ia]! -= i;
-                    if (ib >= 0) rhs[ib]! += i;
-                },
-                branchRow() {
-                    const row = nodeCount + branchCount++;
-                    ensure(row + 1);
-                    return row;
-                },
-                voltageSource(row, a, b, volts) {
-                    const ia = idx(a);
-                    const ib = idx(b);
-                    // KCL: branch current flows a -> b.
-                    if (ia >= 0) rows[ia]![row]! -= 1;
-                    if (ib >= 0) rows[ib]![row]! += 1;
-                    // Constraint: V(b) - V(a) = volts.
-                    if (ia >= 0) rows[row]![ia]! -= 1;
-                    if (ib >= 0) rows[row]![ib]! += 1;
-                    rhs[row]! += volts;
-                },
-                matrix(row, col, value) {
-                    if (row >= 0 && col >= 0) rows[row]![col]! += value;
-                },
-                rhs(row, value) {
-                    if (row >= 0) rhs[row]! += value;
-                },
-            };
+            ctx.matrix.clear();
+            ctx.matrix.size = nodeCount;
+            ctx.branchCount = 0;
+            ctx.rhs.fill(0);
             // gmin: every node leaks to ground, so floating subcircuits
             // have a defined (near-zero-current) solution instead of a
             // singular matrix.
-            nodeIndex.forEach((i) => {
-                rows[i]![i]! += this.#gmin;
-            });
-            const iterVoltage = (node: NodeName) =>
-                node === GROUND ? 0 : x[nodeIndex.get(node)!]!;
-            for (const c of this.#components) c.prepareIteration(iterVoltage);
-            for (const c of this.#components) c.stamp(ctx);
-
-            const solved = solveLinear(rows, rhs);
-            if (!solved) break; // gmin + parasitics should prevent this
+            for (let i = 0; i < nodeCount; i++) {
+                ctx.matrix.add(i, i, this.#gmin);
+            }
+            for (let i = 0; i < components.length; i++) {
+                components[i]!.prepareIteration(iterVoltage);
+            }
+            for (let i = 0; i < components.length; i++) {
+                components[i]!.stamp(ctx);
+            }
+            const size = ctx.matrix.size;
+            if (solved.length < size) {
+                this.#solved = new Float64Array(size + 16);
+            }
+            if (!ctx.matrix.solve(ctx.rhs, this.#solved)) break;
             let maxDelta = 0;
             for (let i = 0; i < nodeCount; i++) {
-                maxDelta = max(maxDelta, abs(solved[i]! - x[i]!));
+                maxDelta = max(maxDelta, abs(this.#solved[i]! - x[i]!));
+                x[i] = this.#solved[i]!;
             }
-            x = solved;
+            // Branch currents live past nodeCount in the solution.
+            for (let i = nodeCount; i < size; i++) {
+                x[i] = this.#solved[i]!;
+            }
             if (maxDelta < 1e-9) break;
         }
 
-        nodeIndex.forEach((i, name) => {
-            this.#voltages.set(name, x[i]!);
-        });
+        for (let i = 0; i < nodeCount; i++) {
+            this.#voltages.set(this.#nodeNames[i]!, x[i]!);
+        }
         const voltage = (node: NodeName) => this.voltage(node);
-        for (const c of this.#components) {
+        for (let i = 0; i < components.length; i++) {
+            const c = components[i]!;
             const row = (c as { row?: number }).row;
             c.updateState(
                 voltage,
@@ -224,30 +258,3 @@ export class Circuit {
         }
     }
 }
-
-/** Dense Gaussian elimination with partial pivoting. */
-const solveLinear = (a: number[][], b: number[]): Float64Array | undefined => {
-    const n = b.length;
-    const m = a.map((row, i) => [...row, b[i]!]);
-    for (let col = 0; col < n; col++) {
-        let pivot = col;
-        for (let r = col + 1; r < n; r++) {
-            if (abs(m[r]![col]!) > abs(m[pivot]![col]!)) pivot = r;
-        }
-        if (abs(m[pivot]![col]!) < 1e-300) return undefined;
-        if (pivot !== col) [m[col], m[pivot]] = [m[pivot]!, m[col]!];
-        const piv = m[col]![col]!;
-        for (let r = col + 1; r < n; r++) {
-            const f = m[r]![col]! / piv;
-            if (f === 0) continue;
-            for (let c = col; c <= n; c++) m[r]![c]! -= f * m[col]![c]!;
-        }
-    }
-    const x = new Float64Array(n);
-    for (let r = n - 1; r >= 0; r--) {
-        let sum = m[r]![n]!;
-        for (let c = r + 1; c < n; c++) sum -= m[r]![c]! * x[c]!;
-        x[r] = sum / m[r]![r]!;
-    }
-    return x;
-};
