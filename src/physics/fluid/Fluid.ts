@@ -124,8 +124,9 @@ export class Fluid<T> implements WorldPlugin<T> {
     #springsFormed = new Uint8Array(0);
     // Neighbor pairs collected during the density pass, reused by the
     // pressure pass so the grid is only walked twice per step, not three times.
-    #pairI: number[] = [];
-    #pairJ: number[] = [];
+    #pairI = new Uint32Array(1024);
+    #pairJ = new Uint32Array(1024);
+    #pairCount = 0;
     #typeWasSpringy = new Uint8Array(0);
     /** Bumped whenever particle positions/count change outside a grid build. */
     #version = 0;
@@ -517,8 +518,7 @@ export class Fluid<T> implements WorldPlugin<T> {
         // Double-density relaxation.
         this.#density.fill(0, 0, this.count);
         this.#nearDensity.fill(0, 0, this.count);
-        this.#pairI.length = 0;
-        this.#pairJ.length = 0;
+        this.#pairCount = 0;
         this.#forEachPair((i, j, _dx, _dy, dist) => {
             const q = 1 - dist / h;
             const q2 = q * q;
@@ -527,11 +527,20 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.#density[j]! += q2;
             this.#nearDensity[i]! += q3;
             this.#nearDensity[j]! += q3;
-            this.#pairI.push(i);
-            this.#pairJ.push(j);
+            if (this.#pairCount >= this.#pairI.length) {
+                const grownI = new Uint32Array(this.#pairI.length * 2);
+                grownI.set(this.#pairI);
+                this.#pairI = grownI;
+                const grownJ = new Uint32Array(this.#pairJ.length * 2);
+                grownJ.set(this.#pairJ);
+                this.#pairJ = grownJ;
+            }
+            this.#pairI[this.#pairCount] = i;
+            this.#pairJ[this.#pairCount] = j;
+            this.#pairCount++;
         });
         const dtSq = dt * dt;
-        for (let pIdx = 0; pIdx < this.#pairI.length; pIdx++) {
+        for (let pIdx = 0; pIdx < this.#pairCount; pIdx++) {
             const i = this.#pairI[pIdx]!;
             const j = this.#pairJ[pIdx]!;
             let dx = this.posX[j]! - this.posX[i]!;
