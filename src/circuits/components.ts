@@ -788,7 +788,7 @@ export class OpAmp extends NonlinearComponent {
         Dual_tanh_m(t[0]!, t[1]!);
         Dual_mulS_m(t[1]!, this.v, t[1]!);
         // f = Vout + j*Rout - saturated target
-        Dual_mulS_m(j[0]!, this.outR, f[0]!);
+        Dual_mulS_m(j[0]!, -this.outR, f[0]!);
         Dual_add_m(f[0]!, v[0]!, f[0]!);
         Dual_sub_m(f[0]!, t[1]!, f[0]!);
         Dual_copy(j[0]!, i[0]!);
@@ -811,7 +811,7 @@ export class Multiplier extends NonlinearComponent {
         public z: NodeName,
         public w: NodeName,
         public scale = 10,
-        public outputResistance = 0.1,
+        public outR = 100,
     ) {
         super();
     }
@@ -825,7 +825,7 @@ export class Multiplier extends NonlinearComponent {
         Dual_divS_m(t[2]!, this.scale, t[2]!);
         Dual_add_m(t[2]!, v[4]!, t[2]!);
         // f = Vw + j*Rout - ((X diff)(Y diff)/scale + Z)
-        Dual_mulS_m(j[0]!, this.outputResistance, f[0]!);
+        Dual_mulS_m(j[0]!, -this.outR, f[0]!);
         Dual_add_m(f[0]!, v[5]!, f[0]!);
         Dual_sub_m(f[0]!, t[2]!, f[0]!);
         for (let k = 0; k < 5; k++) Dual_set(i[k]!, 0);
