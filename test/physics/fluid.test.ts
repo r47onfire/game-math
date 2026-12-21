@@ -172,3 +172,47 @@ test("oil floats on water and does not mix", () => {
     waterY /= fluid.count - oilEnd;
     expect(oilY).toBeLessThan(waterY);
 });
+
+test("removeParticle and queryParticles", () => {
+    const fluid = new Fluid();
+    fluid.addParticle(0, 0);
+    fluid.addParticle(10, 0);
+    fluid.addParticle(100, 0);
+    expect(fluid.queryParticles(0, 0, 15)).toEqual([0, 1]);
+    fluid.removeParticle(0);
+    expect(fluid.count).toBe(2);
+    expect(fluid.queryParticles(0, 0, 15)).toEqual([1]);
+    expect(fluid.queryParticles(100, 0, 1)).toEqual([0]);
+    fluid.removeParticle(99);
+    expect(fluid.count).toBe(2);
+});
+
+test("coincident particles separate", () => {
+    const world = makeWorld();
+    const fluid = world.addPlugin(new Fluid());
+    fluid.addParticle(100, 100);
+    fluid.addParticle(100, 100);
+    step(world, 0.5);
+    const dx = fluid.posX[1]! - fluid.posX[0]!;
+    expect(Math.abs(dx)).toBeGreaterThan(1);
+});
+
+// Miscellaneous
+
+test("plugin removing itself does not skip the next plugin", () => {
+    const world = makeWorld();
+    const calls: string[] = [];
+    const a = {
+        preSolve: () => {
+            calls.push("a");
+            world.removePlugin(a);
+        },
+    };
+    world.addPlugin(a);
+    world.addPlugin({ preSolve: () => calls.push("b") });
+    world.addPlugin({ preSolve: () => calls.push("c") });
+    world.step(dt);
+    expect(calls).toEqual(["a", "b", "c"]);
+    world.step(dt);
+    expect(calls).toEqual(["a", "b", "c", "b", "c"]);
+});

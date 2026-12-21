@@ -107,11 +107,15 @@ export class Fluid<T> implements WorldPlugin<T> {
 
     #rebuildPairMatrix() {
         const n = this.types.length;
-        this.#pairStiffness = new Float64Array(n * n);
-        this.#pairNearStiffness = new Float64Array(n * n);
-        this.#pairViscosity = new Float64Array(n * n);
-        this.#pairViscosityQuadratic = new Float64Array(n * n);
-        this.#pairMixing = new Float64Array(n * n);
+        const len = n * n;
+        // don't constantly reallocate
+        if (this.#pairStiffness.length !== len) {
+            this.#pairStiffness = new Float64Array(len);
+            this.#pairNearStiffness = new Float64Array(len);
+            this.#pairViscosity = new Float64Array(len);
+            this.#pairViscosityQuadratic = new Float64Array(len);
+            this.#pairMixing = new Float64Array(len);
+        }
         for (let a = 0; a < n; a++) {
             for (let b = 0; b < n; b++) {
                 const ta = this.types[a]!;
@@ -137,6 +141,11 @@ export class Fluid<T> implements WorldPlugin<T> {
     }
 
     addParticle(x: number, y: number, type = 0, attribute = 0) {
+        if (type < 0 || type >= this.types.length) {
+            throw new RangeError(
+                `fluid type ${type} not registered (${this.types.length} types)`,
+            );
+        }
         if (this.count >= this.#capacity) this.#grow();
         const i = this.count++;
         this.posX[i] = x;
@@ -146,6 +155,43 @@ export class Fluid<T> implements WorldPlugin<T> {
         this.typeId[i] = type;
         this.attribute[i] = attribute;
         return i;
+    }
+
+    /**
+     * Remove particle i by swapping the last particle into its slot. Indices
+     * are not stable across removal.
+     */
+    removeParticle(i: number) {
+        if (i < 0 || i >= this.count) return;
+        const last = --this.count;
+        if (i !== last) {
+            this.posX[i] = this.posX[last]!;
+            this.posY[i] = this.posY[last]!;
+            this.velX[i] = this.velX[last]!;
+            this.velY[i] = this.velY[last]!;
+            this.typeId[i] = this.typeId[last]!;
+            this.attribute[i] = this.attribute[last]!;
+        }
+    }
+
+    /**
+     * Indices of particles within radius of (x, y), appended to out (cleared
+     * first if given). Linear scan; fine for occasional queries.
+     */
+    queryParticles(
+        x: number,
+        y: number,
+        radius: number,
+        out: number[] = [],
+    ): number[] {
+        out.length = 0;
+        const radiusSq = radius * radius;
+        for (let i = 0; i < this.count; i++) {
+            const dx = this.posX[i]! - x;
+            const dy = this.posY[i]! - y;
+            if (dx * dx + dy * dy <= radiusSq) out.push(i);
+        }
+        return out;
     }
 
     /** Fill a rectangle with particles on a grid. Returns count added. */
@@ -227,8 +273,14 @@ export class Fluid<T> implements WorldPlugin<T> {
                         const dx = this.posX[j]! - this.posX[i]!;
                         const dy = this.posY[j]! - this.posY[i]!;
                         const distSq = dx * dx + dy * dy;
-                        if (distSq < h * h && distSq > 1e-12) {
-                            fn(i, j, dx, dy, sqrt(distSq));
+                        if (distSq < h * h) {
+                            if (distSq > 1e-12) {
+                                fn(i, j, dx, dy, sqrt(distSq));
+                            } else {
+                                // Coincident: invent a separation
+                                // direction so pressure can push apart.
+                                fn(i, j, h * 0.4, 0, h * 0.4);
+                            }
                         }
                     }
                 }
@@ -237,6 +289,9 @@ export class Fluid<T> implements WorldPlugin<T> {
     }
 
     preSolve(world: World<T>, dt: number) {
+        // Live type mutation, like Material: pair combinations are
+        // rebuilt each step (type count is tiny, buffers reused).
+        this.#rebuildPairMatrix();
         const h = this.radius;
         const typeCount = this.types.length;
         for (let i = 0; i < this.count; i++) {
@@ -330,6 +385,7 @@ export class Fluid<T> implements WorldPlugin<T> {
         for (let i = 0; i < this.count; i++) {
             for (let b = 0; b < bodies.length; b++) {
                 const body: Body<T> = bodies[b]!;
+                if (body.sensor) continue;
                 const bbox = body.bbox;
                 const px = this.posX[i]!;
                 const py = this.posY[i]!;

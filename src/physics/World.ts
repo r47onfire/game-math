@@ -133,6 +133,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     #stepping = false;
     /** AddBody/removeBody calls made from callbacks during a step. */
     #pendingMutations: [isAdd: boolean, Body<T>][] = [];
+    #pendingPluginMutations: [isAdd: boolean, WorldPlugin<T>][] = [];
     #contacts: Contact<T>[] = [];
     /** Warm-start impulses by pair key -> point id -> [normal, tangent]. */
     #impulseCache = new Map<number, Map<number, [number, number]>>();
@@ -155,13 +156,25 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.slop = options.slop ?? 0.5;
     }
 
-    /** Adding a plugin already present is a no-op. */
+    /**
+     * Adding a plugin already present is a no-op. During a step, add and remove
+     * are deferred until the step finishes (like bodies), so a plugin removing
+     * itself in preSolve cannot skip the next plugin.
+     */
     addPlugin<P extends WorldPlugin<T>>(plugin: P): P {
+        if (this.#stepping) {
+            this.#pendingPluginMutations.push([true, plugin]);
+            return plugin;
+        }
         if (!this.#plugins.includes(plugin)) this.#plugins.push(plugin);
         return plugin;
     }
 
     removePlugin(plugin: WorldPlugin<T>) {
+        if (this.#stepping) {
+            this.#pendingPluginMutations.push([false, plugin]);
+            return;
+        }
         const index = this.#plugins.indexOf(plugin);
         if (index >= 0) this.#plugins.splice(index, 1);
     }
@@ -253,6 +266,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     }
 
     #flushPendingMutations() {
+        for (let i = 0; i < this.#pendingPluginMutations.length; i++) {
+            const { 0: isAdd, 1: plugin } = this.#pendingPluginMutations[i]!;
+            if (isAdd) this.addPlugin(plugin);
+            else this.removePlugin(plugin);
+        }
+        this.#pendingPluginMutations.length = 0;
         for (let i = 0; i < this.#pendingMutations.length; i++) {
             const { 0: isAdd, 1: body } = this.#pendingMutations[i]!;
             if (isAdd) this.addBody(body);
