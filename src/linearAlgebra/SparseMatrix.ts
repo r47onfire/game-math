@@ -104,16 +104,17 @@ export const solveLinearSmall = (
  * Sparse square matrix in dictionary-of-keys form: only nonzero entries are
  * stored, so stamping a mostly-empty system (circuit MNA with parasitic
  * internal nodes, say) allocates nothing per zero. Size grows on demand as
- * entries are added. solve() densifies into reused scratch and runs solveLinear
- * -- for the small systems this library solves, dense elimination on the
- * densified matrix beats sparse LU bookkeeping; the win is in stamping/storage,
- * not the solve.
+ * entries are added.
  */
 export class SparseMatrix {
     #index = new Map<number, number>();
     #keys: number[] = [];
     #values: number[] = [];
     #dense = new Float64Array(0);
+    #rows: Map<number, number>[] = [];
+    #patternHash = 0;
+    #patternSize = -1;
+    #steps: [pivotRow: number, pivotCol: number, targets: number[]][] = [];
     size = 0;
 
     clear(): void {
@@ -150,24 +151,131 @@ export class SparseMatrix {
 
     /**
      * Solve this * x = rhs into out. rhs is mutated (scratch); out must hold at
-     * least size entries. Returns false if singular.
+     * least size entries. Returns false if singular. Small systems densify into
+     * reused scratch (dense Float64 beats sparse bookkeeping there); larger
+     * ones use sparse elimination with a Markowitz ordering computed once per
+     * sparsity pattern and cached, so repeated solves with the same topology
+     * (circuit Newton iterations) only replay the numeric phase.
      */
     solve(rhs: Float64Array, out: Float64Array): boolean {
         const n = this.size;
-        if (this.#dense.length < n * n) {
-            this.#dense = new Float64Array(n * n);
+        if (n < 64) {
+            if (this.#dense.length < n * n) {
+                this.#dense = new Float64Array(n * n);
+            }
+            const dense = this.#dense;
+            dense.fill(0, 0, n * n);
+            for (let i = 0; i < this.#keys.length; i++) {
+                const key = this.#keys[i]!;
+                const root = floor(sqrt(key));
+                const rest = key - root * root;
+                const row = rest < root ? rest : root;
+                const col = rest < root ? root : rest - root;
+                dense[row * n + col] = this.#values[i]!;
+            }
+            return solveLinear(dense, n, rhs, out);
         }
-        const dense = this.#dense;
-        dense.fill(0, 0, n * n);
+        this.#ensureOrdering(n);
+        while (this.#rows.length < n) this.#rows.push(new Map());
+        const rows = this.#rows;
+        for (let r = 0; r < n; r++) rows[r]!.clear();
         for (let i = 0; i < this.#keys.length; i++) {
             const key = this.#keys[i]!;
-            // unszudzik, inlined to avoid the tuple allocation.
             const root = floor(sqrt(key));
             const rest = key - root * root;
             const row = rest < root ? rest : root;
             const col = rest < root ? root : rest - root;
-            dense[row * n + col] = this.#values[i]!;
+            rows[row]!.set(col, this.#values[i]!);
         }
-        return solveLinear(dense, n, rhs, out);
+        for (let s = 0; s < this.#steps.length; s++) {
+            const { 0: pivotRow, 1: pivotCol, 2: targets } = this.#steps[s]!;
+            const prow = rows[pivotRow]!;
+            const pivot = prow.get(pivotCol)!;
+            if (abs(pivot) < 1e-300) return false;
+            for (let t = 0; t < targets.length; t++) {
+                const r = targets[t]!;
+                const row = rows[r]!;
+                const factor = row.get(pivotCol)! / pivot;
+                row.delete(pivotCol);
+                for (const [c, v] of prow) {
+                    if (c === pivotCol) continue;
+                    const existing = row.get(c);
+                    row.set(
+                        c,
+                        existing === undefined
+                            ? -factor * v
+                            : existing - factor * v,
+                    );
+                }
+                rhs[r]! -= factor * rhs[pivotRow]!;
+            }
+        }
+        for (let s = this.#steps.length - 1; s >= 0; s--) {
+            const { 0: pivotRow, 1: pivotCol } = this.#steps[s]!;
+            let sum = rhs[pivotRow]!;
+            for (const [col, v] of rows[pivotRow]!) {
+                if (col !== pivotCol) sum -= v * out[col]!;
+            }
+            out[pivotCol] = sum / rows[pivotRow]!.get(pivotCol)!;
+        }
+        return true;
+    }
+
+    /** Markowitz ordering for the current sparsity pattern, cached by hash. */
+    #ensureOrdering(n: number): void {
+        let hash = n;
+        for (let i = 0; i < this.#keys.length; i++) {
+            hash = (hash * 31 + this.#keys[i]!) | 0;
+        }
+        if (hash === this.#patternHash && n === this.#patternSize) return;
+        this.#patternHash = hash;
+        this.#patternSize = n;
+        const pattern: Set<number>[] = [];
+        const colCounts = new Int32Array(n);
+        for (let r = 0; r < n; r++) pattern.push(new Set());
+        for (let i = 0; i < this.#keys.length; i++) {
+            const key = this.#keys[i]!;
+            const root = floor(sqrt(key));
+            const rest = key - root * root;
+            const row = rest < root ? rest : root;
+            const col = rest < root ? root : rest - root;
+            pattern[row]!.add(col);
+            colCounts[col]!++;
+        }
+        const active = new Array<boolean>(n).fill(true);
+        this.#steps = [];
+        for (let step = 0; step < n; step++) {
+            let bestRow = -1;
+            let bestCol = -1;
+            let bestCost = Infinity;
+            for (let r = 0; r < n; r++) {
+                if (!active[r]) continue;
+                const rowCost = pattern[r]!.size - 1;
+                for (const c of pattern[r]!) {
+                    const cost = rowCost * (colCounts[c]! - 1);
+                    if (cost < bestCost) {
+                        bestCost = cost;
+                        bestRow = r;
+                        bestCol = c;
+                    }
+                }
+            }
+            const targets: number[] = [];
+            for (let r = 0; r < n; r++) {
+                if (!active[r] || r === bestRow) continue;
+                if (!pattern[r]!.has(bestCol)) continue;
+                targets.push(r);
+                pattern[r]!.delete(bestCol);
+                colCounts[bestCol]!--;
+                for (const c of pattern[bestRow]!) {
+                    if (c === bestCol || pattern[r]!.has(c)) continue;
+                    pattern[r]!.add(c);
+                    colCounts[c]!++;
+                }
+            }
+            colCounts[bestCol] = 0;
+            active[bestRow] = false;
+            this.#steps.push([bestRow, bestCol, targets]);
+        }
     }
 }
