@@ -136,7 +136,6 @@ export class Circuit {
         this.#gmin = options.gmin ?? 1e-12;
         this.#maxIterations = options.maxIterations ?? 50;
         this.#theta = options.theta ?? 0.6;
-        this.voltage = this.voltage.bind(this); // So it can be passed as a value
     }
 
     add<T extends Component>(component: T): T {
@@ -152,10 +151,11 @@ export class Circuit {
         }
     }
 
-    voltage(node: NodeName): number {
+    // instance closure so it can be passed as a value
+    voltage = (node: NodeName): number => {
         if (node === GROUND) return 0;
         return this.#voltages.get(node) ?? 0;
-    }
+    };
 
     /** Solve one timestep of length dt (seconds). */
     step(dt: number): void {
