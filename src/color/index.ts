@@ -228,3 +228,12 @@ export const Color_fromWavelengthNm = (w: number, out?: Color): Color => {
     out.r = b * factor;
     return out;
 };
+
+export const BLACK = /* @__PURE__ */ freeze(new Color(0, 0, 0));
+export const WHITE = /* @__PURE__ */ freeze(new Color(255, 255, 255));
+export const RED = /* @__PURE__ */ freeze(new Color(255, 0, 0));
+export const GREEN = /* @__PURE__ */ freeze(new Color(0, 255, 0));
+export const BLUE = /* @__PURE__ */ freeze(new Color(0, 0, 255));
+export const CYAN = /* @__PURE__ */ freeze(new Color(0, 255, 255));
+export const MAGENTA = /* @__PURE__ */ freeze(new Color(255, 0, 255));
+export const YELLOW = /* @__PURE__ */ freeze(new Color(255, 255, 0));
