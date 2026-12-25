@@ -370,10 +370,7 @@ test("pulley: heavier side pulls lighter side up", () => {
     const mount = box(world, 0, 0, true);
     const light = box(world, -100, 200);
     const heavy = box(world, 100, 200);
-    heavy.material = {
-        ...heavy.material,
-        density: heavy.material.density * 4,
-    };
+    heavy.density = 4;
     const ropeA = world.addJoint(
         new RopeJoint({
             bodyA: mount,

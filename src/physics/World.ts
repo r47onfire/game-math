@@ -488,11 +488,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             const contact: Contact<T> = {
                 a,
                 b,
-                friction: sqrt(a.material.friction * b.material.friction),
-                restitution: max(
-                    a.material.restitution,
-                    b.material.restitution,
-                ),
+                friction: sqrt(a.friction * b.friction),
+                restitution: max(a.restitution, b.restitution),
                 sensor: a.sensor || b.sensor,
                 points,
                 key,

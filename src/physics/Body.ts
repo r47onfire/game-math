@@ -10,21 +10,6 @@ import {
     Vec2_length_squared,
 } from "../linearAlgebra";
 
-/**
- * Surface material, shareable between bodies and storable elsewhere (e.g. in a
- * registry). Changing a material affects every body using it from the next
- * contact onward, including mass (derived from cached area x density).
- */
-export class Material {
-    constructor(
-        public density = 1,
-        public friction = 0.3,
-        public restitution = 0,
-    ) {}
-}
-
-export const DEFAULT_MATERIAL = new Material();
-
 export interface BodyOptions<T = unknown> {
     /**
      * Static bodies ignore gravity/forces and have infinite mass, but still
@@ -35,10 +20,16 @@ export interface BodyOptions<T = unknown> {
     pos?: Vec2;
     /** Radians. */
     angle?: number;
+    /** Initial value. */
     velocity?: Vec2;
-    /** Radians per second. */
+    /** Initial value. Radians per second. */
     angularVelocity?: number;
-    material?: Material;
+    /** If specified, overrides density. */
+    mass?: number;
+    inertia?: number;
+    density?: number;
+    friction?: number;
+    restitution?: number;
     linearDamping?: number;
     angularDamping?: number;
     gravityScale?: number;
@@ -73,19 +64,48 @@ export class Body<T> {
     get shape() {
         return this.#shape;
     }
-    /** Reassigning invalidates cached area/mass and the world shape. */
+    /**
+     * Reassigning shape keeps the same {@link density}, so {@link mass} may
+     * change.
+     */
     set shape(shape: Shape) {
+        const density = this.density;
         this.#shape = shape;
         this.#area = undefined;
         this.#bboxSize = undefined;
-        this.#savedDensity = NaN;
-        this.#invInertiaKey = NaN;
-        this.#invMassKey = NaN;
+        this.mass = density * this.area;
+        this.inertia = this.#defaultInertia();
         this.worldShape = Shape_clone(shape);
         this.bumpVersion();
     }
-    /** Mass is derived from this * cached area. */
-    material: Material;
+    /**
+     * Implicit material properties, Kaplay-style: plain fields on the body, no
+     * shared Material object. Mass and inertia are direct properties defaulted
+     * to the calculation, so custom mass/MOI (hidden geometry) is just
+     * assignment. One friction/restitution per body; regions with different
+     * properties are separate bodies on a weld joint.
+     */
+    friction: number;
+    restitution: number;
+    mass: number;
+    inertia: number;
+    /** Computed from mass and area; setting it rescales mass and inertia. */
+    get density() {
+        return this.area > 0 ? this.mass / this.area : 0;
+    }
+    set density(density: number) {
+        this.mass = density * this.area;
+        this.inertia = this.#defaultInertia();
+    }
+    #defaultInertia() {
+        const size = (this.#bboxSize ??= (() => {
+            const bbox = Shape_bbox(this.#shape);
+            return new Vec2(bbox.width, bbox.height);
+        })());
+        // Approximation from the local bbox (exact for a solid rectangle,
+        // close for circles/ellipses/polygons).
+        return (this.mass * Vec2_length_squared(size)) / 12;
+    }
     get area() {
         return (this.#area ??= Shape_area(this.#shape));
     }
@@ -112,50 +132,13 @@ export class Body<T> {
 
     /** Cached local bbox size, for the inertia approximation. */
     #bboxSize: Vec2 | undefined = undefined;
-    //  Mass parameters are derived on read from cached area/bbox and the current
-    //  material/isStatic/fixedRotation, so mutating any of those takes effect
-    //  immediately with no invalidation bookkeeping. The cost is a few
-    //  multiplies per read.
-    #mass = -1;
-    #savedDensity = NaN;
-    get mass() {
-        if (this.isStatic) return 0;
-        const density = this.material.density;
-        if (this.#savedDensity !== density || this.#area === undefined) {
-            this.#mass = this.area * (this.#savedDensity = density);
-        }
-        return this.#mass;
-    }
-    #invMassCache = 0;
-    #invMassKey = NaN;
     get invMass() {
-        const mass = this.mass;
-        if (this.#invMassKey !== mass) {
-            this.#invMassKey = mass;
-            this.#invMassCache = mass > 0 ? 1 / mass : 0;
-        }
-        return this.#invMassCache;
+        return this.isStatic || this.mass <= 0 ? 0 : 1 / this.mass;
     }
-    get inertia() {
-        if (this.isStatic) return 0;
-        const size = (this.#bboxSize ??= (() => {
-            const bbox = Shape_bbox(this.#shape);
-            return new Vec2(bbox.width, bbox.height);
-        })());
-        // Approximation from the local bbox (exact for a solid rectangle,
-        // close for circles/ellipses/polygons).
-        return (this.mass * Vec2_length_squared(size)) / 12;
-    }
-    #invInertiaCache = 0;
-    #invInertiaKey = NaN;
     get invInertia() {
-        if (this.fixedRotation) return 0;
-        const inertia = this.inertia;
-        if (this.#invInertiaKey !== inertia) {
-            this.#invInertiaKey = inertia;
-            this.#invInertiaCache = inertia <= 0 ? 0 : 1 / inertia;
-        }
-        return this.#invInertiaCache;
+        return this.isStatic || this.fixedRotation || this.inertia <= 0
+            ? 0
+            : 1 / this.inertia;
     }
     /**
      * Shape transformed to world space, refreshed each step.
@@ -179,7 +162,10 @@ export class Body<T> {
         this.theta = options.angle ?? 0;
         this.vel = options.velocity ? Vec2_clone(options.velocity) : new Vec2();
         this.omega = options.angularVelocity ?? 0;
-        this.material = options.material ?? DEFAULT_MATERIAL;
+        this.friction = options.friction ?? 0.3;
+        this.restitution = options.restitution ?? 0;
+        this.mass = options.mass ?? (options.density ?? 1) * this.area;
+        this.inertia = options.inertia ?? this.#defaultInertia();
         this.linearDamping = options.linearDamping ?? 0;
         this.angularDamping = options.angularDamping ?? 0;
         this.gravityScale = options.gravityScale ?? 1;
@@ -226,9 +212,11 @@ export class Body<T> {
     }
 
     /**
-     * Advance the broadphase version, wrapping at 2^30. Broadphases only
-     * compare for equality with the last seen version, so wrapping is safe
-     * unless 2^30 bumps happen between two updates.
+     * Advance the broadphase version.
+     *
+     * Wraps at 2^30. (Broadphases only compare for equality with the last seen
+     * version, so wrapping is safe unless 2^30 bumps happen between two
+     * updates, which is pretty much impossible.)
      */
     bumpVersion() {
         this.version = (this.version + 1) & 0x3fffffff;

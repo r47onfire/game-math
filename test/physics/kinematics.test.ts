@@ -9,7 +9,7 @@ import {
 } from "../../src/geometry/broadphase";
 import { Circle, CompoundShape, Polygon, Rect } from "../../src/geometry/shape";
 import { Vec2 } from "../../src/linearAlgebra";
-import { Body, Material, World } from "../../src/physics";
+import { Body, World } from "../../src/physics";
 
 const broadphases: [string, () => BroadphaseAlgorithm<Body<any>>][] = [
     ["bvh", () => new BVHTree()],
@@ -34,7 +34,8 @@ const floor = (world: World<any>) =>
         new Body(new Rect(new Vec2(-500, -25), 1000, 50), {
             isStatic: true,
             pos: new Vec2(0, 525),
-            material: new Material(1, 0.5),
+            density: 1,
+            friction: 0.5,
         }),
     );
 
@@ -99,7 +100,8 @@ test.each(broadphases)(
             new Body(new Rect(new Vec2(-25, -25), 50, 50), {
                 pos: new Vec2(0, 475),
                 velocity: new Vec2(300, 0),
-                material: new Material(1, 0.5),
+                density: 1,
+                friction: 0.5,
             }),
         );
         step(world, 2);
@@ -119,7 +121,9 @@ test.each(broadphases)(
         const ball = world.addBody(
             new Body(new Circle(new Vec2(0, 0), 25), {
                 pos: new Vec2(0, 300),
-                material: new Material(1, 0, 0.8),
+                density: 1,
+                friction: 0,
+                restitution: 0.8,
             }),
         );
         let bounced = false;
@@ -285,22 +289,23 @@ test.each(broadphases)(
     },
 );
 
-test("material and shape reassignment recompute mass", () => {
+test("density and shape reassignment recompute mass", () => {
     const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
-        material: new Material(2),
+        density: 2,
     });
     expect(body.area).toBe(2500);
     expect(body.mass).toBe(5000);
-    body.material = new Material(4);
+    body.density = 4;
     expect(body.mass).toBe(10000);
     body.shape = new Rect(new Vec2(-10, -10), 20, 20);
     expect(body.area).toBe(400);
     expect(body.mass).toBe(1600);
     body.isStatic = true;
-    expect(body.mass).toBe(0);
+    expect(body.mass).toBe(1600);
     expect(body.invMass).toBe(0);
     body.isStatic = false;
     expect(body.mass).toBe(1600);
+    expect(body.invMass).toBe(1 / 1600);
 });
 
 test.each(broadphases)(
@@ -455,13 +460,24 @@ test("stop() zeroes motion; isStatic switch retains velocity", () => {
     expect(body.force.x).toBe(0);
 });
 
-test("mass derives from material density mutation", () => {
-    const material = new Material(2);
+test("mass and inertia are direct properties", () => {
     const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
-        material,
+        mass: 123,
+        inertia: 456,
+    });
+    expect(body.mass).toBe(123);
+    expect(body.inertia).toBe(456);
+    expect(body.density).toBeCloseTo(123 / 2500);
+    body.mass = 2500;
+    expect(body.density).toBe(1);
+});
+
+test("density setter rescales mass", () => {
+    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        density: 2,
     });
     expect(body.mass).toBe(5000);
-    material.density = 4;
+    body.density = 4;
     expect(body.mass).toBe(10000);
     body.fixedRotation = true;
     expect(body.invInertia).toBe(0);

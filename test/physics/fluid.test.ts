@@ -59,12 +59,9 @@ test("light box floats, heavy box sinks", () => {
         const boxBody = world.addBody(
             new Body(new Rect(new Vec2(-40, -40), 80, 80), {
                 pos: new Vec2(200, 180),
+                density: densityScale,
             }),
         );
-        boxBody.material = {
-            ...boxBody.material,
-            density: boxBody.material.density * densityScale,
-        };
         step(world, 4);
         return boxBody.pos.y;
     };
