@@ -132,9 +132,18 @@ export class Body<T> {
 
     /** Cached local bbox size, for the inertia approximation. */
     #bboxSize: Vec2 | undefined = undefined;
+    /**
+     * Prefer multiplying by invMass instead of dividing by mass, since setting
+     * {@link isStatic} to true makes invMass zero but does not change mass.
+     */
     get invMass() {
         return this.isStatic || this.mass <= 0 ? 0 : 1 / this.mass;
     }
+    /**
+     * Prefer multiplying by invInertia instead of dividing by inertia, since
+     * setting {@link isStatic} or {@link fixedRotation} to true makes invInertia
+     * zero but does not change inertia.
+     */
     get invInertia() {
         return this.isStatic || this.fixedRotation || this.inertia <= 0
             ? 0
