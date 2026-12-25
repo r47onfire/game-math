@@ -36,10 +36,14 @@ internals. Before reusing, check what the callee returns:
 
 ## Conventions
 
-- One major class per file; operations live in dispatch tables keyed by shape
-  type (`src/geometry/shape/ops/`), with an entry for every type.
-- ASCII only in text (`->`, `--`). No documenting unimplemented/TODO behavior as
-  if it existed.
+- One major class per file.
+- Prefer classes with no methods and external functions that take the object as
+  their first parameter over instance methods (that way, a dead-code eliminator
+  can delete the operations that are not used).
+- Prefer arrow functions (`() => {}`) over `function` functions, unless `this`
+  or `new.target` or other similar magic things are needed.
+- ASCII only in text (`->`, `--`).
+- No documenting unimplemented/TODO behavior as if it existed.
 - Clarity over performance in structure, but the hot-code rules above are not
   optional polish -- they are the clarity/performance tradeoff this library has
   already made.
