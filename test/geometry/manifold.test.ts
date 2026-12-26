@@ -15,7 +15,7 @@ import { Rect } from "../../src/geometry/shape/Rect";
 import { Mat23_fromTranslation, Vec2 } from "../../src/linearAlgebra";
 
 const rect = (x: number, y: number, w: number, h: number) =>
-    new Rect(new Vec2(x, y), w, h);
+    new Rect(new Vec2(x, y), new Vec2(w, h));
 
 describe("collideToManifold", () => {
     test("face-face rects get two points", () => {

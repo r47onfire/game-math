@@ -25,7 +25,7 @@ const step = (world: World<unknown>, seconds: number) => {
 };
 const box = (world: World<unknown>, x: number, y: number, isStatic = false) =>
     world.addBody(
-        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
             pos: new Vec2(x, y),
             isStatic,
         }),
@@ -172,7 +172,7 @@ test("weld and prismatic hold fixedRotation bodies", () => {
     const world = makeWorld();
     const anchor = box(world, 0, 0, true);
     const welded = world.addBody(
-        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
             pos: new Vec2(100, 0),
             fixedRotation: true,
         }),
@@ -185,7 +185,7 @@ test("weld and prismatic hold fixedRotation bodies", () => {
         }),
     );
     const slider = world.addBody(
-        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
             pos: new Vec2(0, 200),
             fixedRotation: true,
         }),

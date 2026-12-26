@@ -66,7 +66,9 @@ export class Body<T> {
     }
     /**
      * Reassigning shape keeps the same {@link density}, so {@link mass} may
-     * change.
+     * change. Mutating the shape in place is not tracked: area, mass, and
+     * inertia will be stale until the shape is reassigned (assigning the same
+     * shape back counts).
      */
     set shape(shape: Shape) {
         const density = this.density;
@@ -156,7 +158,7 @@ export class Body<T> {
      */
     worldShape: Shape;
     /** World bbox, refreshed each step. */
-    bbox = new Rect(new Vec2(), 0, 0);
+    bbox = new Rect(new Vec2(), new Vec2());
     /** Bumped whenever position/angle changes; broadphase version hook. */
     version = 0;
 

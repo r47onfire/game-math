@@ -1,4 +1,4 @@
-import { Mat23_clone } from "../../../linearAlgebra";
+import { Mat23_clone, Vec2_clone } from "../../../linearAlgebra";
 import { Circle } from "../Circle";
 import { CompoundShape } from "../CompoundShape";
 import { Ellipse } from "../Ellipse";
@@ -13,17 +13,17 @@ type CloneDispatchTable = {
 };
 
 export const Circle_clone: CloneDispatchTable[ShapeType.CIRCLE] = (c) =>
-    new Circle(c.center, c.radius);
+    new Circle(Vec2_clone(c.center), c.radius);
 export const Ellipse_clone: CloneDispatchTable[ShapeType.ELLIPSE] = (e) =>
-    new Ellipse(e.center, e.radiusX, e.radiusY, e.angle);
+    new Ellipse(Vec2_clone(e.center), e.radiusX, e.radiusY, e.angle);
 export const Line_clone: CloneDispatchTable[ShapeType.LINE] = (l) =>
-    new Line(l.p1, l.p2);
+    new Line(Vec2_clone(l.p1), Vec2_clone(l.p2));
 export const Point_clone: CloneDispatchTable[ShapeType.POINT] = (p) =>
-    new Point(p.pt);
+    new Point(Vec2_clone(p.pt));
 export const Polygon_clone: CloneDispatchTable[ShapeType.POLYGON] = (p) =>
-    new Polygon(p.pts);
+    new Polygon(p.pts.map(Vec2_clone));
 export const Rect_clone: CloneDispatchTable[ShapeType.RECTANGLE] = (r) =>
-    new Rect(r.pos, r.width, r.height);
+    new Rect(Vec2_clone(r.pos), Vec2_clone(r.size));
 
 export const Compound_clone: CloneDispatchTable[ShapeType.COMPOUND] = (c) =>
     new CompoundShape(

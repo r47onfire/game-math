@@ -15,11 +15,20 @@ const broadphases: [string, () => BroadphaseAlgorithm<Body<any>>][] = [
     ["bvh", () => new BVHTree()],
     ["sap", () => new SweepAndPrune()],
     ["sap-vertical", () => new SweepAndPrune(true)],
-    ["hashgrid", () => new HashGrid(new Rect(new Vec2(-600, 0), 1200, 700))],
-    ["quadtree", () => new Quadtree(new Rect(new Vec2(-600, 0), 1200, 700))],
+    [
+        "hashgrid",
+        () => new HashGrid(new Rect(new Vec2(-600, 0), new Vec2(1200, 700))),
+    ],
+    [
+        "quadtree",
+        () => new Quadtree(new Rect(new Vec2(-600, 0), new Vec2(1200, 700))),
+    ],
     [
         "resizing-quadtree",
-        () => new ResizingQuadtree(new Rect(new Vec2(-100, 300), 200, 200)),
+        () =>
+            new ResizingQuadtree(
+                new Rect(new Vec2(-100, 300), new Vec2(200, 200)),
+            ),
     ],
 ];
 
@@ -31,7 +40,7 @@ const step = (world: World<any>, seconds: number) => {
 
 const floor = (world: World<any>) =>
     world.addBody(
-        new Body(new Rect(new Vec2(-500, -25), 1000, 50), {
+        new Body(new Rect(new Vec2(-500, -25), new Vec2(1000, 50)), {
             isStatic: true,
             pos: new Vec2(0, 525),
             density: 1,
@@ -48,7 +57,7 @@ test.each(broadphases)(
         });
         floor(world);
         const box = world.addBody(
-            new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                 pos: new Vec2(0, 400),
             }),
         );
@@ -73,7 +82,7 @@ test.each(broadphases)(
         for (let i = 0; i < 4; i++) {
             boxes.push(
                 world.addBody(
-                    new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+                    new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                         pos: new Vec2(0, 475 - i * 52),
                     }),
                 ),
@@ -97,7 +106,7 @@ test.each(broadphases)(
         });
         floor(world);
         const box = world.addBody(
-            new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                 pos: new Vec2(0, 475),
                 velocity: new Vec2(300, 0),
                 density: 1,
@@ -148,14 +157,14 @@ test.each(broadphases)(
         world.on("contactbegin", () => began++);
         floor(world);
         const sensor = world.addBody(
-            new Body(new Rect(new Vec2(-50, -50), 100, 100), {
+            new Body(new Rect(new Vec2(-50, -50), new Vec2(100)), {
                 isStatic: true,
                 pos: new Vec2(0, 400),
                 sensor: true,
             }),
         );
         const box = world.addBody(
-            new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                 pos: new Vec2(0, 200),
             }),
         );
@@ -177,13 +186,13 @@ test.each(broadphases)(
                 a.userData !== "ghost" && b.userData !== "ghost",
         });
         world.addBody(
-            new Body(new Rect(new Vec2(-500, -25), 1000, 50), {
+            new Body(new Rect(new Vec2(-500, -25), new Vec2(1000, 50)), {
                 isStatic: true,
                 pos: new Vec2(0, 525),
             }),
         );
         const box = world.addBody(
-            new Body<string>(new Rect(new Vec2(-25, -25), 50, 50), {
+            new Body<string>(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                 pos: new Vec2(0, 400),
                 userData: "ghost",
             }),
@@ -241,8 +250,8 @@ test.each(broadphases)(
         world.addBody(
             new Body(
                 new CompoundShape([
-                    new Rect(new Vec2(-500, -25), 500, 50),
-                    new Rect(new Vec2(0, -25), 500, 50),
+                    new Rect(new Vec2(-500, -25), new Vec2(500, 50)),
+                    new Rect(new Vec2(0, -25), new Vec2(500, 50)),
                 ]),
                 { isStatic: true, pos: new Vec2(0, 525) },
             ),
@@ -250,8 +259,8 @@ test.each(broadphases)(
         const box = world.addBody(
             new Body(
                 new CompoundShape([
-                    new Rect(new Vec2(-25, -25), 25, 50),
-                    new Rect(new Vec2(0, -25), 25, 50),
+                    new Rect(new Vec2(-25, -25), new Vec2(25, 50)),
+                    new Rect(new Vec2(0, -25), new Vec2(25, 50)),
                 ]),
                 { pos: new Vec2(0, 400) },
             ),
@@ -271,7 +280,7 @@ test.each(broadphases)(
         });
         floor(world);
         const box = world.addBody(
-            new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                 isStatic: true,
                 pos: new Vec2(0, 400),
             }),
@@ -290,14 +299,14 @@ test.each(broadphases)(
 );
 
 test("density and shape reassignment recompute mass", () => {
-    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+    const body = new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
         density: 2,
     });
     expect(body.area).toBe(2500);
     expect(body.mass).toBe(5000);
     body.density = 4;
     expect(body.mass).toBe(10000);
-    body.shape = new Rect(new Vec2(-10, -10), 20, 20);
+    body.shape = new Rect(new Vec2(-10, -10), new Vec2(20));
     expect(body.area).toBe(400);
     expect(body.mass).toBe(1600);
     body.isStatic = true;
@@ -320,7 +329,7 @@ test.each(broadphases)(
         for (let i = 0; i < 3; i++) {
             boxes.push(
                 world.addBody(
-                    new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+                    new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                         pos: new Vec2(-200 + i * 200, 490),
                     }),
                 ),
@@ -353,7 +362,7 @@ test("addBody in contactbegin is deferred; double add is a no-op", () => {
     });
     floor(world);
     const box = world.addBody(
-        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
             pos: new Vec2(0, 490),
         }),
     );
@@ -364,7 +373,7 @@ test("addBody in contactbegin is deferred; double add is a no-op", () => {
     world.on("contactbegin", () => {
         events++;
         spawned ??= world.addBody(
-            new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+            new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
                 pos: new Vec2(200, 400),
             }),
         );
@@ -376,7 +385,7 @@ test("addBody in contactbegin is deferred; double add is a no-op", () => {
 });
 
 test("fixedRotation toggle recomputes inverse inertia", () => {
-    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50));
+    const body = new Body(new Rect(new Vec2(-25, -25), new Vec2(50)));
     expect(body.invInertia).toBeGreaterThan(0);
     body.fixedRotation = true;
     expect(body.invInertia).toBe(0);
@@ -392,7 +401,7 @@ test("removing a touching body emits contactend, in or out of a step", () => {
     });
     floor(world);
     const box = world.addBody(
-        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
             pos: new Vec2(0, 480),
         }),
     );
@@ -423,7 +432,7 @@ test("sensor pickup removed in contactbegin still gets contactend", () => {
     });
     floor(world);
     const pickup = world.addBody(
-        new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+        new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
             pos: new Vec2(0, 480),
             sensor: true,
         }),
@@ -444,7 +453,7 @@ test("sensor pickup removed in contactbegin still gets contactend", () => {
 });
 
 test("stop() zeroes motion; isStatic switch retains velocity", () => {
-    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+    const body = new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
         velocity: new Vec2(100, 200),
         angularVelocity: 3,
     });
@@ -461,7 +470,7 @@ test("stop() zeroes motion; isStatic switch retains velocity", () => {
 });
 
 test("mass and inertia are direct properties", () => {
-    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+    const body = new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
         mass: 123,
         inertia: 456,
     });
@@ -473,7 +482,7 @@ test("mass and inertia are direct properties", () => {
 });
 
 test("density setter rescales mass", () => {
-    const body = new Body(new Rect(new Vec2(-25, -25), 50, 50), {
+    const body = new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
         density: 2,
     });
     expect(body.mass).toBe(5000);

@@ -3,7 +3,11 @@ import type {
     BroadphaseDataCallback,
     BroadphaseVersionCallback,
 } from ".";
-import { Vec2 } from "../../linearAlgebra";
+import {
+    Vec2_addC,
+    Vec2_scale_sv,
+    Vec2_subC
+} from "../../linearAlgebra";
 import { Rect } from "../shape";
 
 const enum Quadrant {
@@ -26,7 +30,7 @@ class QuadEntry<T> {
  * how deep it sits.
  */
 export class Quadtree<T> implements BroadphaseAlgorithm<T> {
-    readonly bounds: Rect;
+    readonly bounds: Readonly<Rect>;
     readonly maxObjects: number;
     readonly maxLevels: number;
     level: number;
@@ -63,25 +67,16 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
     /** Splits the node, but doesn't redistribute objects */
     subdivide() {
         const level = this.level + 1;
-        const width = this.bounds.width / 2;
-        const height = this.bounds.height / 2;
-        const x = this.bounds.pos.x;
-        const y = this.bounds.pos.y;
+        const sz = Vec2_scale_sv(this.bounds.size, 1 / 2);
         for (let i = 0; i < 4; i++) {
             this.nodes[i] = new Quadtree(
                 new Rect(
-                    new Vec2(
-                        x +
-                            (i === Quadrant.NE || i === Quadrant.SE
-                                ? width
-                                : 0),
-                        y +
-                            (i === Quadrant.SE || i === Quadrant.SW
-                                ? height
-                                : 0),
+                    Vec2_addC(
+                        this.bounds.pos,
+                        i === Quadrant.NE || i === Quadrant.SE ? sz.x : 0,
+                        i === Quadrant.SE || i === Quadrant.SW ? sz.y : 0,
                     ),
-                    width,
-                    height,
+                    sz,
                 ),
                 this.maxObjects,
                 this.maxLevels,
@@ -399,14 +394,14 @@ export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
         }
         // Grow by doubling toward the side the bbox escapes on; the old root
         // becomes the opposite quadrant of the new root.
-        const width = rootbounds.width;
-        const height = rootbounds.height;
-        const newPos = new Vec2(
-            rootbounds.pos.x - (isLeft ? width : 0),
-            rootbounds.pos.y - (isTop ? height : 0),
+        const newBounds = Vec2_scale_sv(rootbounds.size, 2);
+        const newPos = Vec2_subC(
+            rootbounds.pos,
+            isLeft ? newBounds.x : 0,
+            isTop ? newBounds.y : 0,
         );
         const node = new Quadtree<T>(
-            new Rect(newPos, width * 2, height * 2),
+            new Rect(newPos, newBounds),
             this.#root.maxObjects,
             this.#root.maxLevels,
             0,

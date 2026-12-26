@@ -8,7 +8,6 @@ import {
     Mat2_mul_Mat2,
     Mat2_transpose,
     Vec2,
-    Vec2_clone,
 } from "../../linearAlgebra";
 import { deg2rad, rad2deg } from "../../misc";
 import { Circle } from "./Circle";
@@ -16,16 +15,13 @@ import { ShapeType, TaggedWithShape } from "./Shape";
 
 export class Ellipse implements TaggedWithShape {
     readonly type = ShapeType.ELLIPSE;
-    center: Vec2;
-    radiusX: number;
-    radiusY: number;
-    angle: number;
-    constructor(center: Vec2, rx: number, ry: number, degrees: number = 0) {
-        this.center = Vec2_clone(center);
-        this.radiusX = rx;
-        this.radiusY = ry;
-        this.angle = degrees;
-    }
+    /** Angle is in degrees */
+    constructor(
+        public center: Vec2,
+        public radiusX: number,
+        public radiusY: number,
+        public angle: number = 0,
+    ) {}
 }
 
 export const Ellipse_fromMat2 = (tr: Mat2) => {

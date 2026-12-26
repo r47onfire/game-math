@@ -10,7 +10,7 @@ import { Rect, Rect_points } from "../../src/geometry/shape/Rect";
 import { Vec2 } from "../../src/linearAlgebra";
 
 const rectPoly = (x: number, y: number, w: number, h: number) =>
-    new Polygon(Rect_points(new Rect(new Vec2(x, y), w, h)));
+    new Polygon(Rect_points(new Rect(new Vec2(x, y), new Vec2(w, h))));
 
 function displacement(p1: Polygon, p2: Polygon) {
     const r = sat(p1, p2);
@@ -80,7 +80,7 @@ describe("raycast from inside", () => {
     });
     test("rect", () => {
         const hit = Shape_raycast(
-            new Rect(new Vec2(0, 0), 100, 100),
+            new Rect(new Vec2(0, 0), new Vec2(100)),
             new Vec2(50, 50),
             new Vec2(100, 0),
         );
@@ -91,7 +91,7 @@ describe("raycast from inside", () => {
     test("rect axis-parallel ray outside the slab misses", () => {
         expect(
             Shape_raycast(
-                new Rect(new Vec2(0, 0), 100, 100),
+                new Rect(new Vec2(0, 0), new Vec2(100)),
                 new Vec2(50, 150),
                 new Vec2(100, 0),
             ),
@@ -99,7 +99,7 @@ describe("raycast from inside", () => {
     });
     test("rect from outside still hits the entry face", () => {
         const hit = Shape_raycast(
-            new Rect(new Vec2(0, 0), 100, 100),
+            new Rect(new Vec2(0, 0), new Vec2(100)),
             new Vec2(-50, 50),
             new Vec2(100, 0),
         );

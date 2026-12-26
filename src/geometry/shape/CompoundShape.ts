@@ -9,10 +9,8 @@ import { Shape, ShapeType, TaggedWithShape } from "./Shape";
  */
 export class CompoundShape implements TaggedWithShape {
     readonly type = ShapeType.COMPOUND;
-    parts: Shape[];
-    transform: Mat23;
-    constructor(parts: Shape[], transform: Mat23 = new Mat23()) {
-        this.parts = parts;
-        this.transform = transform;
-    }
+    constructor(
+        public parts: Shape[],
+        public transform: Mat23 = new Mat23(),
+    ) {}
 }

@@ -17,7 +17,7 @@ const step = (world: World<unknown>, seconds: number) => {
 const container = (world: World<unknown>) => {
     const add = (x: number, y: number, w: number, h: number) =>
         world.addBody(
-            new Body(new Rect(new Vec2(-w / 2, -h / 2), w, h), {
+            new Body(new Rect(new Vec2(-w / 2, -h / 2), new Vec2(w, h)), {
                 pos: new Vec2(x, y),
                 isStatic: true,
             }),
@@ -57,7 +57,7 @@ test("light box floats, heavy box sinks", () => {
         fluid.types[0]!.particleMass = 200;
         fluid.fillRect(50, 250, 300, 140, 12);
         const boxBody = world.addBody(
-            new Body(new Rect(new Vec2(-40, -40), 80, 80), {
+            new Body(new Rect(new Vec2(-40, -40), new Vec2(80)), {
                 pos: new Vec2(200, 180),
                 density: densityScale,
             }),
@@ -120,13 +120,13 @@ test("water wheel turns under a falling stream", () => {
     const fluid = world.addPlugin(new Fluid());
     fluid.types[0]!.particleMass = 200;
     const mount = world.addBody(
-        new Body(new Rect(new Vec2(-10, -10), 20, 20), {
+        new Body(new Rect(new Vec2(-10, -10), new Vec2(20)), {
             pos: new Vec2(200, 200),
             isStatic: true,
         }),
     );
     const wheel = world.addBody(
-        new Body(new Rect(new Vec2(-80, -10), 160, 20), {
+        new Body(new Rect(new Vec2(-80, -10), new Vec2(160, 20)), {
             pos: new Vec2(200, 200),
         }),
     );

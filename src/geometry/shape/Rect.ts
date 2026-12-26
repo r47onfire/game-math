@@ -5,13 +5,21 @@ import { ShapeType, TaggedWithShape } from "./Shape";
 export class Rect implements TaggedWithShape {
     readonly type = ShapeType.RECTANGLE;
     // x, y are topleft
-    pos: Vec2;
-    width: number;
-    height: number;
-    constructor(pos: Vec2, width: number, height: number) {
-        this.pos = pos;
-        this.width = width;
-        this.height = height;
+    constructor(
+        public pos: Vec2,
+        public size: Vec2,
+    ) {}
+    get width() {
+        return this.size.x;
+    }
+    set width(x: number) {
+        this.size.x = x;
+    }
+    get height() {
+        return this.size.y;
+    }
+    set height(y: number) {
+        this.size.y = y;
     }
 }
 
@@ -46,7 +54,6 @@ export const Rect_sdistToPoint = (rect: Rect, p: Vec2): number => {
 export const Rect_fromPoints = (p1: Vec2, p2: Vec2): Rect => {
     return new Rect(
         new Vec2(min(p1.x, p2.x), min(p1.y, p2.y)),
-        abs(p2.x - p1.x),
-        abs(p2.y - p1.y),
+        new Vec2(abs(p2.x - p1.x), abs(p2.y - p1.y)),
     );
 };

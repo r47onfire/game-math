@@ -1,7 +1,6 @@
 import { last } from "lib0/array";
 import {
     Vec2,
-    Vec2_clone,
     Vec2_cross,
     Vec2_dot,
     Vec2_length_squared,
@@ -21,7 +20,7 @@ export class Polygon implements TaggedWithShape {
         if (pts.length < 3) {
             throw new Error("Polygons should have at least 3 vertices");
         }
-        this.pts = pts.map(Vec2_clone) as [Vec2, Vec2, Vec2, ...Vec2[]];
+        this.pts = pts as [Vec2, Vec2, Vec2, ...Vec2[]];
         // const center = this.center = new Vec2();
         // for (let i = 1; i < pts.length; i++) {
         //     Vec2_add_m(center, pts[i]!, center);

@@ -6,6 +6,7 @@ import {
     Vec2_clone,
     Vec2_copy,
     Vec2_set,
+    Vec2_subC,
     Vec2_subC_m,
 } from "../../../linearAlgebra";
 import { deg2rad } from "../../../misc";
@@ -26,9 +27,8 @@ export const Circle_bbox: BboxDispatchTable[ShapeType.CIRCLE] = (circle, r) => {
         return r;
     } else {
         return new Rect(
-            Vec2_subC_m(center, radius, radius, new Vec2()),
-            radius * 2,
-            radius * 2,
+            Vec2_subC(center, radius, radius),
+            new Vec2(radius * 2),
         );
     }
 };
@@ -48,8 +48,7 @@ export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (
         } else {
             return new Rect(
                 Vec2_subC_m(center, radiusX, radiusY, new Vec2()),
-                radiusX * 2,
-                radiusY * 2,
+                new Vec2(radiusX * 2, radiusY * 2),
             );
         }
     } else {
@@ -74,8 +73,7 @@ export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (
         } else {
             return new Rect(
                 Vec2_subC_m(center, halfwidth, halfheight, new Vec2()),
-                halfwidth * 2,
-                halfheight * 2,
+                new Vec2(halfwidth * 2, halfheight * 2),
             );
         }
     }
@@ -100,11 +98,11 @@ export const Point_bbox: BboxDispatchTable[ShapeType.POINT] = (point, r) => {
         r.height = 0;
         return r;
     }
-    return new Rect(Vec2_clone(point.pt), 0, 0);
+    return new Rect(Vec2_clone(point.pt), new Vec2());
 };
 
 export const Points_bbox = (pts: Vec2[], out?: Rect) => {
-    if (!out) out = new Rect(new Vec2(), 0, 0);
+    if (!out) out = new Rect(new Vec2(), new Vec2());
     let x0 = Infinity,
         y0 = Infinity,
         x1 = -Infinity,
@@ -142,9 +140,9 @@ export const Compound_bbox: BboxDispatchTable[ShapeType.COMPOUND] = (
     compound,
     r,
 ) => {
-    const out = r ?? new Rect(new Vec2(), 0, 0);
+    const out = r ?? new Rect(new Vec2(), new Vec2());
     let temp: Shape | undefined;
-    const partBox = new Rect(new Vec2(), 0, 0);
+    const partBox = new Rect(new Vec2(), new Vec2());
     let x1 = Infinity,
         y1 = Infinity,
         x2 = -Infinity,

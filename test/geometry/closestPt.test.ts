@@ -23,8 +23,8 @@ describe("Shape_closestPoint", () => {
         // Two rects, so the temp shape is reused: the first rect's corner
         // is closest, and must not move when the second part transforms.
         const compound = new CompoundShape([
-            new Rect(new Vec2(0, 0), 10, 10),
-            new Rect(new Vec2(500, 500), 10, 10),
+            new Rect(new Vec2(0), new Vec2(10)),
+            new Rect(new Vec2(500), new Vec2(10)),
         ]);
         const closest = Shape_closestPoint(compound, new Vec2(-5, -5));
         expect(closest.x).toBeCloseTo(0);

@@ -31,8 +31,7 @@ const makeObjs = (n: number): Obj[] => {
             id: i,
             rect: new Rect(
                 new Vec2(rand() * 900, rand() * 900),
-                5 + rand() * 60,
-                5 + rand() * 60,
+                new Vec2(5 + rand() * 60, 5 + rand() * 60),
             ),
             version: 0,
         });
@@ -49,11 +48,11 @@ const overlaps = (a: Rect, b: Rect) =>
 const factories: [string, () => BroadphaseAlgorithm<Obj>][] = [
     ["sap horizontal", () => new SweepAndPrune(false)],
     ["sap vertical", () => new SweepAndPrune(true)],
-    ["hashgrid", () => new HashGrid(new Rect(new Vec2(0, 0), 512, 512), 64)],
-    ["quadtree", () => new Quadtree(new Rect(new Vec2(0, 0), 1024, 1024))],
+    ["hashgrid", () => new HashGrid(new Rect(new Vec2(), new Vec2(512)), 64)],
+    ["quadtree", () => new Quadtree(new Rect(new Vec2(), new Vec2(1024)))],
     [
         "resizing quadtree",
-        () => new ResizingQuadtree(new Rect(new Vec2(0, 0), 256, 256)),
+        () => new ResizingQuadtree(new Rect(new Vec2(), new Vec2(256))),
     ],
     ["bvh", () => new BVHTree()],
 ];
@@ -95,7 +94,7 @@ test.each(factories)(
         expect(checkPairs()).toBeGreaterThan(0);
 
         // Retrieve covers all overlaps with the query rect.
-        const query = new Rect(new Vec2(200, 200), 150, 150);
+        const query = new Rect(new Vec2(200, 200), new Vec2(150));
         const hits = new Set<number>();
         bp.retrieve(query, (obj) => {
             expect(hits.has(obj.id)).toBe(false);
@@ -162,12 +161,12 @@ test("bvh: fat AABB absorbs small moves without reinsertion", () => {
     const bp = new BVHTree<Obj>(10);
     const obj: Obj = {
         id: 0,
-        rect: new Rect(new Vec2(100, 100), 20, 20),
+        rect: new Rect(new Vec2(100, 100), new Vec2(20)),
         version: 0,
     };
     const other: Obj = {
         id: 1,
-        rect: new Rect(new Vec2(125, 100), 20, 20),
+        rect: new Rect(new Vec2(125, 100), new Vec2(20)),
         version: 0,
     };
     bp.add(obj);
