@@ -138,6 +138,11 @@ export class Circuit {
         this.#theta = options.theta ?? 0.6;
     }
 
+    /** All components currently in the circuit (read-only view). */
+    get components(): readonly Component[] {
+        return this.#components;
+    }
+
     add<T extends Component>(component: T): T {
         this.#components.push(component);
         return component;

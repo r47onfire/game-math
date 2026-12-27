@@ -82,6 +82,24 @@ export interface WorldOptions<T> {
      * @default 1
      */
     speculativeMargin?: number;
+    /**
+     * Islands (connected components via contacts and joints; static bodies are
+     * boundaries, sensors do not connect) sleep when every dynamic body stays
+     * below the sleep thresholds for {@link sleepTime} seconds. Sleeping bodies
+     * skip integration and solving until woken by a contact or joint with an
+     * awake body, an impulse/force, or a teleport. Sleep and wake emit no
+     * contact events by themselves: touching pairs stay touching across the
+     * transition.
+     *
+     * @default true
+     */
+    allowSleep?: boolean;
+    /** Seconds below thresholds before an island sleeps. @default 0.5 */
+    sleepTime?: number;
+    /** Linear sleep threshold, px/s. @default 5 */
+    sleepLinearThreshold?: number;
+    /** Angular sleep threshold, rad/s. @default 0.1 */
+    sleepAngularThreshold?: number;
 }
 
 /**
@@ -104,14 +122,23 @@ export interface WorldPlugin<T> {
         b: Body<T>,
         manifold: Manifold,
     ): boolean;
+    /**
+     * Declare extra island links beyond contacts/joints (e.g. bodies whose
+     * motors share an electric circuit sleep/wake as one island). Called during
+     * island rebuild each step: union(a, b) merges two bodies' islands,
+     * keepAwake(body) prevents that body's island from sleeping this step (and
+     * wakes it if asleep).
+     */
+    islandLinks?(
+        world: World<T>,
+        union: (a: Body<T>, b: Body<T>) => void,
+        keepAwake: (body: Body<T>) => void,
+    ): void;
 }
 
 export interface WorldEvents<T> {
     contactbegin: [a: Body<T>, b: Body<T>, manifold: Manifold];
     contactend: [a: Body<T>, b: Body<T>];
-    /** Body started/stopped touching fluid particles; fluid is the Fluid plugin. */
-    fluidenter: [body: Body<T>, fluid: Fluid<T>];
-    fluidexit: [body: Body<T>, fluid: Fluid<T>];
 }
 
 interface ContactPoint {
@@ -180,6 +207,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     contactDampingRatio: number;
     slop: number;
     speculativeMargin: number;
+    allowSleep: boolean;
+    sleepTime: number;
+    sleepLinearThreshold: number;
+    sleepAngularThreshold: number;
 
     #bodies: Body<T>[] = [];
     #plugins: WorldPlugin<T>[] = [];
@@ -210,9 +241,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     #scratchRect = new Rect(new Vec2(), new Vec2());
     #stepDt = 0;
     // Contact soft coefficients for the current substep length.
-    #contactMassCoeff = 1;
-    #contactImpulseCoeff = 0;
-    #contactBiasCoeff = 0;
+    #kContactMass = 1;
+    #kContactImpulse = 0;
+    #kContactBias = 0;
     #queryOut: Body<T>[] | undefined;
     #queryCb = (body: Body<T>) => {
         this.#queryOut!.push(body);
@@ -230,6 +261,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.contactDampingRatio = options.contactDampingRatio ?? 10;
         this.slop = options.slop ?? 0.5;
         this.speculativeMargin = options.speculativeMargin ?? 1;
+        this.allowSleep = options.allowSleep ?? true;
+        this.sleepTime = options.sleepTime ?? 0.5;
+        this.sleepLinearThreshold = options.sleepLinearThreshold ?? 5;
+        this.sleepAngularThreshold = options.sleepAngularThreshold ?? 0.1;
     }
 
     /**
@@ -337,6 +372,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         });
         for (let i = 0; i < ended.length; i++) {
             const contact = ended[i]!;
+            contact.a.wake();
+            contact.b.wake();
             this.emit("contactend", [contact.a, contact.b]);
         }
     }
@@ -381,6 +418,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
 
     addJoint<J extends Joint<T>>(joint: J): J {
         if (this.#joints.indexOf(joint) >= 0) return joint;
+        joint.bodyA.wake();
+        joint.bodyB.wake();
         this.#joints.push(joint);
         if (!joint.collideConnected) {
             const key = pairKey(joint.bodyA, joint.bodyB);
@@ -395,6 +434,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     removeJoint(joint: Joint<T>) {
         const index = this.#joints.indexOf(joint);
         if (index < 0) return;
+        joint.bodyA.wake();
+        joint.bodyB.wake();
         this.#joints[index] = this.#joints[this.#joints.length - 1]!;
         this.#joints.length--;
         if (!joint.collideConnected) {
@@ -448,7 +489,21 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         const bodies = this.#bodies;
 
         for (let i = 0; i < bodies.length; i++) {
-            this.#refreshWorldShape(bodies[i]!);
+            const body = bodies[i]!;
+            // User code may have set velocity/force directly, or switched
+            // isStatic, since last step.
+            if (
+                body.isSleeping &&
+                (body.isMoving() ||
+                    body.force.x !== 0 ||
+                    body.force.y !== 0 ||
+                    body.torque !== 0 ||
+                    body.isStatic)
+            ) {
+                body.wake();
+            }
+            if (!this.allowSleep && body.isSleeping) body.wake();
+            if (!body.isSleeping) this.#refreshWorldShape(body);
         }
 
         // Sync broadphase membership (user code may have switched isStatic
@@ -467,6 +522,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         }
 
         this.#buildContacts(dt);
+        this.#updateIslands(dt);
 
         // Contact soft coefficients for this substep length (see
         // ConstraintRow for the derivation).
@@ -476,12 +532,13 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         const a1 = 2 * this.contactDampingRatio + h * omega;
         const a2 = h * omega * a1;
         const a3 = 1 / (1 + a2);
-        this.#contactBiasCoeff = omega / a1;
-        this.#contactMassCoeff = a2 * a3;
-        this.#contactImpulseCoeff = a3;
+        this.#kContactBias = omega / a1;
+        this.#kContactMass = a2 * a3;
+        this.#kContactImpulse = a3;
 
         for (let i = 0; i < this.#contacts.length; i++) {
-            this.#prepareContact(this.#contacts[i]!);
+            const contact = this.#contacts[i]!;
+            if (!this.#contactAsleep(contact)) this.#prepareContact(contact);
         }
         for (let sub = 0; sub < substeps; sub++) {
             // Integrate forces per substep (Box2D v3): gravity arriving in
@@ -489,7 +546,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             // penetration to ~slop instead of a full step's worth.
             for (let i = 0; i < bodies.length; i++) {
                 const body = bodies[i]!;
-                if (body.isStatic) continue;
+                if (body.isStatic || body.isSleeping) continue;
                 Vec2_addScaled_m(
                     body.vel,
                     this.gravity,
@@ -508,29 +565,39 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                 body.omega *= 1 / (1 + h * body.angularDamping);
             }
             for (let i = 0; i < this.#joints.length; i++) {
-                this.#joints[i]!.prepare(h, 1 / substeps);
+                const joint = this.#joints[i]!;
+                if (this.#jointAsleep(joint)) continue;
+                joint.prepare(h, 1 / substeps);
             }
             for (let i = 0; i < this.#contacts.length; i++) {
-                if (!this.#contacts[i]!.sensor) {
-                    this.#warmStartContact(this.#contacts[i]!);
+                const contact = this.#contacts[i]!;
+                if (!contact.sensor && !this.#contactAsleep(contact)) {
+                    this.#warmStartContact(contact);
                 }
             }
             if (sub > 0) {
                 for (let i = 0; i < this.#contacts.length; i++) {
-                    this.#updateContact(this.#contacts[i]!);
+                    const contact = this.#contacts[i]!;
+                    if (!this.#contactAsleep(contact)) {
+                        this.#updateContact(contact);
+                    }
                 }
             }
             for (let i = 0; i < this.#joints.length; i++) {
-                this.#joints[i]!.solve();
+                const joint = this.#joints[i]!;
+                if (this.#jointAsleep(joint)) continue;
+                joint.solve();
             }
             for (let i = 0; i < this.#contacts.length; i++) {
                 const contact = this.#contacts[i]!;
-                if (!contact.sensor) this.#solveVelocity(contact);
+                if (!contact.sensor && !this.#contactAsleep(contact)) {
+                    this.#solveVelocity(contact);
+                }
             }
             // Integrate positions per substep.
             for (let i = 0; i < bodies.length; i++) {
                 const body = bodies[i]!;
-                if (!body.isMoving()) continue;
+                if (body.isSleeping || !body.isMoving()) continue;
                 Vec2_addScaled_m(body.pos, body.vel, h, body.pos);
                 body.theta += h * body.omega;
             }
@@ -538,7 +605,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             // resting bodies actually come to rest (Box2D v3).
             for (let i = 0; i < this.#contacts.length; i++) {
                 const contact = this.#contacts[i]!;
-                if (!contact.sensor) this.#solveVelocity(contact, true);
+                if (!contact.sensor && !this.#contactAsleep(contact)) {
+                    this.#solveVelocity(contact, true);
+                }
             }
             for (let i = 0; i < this.#contacts.length; i++) {
                 const points = this.#contacts[i]!.points;
@@ -554,11 +623,166 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             bodies[n]!.force.y = 0;
             bodies[n]!.torque = 0;
             const body = bodies[n]!;
+            if (body.isSleeping) continue;
             body.bumpVersion();
             this.#refreshWorldShape(body);
         }
         for (let i = 0; i < this.#plugins.length; i++) {
             this.#plugins[i]!.postStep?.(this, dt);
+        }
+    }
+
+    #contactAsleep(contact: Contact<T>): boolean {
+        const { a, b } = contact;
+        return (
+            (a.isSleeping || a.isStatic) &&
+            (b.isSleeping || b.isStatic) &&
+            (a.isSleeping || b.isSleeping)
+        );
+    }
+
+    #jointAsleep(joint: Joint<T>): boolean {
+        const { bodyA: a, bodyB: b } = joint;
+        return (
+            (a.isSleeping || a.isStatic) &&
+            (b.isSleeping || b.isStatic) &&
+            (a.isSleeping || b.isSleeping)
+        );
+    }
+
+    /**
+     * Islands: union-find over dynamic non-sensor bodies, connected by
+     * non-sensor contacts and joints (static bodies are boundaries). An island
+     * with any body moving above the thresholds wakes whole (a dropped box
+     * wakes the stack it lands on, speculative contacts included); an island
+     * entirely below thresholds accumulates sleep time and sleeps whole.
+     * Rebuilt each step from current contacts.
+     */
+    #islandParent = new Int32Array(0);
+    #islandMoving = new Uint8Array(0);
+    #islandSlow = new Uint8Array(0);
+    // Pooled member lists per island root, for body.wake() waking the group.
+    #islandMemberPool: Body<T>[][] = [];
+    #islandRoots = new Int32Array(0);
+    #keepAwakeBodies: Body<T>[] = [];
+
+    #updateIslands(dt: number) {
+        const bodies = this.#bodies;
+        if (this.#islandParent.length < bodies.length) {
+            this.#islandParent = new Int32Array(bodies.length * 2);
+            this.#islandMoving = new Uint8Array(bodies.length * 2);
+            this.#islandSlow = new Uint8Array(bodies.length * 2);
+            this.#islandRoots = new Int32Array(bodies.length * 2);
+        }
+        const parent = this.#islandParent;
+        const find = (i: number): number => {
+            let root = i;
+            while (parent[root] !== root) root = parent[root]!;
+            while (parent[i] !== root) {
+                const next = parent[i]!;
+                parent[i] = root;
+                i = next;
+            }
+            return root;
+        };
+        for (let i = 0; i < bodies.length; i++) {
+            const body = bodies[i]!;
+            body.islandIndex = !body.isStatic && !body.sensor ? i : -1;
+            parent[i] = i;
+            this.#islandMoving[i] = 0;
+            this.#islandSlow[i] = 1;
+        }
+        const union = (a: Body<T>, b: Body<T>) => {
+            if (a.islandIndex < 0 || b.islandIndex < 0) return;
+            const ra = find(a.islandIndex);
+            const rb = find(b.islandIndex);
+            if (ra !== rb) parent[ra] = rb;
+        };
+        for (let i = 0; i < this.#contacts.length; i++) {
+            const contact = this.#contacts[i]!;
+            if (!contact.sensor) union(contact.a, contact.b);
+        }
+        // Sleeping pairs skip narrowphase, so they are absent from
+        // #contacts; their touching pairs persist and still link islands
+        // (otherwise a sleeping stack would split into singletons and
+        // body.wake() could not wake the group).
+        this.#touchingPairs.forEach((contact) => {
+            if (!contact.sensor) union(contact.a, contact.b);
+        });
+        for (let i = 0; i < this.#joints.length; i++) {
+            union(this.#joints[i]!.bodyA, this.#joints[i]!.bodyB);
+        }
+        this.#keepAwakeBodies.length = 0;
+        for (let i = 0; i < this.#plugins.length; i++) {
+            this.#plugins[i]!.islandLinks?.(this, union, (body) => {
+                this.#keepAwakeBodies.push(body);
+            });
+        }
+        // Store member lists so body.wake() can wake the whole island
+        // between steps. Pooled arrays, reused across rebuilds.
+        let rootCount = 0;
+        for (let i = 0; i < bodies.length; i++) {
+            const body = bodies[i]!;
+            if (body.islandIndex < 0) {
+                body.islandMembers = undefined;
+                continue;
+            }
+            const root = find(i);
+            let slot = -1;
+            for (let j = 0; j < rootCount; j++) {
+                if (this.#islandRoots[j] === root) {
+                    slot = j;
+                    break;
+                }
+            }
+            if (slot < 0) {
+                slot = rootCount++;
+                this.#islandRoots[slot] = root;
+                if (!this.#islandMemberPool[slot])
+                    this.#islandMemberPool[slot] = [];
+                this.#islandMemberPool[slot]!.length = 0;
+            }
+            const members = this.#islandMemberPool[slot]!;
+            members.push(body);
+            body.islandMembers = members;
+        }
+        const linSq = this.sleepLinearThreshold * this.sleepLinearThreshold;
+        for (let i = 0; i < bodies.length; i++) {
+            const body = bodies[i]!;
+            if (body.islandIndex < 0) continue;
+            const root = find(i);
+            const speedSq = body.vel.x * body.vel.x + body.vel.y * body.vel.y;
+            const isSlow =
+                speedSq < linSq &&
+                body.omega < this.sleepAngularThreshold &&
+                body.omega > -this.sleepAngularThreshold;
+            if (!isSlow) this.#islandSlow[root] = 0;
+            if (!body.isSleeping && !isSlow) this.#islandMoving[root] = 1;
+        }
+        for (let i = 0; i < this.#keepAwakeBodies.length; i++) {
+            const body = this.#keepAwakeBodies[i]!;
+            if (body.islandIndex < 0) continue;
+            const root = find(body.islandIndex);
+            this.#islandMoving[root] = 1;
+            this.#islandSlow[root] = 0;
+        }
+        for (let i = 0; i < bodies.length; i++) {
+            const body = bodies[i]!;
+            if (body.islandIndex < 0) continue;
+            const root = find(i);
+            if (this.#islandMoving[root]) {
+                body.wakeSelf();
+            } else if (this.allowSleep && this.#islandSlow[root]) {
+                body.sleepTimer += dt;
+                if (body.sleepTimer >= this.sleepTime && !body.isSleeping) {
+                    body.isSleeping = true;
+                    body.vel.x = 0;
+                    body.vel.y = 0;
+                    body.omega = 0;
+                }
+            } else {
+                body.sleepTimer = 0;
+            }
         }
     }
 
@@ -572,6 +796,17 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             const key = pairKey(a, b);
             if (seenPairs.has(key)) return;
             seenPairs.add(key);
+            // Both sides asleep/static: nothing can change. Carry the
+            // touching pair over so no contactend fires, and skip
+            // narrowphase entirely -- this is where sleeping pays.
+            const aAsleep = a.isSleeping || a.isStatic;
+            const bAsleep = b.isSleeping || b.isStatic;
+            if (aAsleep && bAsleep && (a.isSleeping || b.isSleeping)) {
+                const prev = this.#touchingPairs.get(key);
+                if (prev) touchingNow.set(key, prev);
+                contactKeys.add(key);
+                return;
+            }
             noCollide: do {
                 if (this.shouldCollide && !this.shouldCollide(a, b)) {
                     break;
@@ -678,6 +913,15 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                 }
                 return;
             } while (false);
+            // Vetoed (e.g. one-way platform turned non-solid): a sleeping
+            // body that was resting on it must wake and fall. Only if the
+            // pair was actually touching -- a merely-nearby pair with no
+            // manifold reaches here too, and waking for that would reset
+            // the whole island's sleep timer every step.
+            if (this.#touchingPairs.has(key)) {
+                a.wake();
+                b.wake();
+            }
             // Delete warm-start stuff since there was no collision.
             this.#manifoldCache.delete(key);
         };
@@ -913,12 +1157,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                 const bias = relax
                     ? 0
                     : min(
-                          max(this.#contactBiasCoeff * p.separation, -300),
+                          max(this.#kContactBias * p.separation, -300),
                           -p.velocityBias,
                       );
                 lambda =
-                    -p.normalMass * this.#contactMassCoeff * (vn + bias) -
-                    this.#contactImpulseCoeff * p.normalImpulse;
+                    -p.normalMass * this.#kContactMass * (vn + bias) -
+                    this.#kContactImpulse * p.normalImpulse;
             }
             const newNormal = max(p.normalImpulse + lambda, 0);
             lambda = newNormal - p.normalImpulse;

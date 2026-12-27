@@ -131,6 +131,35 @@ export class Body<T> {
     fixedRotation: boolean;
     sensor: boolean;
     userData?: T;
+    /**
+     * Sleeping bodies are skipped by integration and the solver until woken
+     * (contact with an awake body, joint, impulse/force, teleport, or
+     * {@link wake}). Managed by the world; read-only for user code.
+     */
+    isSleeping = false;
+    /** Seconds spent below the sleep thresholds. @private */
+    sleepTimer = 0;
+    /** Island union-find index for the current step. @private */
+    islandIndex = -1;
+    /**
+     * Members of this body's island as of the last island rebuild, shared array
+     * reference for the whole island. @private
+     */
+    islandMembers: Body<T>[] | undefined = undefined;
+    /** Wake this body and its entire island. */
+    wake() {
+        const members = this.islandMembers;
+        if (members) {
+            for (let i = 0; i < members.length; i++) members[i]!.wakeSelf();
+        } else {
+            this.wakeSelf();
+        }
+    }
+    /** Wake only this body, not its island. @private */
+    wakeSelf() {
+        this.isSleeping = false;
+        this.sleepTimer = 0;
+    }
 
     /** Cached local bbox size, for the inertia approximation. */
     #bboxSize: Vec2 | undefined = undefined;
@@ -186,6 +215,7 @@ export class Body<T> {
     }
 
     applyForce(force: Vec2) {
+        this.wake();
         Vec2_add_m(this.force, force, this.force);
     }
 
@@ -194,6 +224,7 @@ export class Body<T> {
      * no torque.
      */
     applyImpulse(impulse: Vec2, point?: Vec2) {
+        this.wake();
         Vec2_addScaled_m(this.vel, impulse, this.invMass, this.vel);
         if (point) {
             const rx = point.x - this.pos.x;
@@ -204,6 +235,7 @@ export class Body<T> {
 
     /** Teleport */
     setTransform(position: Vec2, angle: number) {
+        this.wake();
         Vec2_copy(position, this.pos);
         this.theta = angle;
         this.bumpVersion();

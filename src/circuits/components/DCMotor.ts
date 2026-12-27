@@ -1,9 +1,9 @@
-import { max } from "lib0/math";
+import { abs, max } from "lib0/math";
 import { Joint } from "../../physics/joints/Joint";
 import { NodeName, StampContext } from "../Circuit";
+import type { CircuitPlugin } from "../CircuitPlugin";
 import { Parasitics } from "../Component";
 import { TwoTerminal } from "./TwoTerminal";
-import type { CircuitPlugin } from "../CircuitPlugin";
 
 /**
  * DC motor on a joint (revolute for a wheel/hinge, the joint's relative angular
@@ -45,7 +45,9 @@ export class DCMotor<T> extends TwoTerminal {
         this.current =
             (voltage(a) - voltage(b) - this.kE * this.#omegaRel()) /
             max(this.windingR, 1e-12);
-        if (this.joint) {
+        // Below 1e-6 A the torque is negligible; applying it anyway would
+        // keep waking a sleeping island via the omega change.
+        if (this.joint && abs(this.current) > 1e-6) {
             const impulse = this.torque * dt;
             this.joint.bodyB.omega += impulse * this.joint.bodyB.invInertia;
             this.joint.bodyA.omega -= impulse * this.joint.bodyA.invInertia;

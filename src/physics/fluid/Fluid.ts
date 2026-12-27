@@ -21,6 +21,17 @@ declare module "../Body" {
     }
 }
 
+declare module "../World" {
+    interface WorldEvents<T> {
+        /**
+         * Body started/stopped touching fluid particles; fluid is the Fluid
+         * plugin.
+         */
+        fluidenter: [body: Body<T>, fluid: Fluid<T>];
+        fluidexit: [body: Body<T>, fluid: Fluid<T>];
+    }
+}
+
 export interface FluidType {
     /** Rest density rho0 in Clavet units. @default 0.7 */
     restDensity?: number;
