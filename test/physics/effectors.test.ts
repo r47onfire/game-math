@@ -232,3 +232,27 @@ test("speculative manifold attraction pulls bodies together without jitter", () 
     expect(Math.abs(a.vel.x)).toBeLessThan(50);
     expect(Math.abs(b.vel.x)).toBeLessThan(50);
 });
+
+test("effector finds overlapping body among many distant bodies", () => {
+    const world = makeWorld(new Vec2(0, 0));
+    for (let i = 0; i < 500; i++) {
+        world.addBody(
+            box(
+                10000 + (i % 25) * 100,
+                10000 + Math.floor(i / 25) * 100,
+                20,
+                20,
+                {
+                    isStatic: true,
+                },
+            ),
+        );
+    }
+    const host = box(0, 0, 200, 200, { isStatic: true, sensor: true });
+    new AreaEffector(host, { force: new Vec2(5000, 0) }).attach(world);
+    const body = world.addBody(box(0, 0, 20, 20, { density: 1 }));
+    const far = world.addBody(box(5000, 5000, 20, 20, { density: 1 }));
+    step(world, 1);
+    expect(body.vel.x).toBeGreaterThan(10); // pushed by the effector
+    expect(far.vel.x).toBe(0); // outside the region, untouched
+});

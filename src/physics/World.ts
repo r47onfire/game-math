@@ -7,7 +7,7 @@ import {
     collideToManifold,
     Manifold,
 } from "../geometry/narrowphase";
-import { Shape_bbox, Shape_transform } from "../geometry/shape";
+import { Rect, Shape_bbox, Shape_transform } from "../geometry/shape";
 import { szudzikPair } from "../hash";
 import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
 import { clamp } from "../misc";
@@ -169,6 +169,11 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
      */
     #touchingPairs = new Map<number, Contact<T>>();
     #scratchTransform = new Mat23();
+    #queryOut: Body<T>[] | undefined;
+    #queryCb = (body: Body<T>) => {
+        this.#queryOut!.push(body);
+        return false;
+    };
 
     constructor(options: WorldOptions<T>) {
         super();
@@ -310,6 +315,21 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         return this.#bodies;
     }
 
+    /**
+     * Bodies whose bbox may overlap `rect`, from both broadphases (dynamic and
+     * static), appended into `out` (cleared first) and returned. Candidates
+     * only: bboxes may not actually overlap. Broadphases are refreshed before
+     * preSolve, so queries from plugins see current positions.
+     */
+    queryBodies(rect: Rect, out: Body<T>[]): Body<T>[] {
+        out.length = 0;
+        this.#queryOut = out;
+        this.dynamicBroadphase.retrieve(rect, this.#queryCb);
+        this.staticBroadphase.retrieve(rect, this.#queryCb);
+        this.#queryOut = undefined;
+        return out;
+    }
+
     get joints(): readonly Joint<T>[] {
         return this.#joints;
     }
@@ -410,17 +430,21 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             this.#refreshWorldShape(body);
         }
 
-        for (let i = 0; i < this.#plugins.length; i++) {
-            this.#plugins[i]!.preSolve?.(this, dt);
-        }
-
-        // Broadphase + narrowphase. Sync membership first in case user
-        // code switched isStatic between steps.
+        // Sync broadphase membership (user code may have switched isStatic
+        // between steps) and refresh bboxes before plugins run, so plugin
+        // queries (effectors, fluid) see current positions instead of last
+        // step's. Plugins apply impulses, not position changes, so contacts
+        // built afterwards still match.
         for (let i = 0; i < bodies.length; i++) {
             this.#syncBroadphase(bodies[i]!);
         }
         this.dynamicBroadphase.update(Body_getBbox, Body_getVersion);
         this.staticBroadphase.update(Body_getBbox, Body_getVersion);
+
+        for (let i = 0; i < this.#plugins.length; i++) {
+            this.#plugins[i]!.preSolve?.(this, dt);
+        }
+
         this.#buildContacts();
 
         // Solve velocity constraints.
@@ -483,7 +507,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         const touchingNow = new Map<number, Contact<T>>();
         const considerPair = (a: Body<T>, b: Body<T>) => {
             const key = pairKey(a, b);
-            do {
+            noCollide: do {
                 if (this.shouldCollide && !this.shouldCollide(a, b)) {
                     break;
                 }
@@ -502,7 +526,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                         filter &&
                         !filter.call(this.#plugins[i], this, a, b, manifold)
                     ) {
-                        break;
+                        break noCollide;
                     }
                 }
                 const points: ContactPoint[] = [];

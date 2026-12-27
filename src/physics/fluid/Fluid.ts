@@ -1,9 +1,9 @@
 import { abs, floor, max, min, sign, sqrt } from "lib0/math";
 import { cos, sin } from "../../common";
 import { collideToManifold } from "../../geometry/narrowphase";
-import { Circle } from "../../geometry/shape";
+import { Circle, Rect } from "../../geometry/shape";
 import { szudzikPairSigned } from "../../hash";
-import { Vec2 } from "../../linearAlgebra";
+import { Vec2, Vec2_set } from "../../linearAlgebra";
 import { clamp } from "../../misc";
 import { Body } from "../Body";
 import { World, WorldPlugin } from "../World";
@@ -179,6 +179,8 @@ export class Fluid<T> implements WorldPlugin<T> {
     #gridVersion = -1;
     // Particle shape for rigid-body coupling
     #particleShape = new Circle(new Vec2(), 1);
+    #queryRect = new Rect(new Vec2(), new Vec2());
+    #candidates: Body<T>[] = [];
     #impulse = new Vec2();
     #point = new Vec2();
     #bodyStates = new Map<Body<T>, FluidBodyState>();
@@ -851,11 +853,37 @@ export class Fluid<T> implements WorldPlugin<T> {
             state.impulseX = 0;
             state.impulseY = 0;
         }
+        // Only bodies near some particle can couple: query the broadphases
+        // with the particle bbox (padded by coupling reach) instead of
+        // testing every particle against every body in the world.
+        const candidates = this.#candidates;
+        candidates.length = 0;
+        if (this.count > 0) {
+            let minX = Infinity;
+            let minY = Infinity;
+            let maxX = -Infinity;
+            let maxY = -Infinity;
+            for (let i = 0; i < this.count; i++) {
+                if (this.posX[i]! < minX) minX = this.posX[i]!;
+                if (this.posX[i]! > maxX) maxX = this.posX[i]!;
+                if (this.posY[i]! < minY) minY = this.posY[i]!;
+                if (this.posY[i]! > maxY) maxY = this.posY[i]!;
+            }
+            const pad = this.radius;
+            const rect = this.#queryRect;
+            Vec2_set(rect.pos, minX - pad, minY - pad);
+            Vec2_set(
+                rect.size,
+                maxX - minX + pad + pad,
+                maxY - minY + pad + pad,
+            );
+            world.queryBodies(rect, candidates);
+        }
         for (let i = 0; i < this.count; i++) {
             const typeId = this.typeId[i]!;
             const type = this.types[typeId]!;
-            for (let b = 0; b < bodies.length; b++) {
-                const body: Body<T> = bodies[b]!;
+            for (let b = 0; b < candidates.length; b++) {
+                const body: Body<T> = candidates[b]!;
                 if (body.sensor) continue;
                 const bbox = body.bbox;
                 const px = this.posX[i]!;

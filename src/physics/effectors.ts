@@ -50,6 +50,7 @@ const point = new Vec2();
 
 export abstract class BodyEffector<T> implements WorldPlugin<T> {
     affectSensors: boolean;
+    #candidates: Body<T>[] = [];
     // Subclasses implement whichever hook they need.
     preSolve?(world: World<T>, dt: number): void;
     filterContact?(
@@ -69,6 +70,14 @@ export abstract class BodyEffector<T> implements WorldPlugin<T> {
         world.addBody(this.body);
         world.addPlugin(this);
         return this;
+    }
+    /**
+     * Other bodies near the attached body. Includes the attached body itself
+     * and static bodies; callers filter with isTarget (or their own rule, such
+     * as for the surface effector). The array is scratch, reused next call.
+     */
+    protected candidates(world: World<T>): Body<T>[] {
+        return world.queryBodies(this.body.bbox, this.#candidates);
     }
     /** A body this effector may act on: not the host, moving, not a sensor. */
     protected isTarget(body: Body<T>): boolean {
@@ -177,7 +186,7 @@ export class SurfaceEffector<T> extends BodyEffector<T> {
         const upX = ty;
         const upY = -tx;
         const factor = 1 - Math.exp(-max(0, this.rate) * dt);
-        const bodies = world.bodies;
+        const bodies = this.candidates(world);
         for (let i = 0; i < bodies.length; i++) {
             const other = bodies[i]!;
             // Unlike the other effectors, a static other body still counts:
@@ -273,7 +282,7 @@ export class AreaEffector<T> extends BodyEffector<T> {
         const flow = Vec2_rotate_a_m(this.flow, body.theta, this.#scratch);
         const targetX = body.vel.x + flow.x;
         const targetY = body.vel.y + flow.y;
-        const bodies = world.bodies;
+        const bodies = this.candidates(world);
         for (let i = 0; i < bodies.length; i++) {
             const other = bodies[i]!;
             if (!this.isTarget(other) || !this.overlap(other)) continue;
@@ -333,7 +342,7 @@ export class PointEffector<T> extends BodyEffector<T> {
         const offset = Vec2_rotate_a_m(this.offset, body.theta, this.#scratch);
         const cx = body.pos.x + offset.x;
         const cy = body.pos.y + offset.y;
-        const bodies = world.bodies;
+        const bodies = this.candidates(world);
         for (let i = 0; i < bodies.length; i++) {
             const other = bodies[i]!;
             if (!this.isTarget(other) || !this.overlap(other)) continue;
@@ -594,7 +603,7 @@ export class BuoyancyEffector<T> extends BodyEffector<T> {
         const flow = Vec2_rotate_a_m(this.flow, body.theta, this.#scratch);
         const targetX = body.vel.x + flow.x;
         const targetY = body.vel.y + flow.y;
-        const bodies = world.bodies;
+        const bodies = this.candidates(world);
         for (let i = 0; i < bodies.length; i++) {
             const other = bodies[i]!;
             if (!this.isTarget(other)) continue;
