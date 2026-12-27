@@ -1,4 +1,5 @@
 import { max, min, sqrt } from "lib0/math";
+import { cos, sin } from "../common";
 import { EventDispatcher } from "../events";
 import { BroadphaseAlgorithm } from "../geometry/broadphase";
 import { collideToManifold, Manifold } from "../geometry/narrowphase";
@@ -7,8 +8,8 @@ import { szudzikPair } from "../hash";
 import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
 import { clamp } from "../misc";
 import { Body } from "./Body";
+import { Fluid } from "./fluid/Fluid";
 import { Joint } from "./joints/Joint";
-import { cos, sin } from "../common";
 
 const pairKey = (a: Body<unknown>, b: Body<unknown>) =>
     szudzikPair(min(a.id, b.id), max(a.id, b.id));
@@ -78,8 +79,8 @@ export interface WorldEvents<T> {
     contactbegin: [a: Body<T>, b: Body<T>, manifold: Manifold];
     contactend: [a: Body<T>, b: Body<T>];
     /** Body started/stopped touching fluid particles; fluid is the Fluid plugin. */
-    fluidenter: [body: Body<T>, fluid: WorldPlugin<T>];
-    fluidexit: [body: Body<T>, fluid: WorldPlugin<T>];
+    fluidenter: [body: Body<T>, fluid: Fluid<T>];
+    fluidexit: [body: Body<T>, fluid: Fluid<T>];
 }
 
 interface ContactPoint {
