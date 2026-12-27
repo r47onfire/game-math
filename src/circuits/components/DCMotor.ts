@@ -46,7 +46,7 @@ export class DCMotor<T> extends TwoTerminal {
             (voltage(a) - voltage(b) - this.kE * this.#omegaRel()) /
             max(this.windingR, 1e-12);
         // Below 1e-6 A the torque is negligible; applying it anyway would
-        // keep waking a sleeping island via the omega change.
+        // keep waking sleeping bodies via the omega change.
         if (this.joint && abs(this.current) > 1e-6) {
             const impulse = this.torque * dt;
             this.joint.bodyB.omega += impulse * this.joint.bodyB.invInertia;

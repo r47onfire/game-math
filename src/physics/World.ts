@@ -83,18 +83,18 @@ export interface WorldOptions<T> {
      */
     speculativeMargin?: number;
     /**
-     * Islands (connected components via contacts and joints; static bodies are
-     * boundaries, sensors do not connect) sleep when every dynamic body stays
-     * below the sleep thresholds for {@link sleepTime} seconds. Sleeping bodies
-     * skip integration and solving until woken by a contact or joint with an
-     * awake body, an impulse/force, or a teleport. Sleep and wake emit no
-     * contact events by themselves: touching pairs stay touching across the
+     * Sleeping: a body sleeps when it and every body it touches
+     * (contacts/joints; static bodies are boundaries, sensors do not connect)
+     * stay below the sleep thresholds for {@link sleepTime} seconds. Sleeping
+     * bodies skip integration and solving until woken by a contact or joint
+     * with an awake body, an impulse/force, or a teleport. Sleep and wake emit
+     * no contact events by themselves: touching pairs stay touching across the
      * transition.
      *
      * @default true
      */
     allowSleep?: boolean;
-    /** Seconds below thresholds before an island sleeps. @default 0.5 */
+    /** Seconds below thresholds before a body sleeps. @default 0.5 */
     sleepTime?: number;
     /** Linear sleep threshold, px/s. @default 5 */
     sleepLinearThreshold?: number;
@@ -122,18 +122,6 @@ export interface WorldPlugin<T> {
         b: Body<T>,
         manifold: Manifold,
     ): boolean;
-    /**
-     * Declare extra island links beyond contacts/joints (e.g. bodies whose
-     * motors share an electric circuit sleep/wake as one island). Called during
-     * island rebuild each step: union(a, b) merges two bodies' islands,
-     * keepAwake(body) prevents that body's island from sleeping this step (and
-     * wakes it if asleep).
-     */
-    islandLinks?(
-        world: World<T>,
-        union: (a: Body<T>, b: Body<T>) => void,
-        keepAwake: (body: Body<T>) => void,
-    ): void;
 }
 
 export interface WorldEvents<T> {
@@ -522,7 +510,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         }
 
         this.#buildContacts(dt);
-        this.#updateIslands(dt);
+        this.#updateSleep(dt);
 
         // Contact soft coefficients for this substep length (see
         // ConstraintRow for the derivation).
@@ -651,137 +639,65 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     }
 
     /**
-     * Islands: union-find over dynamic non-sensor bodies, connected by
-     * non-sensor contacts and joints (static bodies are boundaries). An island
-     * with any body moving above the thresholds wakes whole (a dropped box
-     * wakes the stack it lands on, speculative contacts included); an island
-     * entirely below thresholds accumulates sleep time and sleeps whole.
-     * Rebuilt each step from current contacts.
+     * Sleep/wake by BFS over contacts (including persistent touching pairs,
+     * since sleeping pairs skip narrowphase) and joints. A moving awake body
+     * wakes its whole connected group; a body sleeps when it and all its
+     * neighbors have been below the thresholds for sleepTime, so a stack sleeps
+     * together but a moving neighbor keeps it awake. Rebuilt each step from
+     * current contacts.
      */
-    #islandParent = new Int32Array(0);
-    #islandMoving = new Uint8Array(0);
-    #islandSlow = new Uint8Array(0);
-    // Pooled member lists per island root, for body.wake() waking the group.
-    #islandMemberPool: Body<T>[][] = [];
-    #islandRoots = new Int32Array(0);
-    #keepAwakeBodies: Body<T>[] = [];
-
-    #updateIslands(dt: number) {
+    #updateSleep(dt: number) {
         const bodies = this.#bodies;
-        if (this.#islandParent.length < bodies.length) {
-            this.#islandParent = new Int32Array(bodies.length * 2);
-            this.#islandMoving = new Uint8Array(bodies.length * 2);
-            this.#islandSlow = new Uint8Array(bodies.length * 2);
-            this.#islandRoots = new Int32Array(bodies.length * 2);
-        }
-        const parent = this.#islandParent;
-        const find = (i: number): number => {
-            let root = i;
-            while (parent[root] !== root) root = parent[root]!;
-            while (parent[i] !== root) {
-                const next = parent[i]!;
-                parent[i] = root;
-                i = next;
-            }
-            return root;
-        };
-        for (let i = 0; i < bodies.length; i++) {
-            const body = bodies[i]!;
-            body.islandIndex = !body.isStatic && !body.sensor ? i : -1;
-            parent[i] = i;
-            this.#islandMoving[i] = 0;
-            this.#islandSlow[i] = 1;
-        }
-        const union = (a: Body<T>, b: Body<T>) => {
-            if (a.islandIndex < 0 || b.islandIndex < 0) return;
-            const ra = find(a.islandIndex);
-            const rb = find(b.islandIndex);
-            if (ra !== rb) parent[ra] = rb;
+        for (let i = 0; i < bodies.length; i++) bodies[i]!.neighbors.length = 0;
+        const link = (a: Body<T>, b: Body<T>) => {
+            if (a.isStatic || a.sensor || b.isStatic || b.sensor) return;
+            a.neighbors.push(b);
+            b.neighbors.push(a);
         };
         for (let i = 0; i < this.#contacts.length; i++) {
             const contact = this.#contacts[i]!;
-            if (!contact.sensor) union(contact.a, contact.b);
+            if (!contact.sensor) link(contact.a, contact.b);
         }
-        // Sleeping pairs skip narrowphase, so they are absent from
-        // #contacts; their touching pairs persist and still link islands
-        // (otherwise a sleeping stack would split into singletons and
-        // body.wake() could not wake the group).
         this.#touchingPairs.forEach((contact) => {
-            if (!contact.sensor) union(contact.a, contact.b);
+            if (!contact.sensor) link(contact.a, contact.b);
         });
         for (let i = 0; i < this.#joints.length; i++) {
-            union(this.#joints[i]!.bodyA, this.#joints[i]!.bodyB);
+            link(this.#joints[i]!.bodyA, this.#joints[i]!.bodyB);
         }
-        this.#keepAwakeBodies.length = 0;
-        for (let i = 0; i < this.#plugins.length; i++) {
-            this.#plugins[i]!.islandLinks?.(this, union, (body) => {
-                this.#keepAwakeBodies.push(body);
-            });
-        }
-        // Store member lists so body.wake() can wake the whole island
-        // between steps. Pooled arrays, reused across rebuilds.
-        let rootCount = 0;
+        const linSq = this.sleepLinearThreshold * this.sleepLinearThreshold;
+        const slow = (body: Body<T>) =>
+            body.isSleeping ||
+            (body.vel.x * body.vel.x + body.vel.y * body.vel.y < linSq &&
+                body.omega < this.sleepAngularThreshold &&
+                body.omega > -this.sleepAngularThreshold);
         for (let i = 0; i < bodies.length; i++) {
             const body = bodies[i]!;
-            if (body.islandIndex < 0) {
-                body.islandMembers = undefined;
+            if (body.isStatic || body.sensor) continue;
+            if (!body.isSleeping && !slow(body)) {
+                body.wake(); // moving body wakes its whole group
                 continue;
             }
-            const root = find(i);
-            let slot = -1;
-            for (let j = 0; j < rootCount; j++) {
-                if (this.#islandRoots[j] === root) {
-                    slot = j;
+            if (!this.allowSleep || !slow(body)) {
+                body.sleepTimer = 0;
+                continue;
+            }
+            let neighborsSlow = true;
+            for (let j = 0; j < body.neighbors.length; j++) {
+                if (!slow(body.neighbors[j]!)) {
+                    neighborsSlow = false;
                     break;
                 }
             }
-            if (slot < 0) {
-                slot = rootCount++;
-                this.#islandRoots[slot] = root;
-                if (!this.#islandMemberPool[slot])
-                    this.#islandMemberPool[slot] = [];
-                this.#islandMemberPool[slot]!.length = 0;
-            }
-            const members = this.#islandMemberPool[slot]!;
-            members.push(body);
-            body.islandMembers = members;
-        }
-        const linSq = this.sleepLinearThreshold * this.sleepLinearThreshold;
-        for (let i = 0; i < bodies.length; i++) {
-            const body = bodies[i]!;
-            if (body.islandIndex < 0) continue;
-            const root = find(i);
-            const speedSq = body.vel.x * body.vel.x + body.vel.y * body.vel.y;
-            const isSlow =
-                speedSq < linSq &&
-                body.omega < this.sleepAngularThreshold &&
-                body.omega > -this.sleepAngularThreshold;
-            if (!isSlow) this.#islandSlow[root] = 0;
-            if (!body.isSleeping && !isSlow) this.#islandMoving[root] = 1;
-        }
-        for (let i = 0; i < this.#keepAwakeBodies.length; i++) {
-            const body = this.#keepAwakeBodies[i]!;
-            if (body.islandIndex < 0) continue;
-            const root = find(body.islandIndex);
-            this.#islandMoving[root] = 1;
-            this.#islandSlow[root] = 0;
-        }
-        for (let i = 0; i < bodies.length; i++) {
-            const body = bodies[i]!;
-            if (body.islandIndex < 0) continue;
-            const root = find(i);
-            if (this.#islandMoving[root]) {
-                body.wakeSelf();
-            } else if (this.allowSleep && this.#islandSlow[root]) {
-                body.sleepTimer += dt;
-                if (body.sleepTimer >= this.sleepTime && !body.isSleeping) {
-                    body.isSleeping = true;
-                    body.vel.x = 0;
-                    body.vel.y = 0;
-                    body.omega = 0;
-                }
-            } else {
+            if (!neighborsSlow) {
                 body.sleepTimer = 0;
+                continue;
+            }
+            body.sleepTimer += dt;
+            if (body.sleepTimer >= this.sleepTime && !body.isSleeping) {
+                body.isSleeping = true;
+                body.vel.x = 0;
+                body.vel.y = 0;
+                body.omega = 0;
             }
         }
     }
@@ -917,7 +833,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             // body that was resting on it must wake and fall. Only if the
             // pair was actually touching -- a merely-nearby pair with no
             // manifold reaches here too, and waking for that would reset
-            // the whole island's sleep timer every step.
+            // the sleep timer every step.
             if (this.#touchingPairs.has(key)) {
                 a.wake();
                 b.wake();

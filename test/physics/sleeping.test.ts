@@ -147,7 +147,7 @@ const motorStack = (world: World<any>, x: number) => {
     return { base, wheel, joint };
 };
 
-test("motors in same circuit: one island, sleep/wake together", () => {
+test("motors in same circuit: connection alone does not wake the inactive half", () => {
     const world = makeWorld();
     const s1 = motorStack(world, -200);
     const s2 = motorStack(world, 200);
@@ -161,11 +161,12 @@ test("motors in same circuit: one island, sleep/wake together", () => {
     expect(s2.base.isSleeping).toBeTrue();
     s1.base.wake();
     expect(s1.wheel.isSleeping).toBeFalse();
-    expect(s2.base.isSleeping).toBeFalse();
-    expect(s2.wheel.isSleeping).toBeFalse();
+    // Same circuit, but not driven and not mechanically linked: stays asleep.
+    expect(s2.base.isSleeping).toBeTrue();
+    expect(s2.wheel.isSleeping).toBeTrue();
 });
 
-test("motors in separate circuits: independent islands", () => {
+test("motors in separate circuits: independent groups", () => {
     const world = makeWorld();
     const s1 = motorStack(world, -200);
     const s2 = motorStack(world, 200);
@@ -184,7 +185,7 @@ test("motors in separate circuits: independent islands", () => {
     expect(s2.base.isSleeping).toBeTrue();
 });
 
-test("driven motor keeps its island awake", () => {
+test("driven motor keeps its group awake", () => {
     const world = makeWorld();
     const s = motorStack(world, 0);
     const c = new Circuit();

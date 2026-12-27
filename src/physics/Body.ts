@@ -140,22 +140,29 @@ export class Body<T> {
     /** Seconds spent below the sleep thresholds. @private */
     sleepTimer = 0;
     /** Island union-find index for the current step. @private */
-    islandIndex = -1;
     /**
-     * Members of this body's island as of the last island rebuild, shared array
-     * reference for the whole island. @private
+     * Bodies linked by contacts/joints as of the last step; wake() propagates
+     * through these. @private
      */
-    islandMembers: Body<T>[] | undefined = undefined;
-    /** Wake this body and its entire island. */
+    neighbors: Body<T>[] = [];
+    #wakeStamp = 0;
+    static #wakeGeneration = 0;
+    /** Wake this body and everything connected to it by contacts/joints. */
     wake() {
-        const members = this.islandMembers;
-        if (members) {
-            for (let i = 0; i < members.length; i++) members[i]!.wakeSelf();
-        } else {
-            this.wakeSelf();
+        const generation = ++Body.#wakeGeneration;
+        Body.#wakeGeneration &= 0x7fffffff;
+        const stack: Body<T>[] = [this];
+        while (stack.length) {
+            const body = stack.pop()!;
+            if (body.#wakeStamp === generation) continue;
+            body.#wakeStamp = generation;
+            body.wakeSelf();
+            for (let i = 0; i < body.neighbors.length; i++) {
+                stack.push(body.neighbors[i]!);
+            }
         }
     }
-    /** Wake only this body, not its island. @private */
+    /** Wake only this body, not its group. @private */
     wakeSelf() {
         this.isSleeping = false;
         this.sleepTimer = 0;
