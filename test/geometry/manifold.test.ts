@@ -154,3 +154,96 @@ describe("temp-reuse aliasing", () => {
         expect(last(xs)).toBeGreaterThan(20);
     });
 });
+
+describe("speculative margin", () => {
+    test("separated rects within margin report gap and normal", () => {
+        const m = collideToManifold(
+            rect(0, 0, 10, 10),
+            rect(20, 0, 10, 10),
+            20,
+        );
+        expect(m).not.toBeNull();
+        expect(m!.normal.x).toBeCloseTo(1);
+        expect(m!.normal.y).toBeCloseTo(0);
+        expect(m!.points[0]!.separation).toBeCloseTo(10);
+    });
+
+    test("diagonal rect gap is the true vertex-vertex distance", () => {
+        // Corners (10,10) and (13,14): gap is 5, not the SAT face value 3.
+        const m = collideToManifold(
+            rect(0, 0, 10, 10),
+            rect(13, 14, 10, 10),
+            20,
+        );
+        expect(m!.points[0]!.separation).toBeCloseTo(5);
+        expect(m!.normal.x).toBeCloseTo(0.6);
+        expect(m!.normal.y).toBeCloseTo(0.8);
+    });
+
+    test("beyond margin and default behavior are null", () => {
+        expect(
+            collideToManifold(rect(0, 0, 10, 10), rect(20, 0, 10, 10), 5),
+        ).toBeNull();
+        expect(
+            collideToManifold(rect(0, 0, 10, 10), rect(20, 0, 10, 10)),
+        ).toBeNull();
+        expect(
+            collideToManifold(
+                new Circle(new Vec2(0, 0), 5),
+                new Circle(new Vec2(20, 0), 5),
+                5,
+            ),
+        ).toBeNull();
+    });
+
+    test("separated circles and circle-rect within margin", () => {
+        const m = collideToManifold(
+            new Circle(new Vec2(0, 0), 5),
+            new Circle(new Vec2(20, 0), 5),
+            20,
+        );
+        expect(m!.points[0]!.separation).toBeCloseTo(10);
+        expect(m!.normal.x).toBeCloseTo(1);
+        const m2 = collideToManifold(
+            new Circle(new Vec2(0, 5), 5),
+            rect(10, 0, 10, 10),
+            20,
+        );
+        expect(m2!.points[0]!.separation).toBeCloseTo(5);
+        expect(m2!.normal.x).toBeCloseTo(1);
+    });
+
+    test("ellipse pairs within margin", () => {
+        const m = collideToManifold(
+            new Ellipse(new Vec2(0, 0), 20, 10, 0),
+            new Circle(new Vec2(35, 0), 5),
+            20,
+        );
+        expect(m!.points[0]!.separation).toBeCloseTo(10);
+        expect(m!.normal.x).toBeCloseTo(1);
+        const m2 = collideToManifold(
+            new Ellipse(new Vec2(0, 5), 20, 10, 0),
+            rect(30, 0, 10, 10),
+            20,
+        );
+        expect(m2!.points[0]!.separation).toBeCloseTo(10);
+    });
+
+    test("compound and concave within margin", () => {
+        const compound = new CompoundShape(
+            [rect(-5, -5, 10, 10)],
+            Mat23_fromTranslation(new Vec2(0, 0)),
+        );
+        const m = collideToManifold(compound, rect(15, 0, 10, 10), 20);
+        expect(m!.points[0]!.separation).toBeCloseTo(10);
+        const concave = new Polygon([
+            new Vec2(0, 0),
+            new Vec2(20, 0),
+            new Vec2(20, 20),
+            new Vec2(10, 10),
+            new Vec2(0, 20),
+        ]);
+        const m2 = collideToManifold(concave, rect(30, 5, 10, 10), 20);
+        expect(m2!.points[0]!.separation).toBeCloseTo(10);
+    });
+});

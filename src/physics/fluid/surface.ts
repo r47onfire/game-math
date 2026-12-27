@@ -11,19 +11,40 @@ import type { Fluid } from "./Fluid";
  * boundary between liquids (overlapping types each draw their own surface), and
  * the whole particle bounding box is gridded instead of strips/blocks. Buffers
  * are reused across builds; counts say how much is live.
+ *
+ * Vertices carry attribute values (dye channels): the same kernel weights that
+ * build the field also accumulate each particle's attributes, and a vertex gets
+ * the field-weighted average at its position (crossings interpolate the corner
+ * values), so GPU interpolation across a triangle gives the color/opacity
+ * gradient a per-particle mesh would.
  */
 export class FluidSurface {
     /** Triangle vertices, 6 numbers per triangle (x,y pairs). */
     triangles = new Float64Array(0);
     triangleCount = 0;
+    /**
+     * Per-vertex attribute values, attributeChannels per vertex, in the same
+     * vertex order as {@link triangles} (3 vertices per triangle).
+     */
+    triangleAttributes = new Float64Array(0);
+    /** Channels per vertex in the attribute buffers (fluid attributeCount). */
+    attributeChannels = 0;
     /** Outline loop points, x,y pairs, loops back to back. */
     outlinePoints = new Float64Array(0);
+    /** Per-point attribute values, attributeChannels per outline point. */
+    outlineAttributes = new Float64Array(0);
+    /** Live points in {@link outlinePoints} (loops duplicate closing point). */
+    outlinePointCount = 0;
     /** Start point-index of each outline loop; loop is closed implicitly. */
     outlineLoopStarts = new Uint32Array(0);
     outlineLoopCount = 0;
     #field = new Float64Array(0);
-    // Outline segments as endpoint coordinate quads, stitched into loops.
+    // Kernel-weighted attribute sums per grid corner, channels interleaved.
+    #attrField = new Float64Array(0);
+    // Outline segments as endpoint coordinate quads, stitched into loops,
+    // with endpoint attributes in #segmentAttributes (2 endpoints x channels).
     #segments = new Float64Array(0);
+    #segmentAttributes = new Float64Array(0);
     #segmentCount = 0;
 
     build<T>(
@@ -34,7 +55,10 @@ export class FluidSurface {
     ): this {
         this.triangleCount = 0;
         this.outlineLoopCount = 0;
+        this.outlinePointCount = 0;
         this.#segmentCount = 0;
+        const channels = fluid.attributes.length;
+        this.attributeChannels = channels;
         const R = fluid.radius;
         let minX = Infinity;
         let minY = Infinity;
@@ -59,6 +83,11 @@ export class FluidSurface {
         }
         const field = this.#field;
         field.fill(0, 0, cols * rows);
+        if (this.#attrField.length < cols * rows * channels) {
+            this.#attrField = new Float64Array(cols * rows * channels);
+        }
+        const attrField = this.#attrField;
+        attrField.fill(0, 0, cols * rows * channels);
         // Splat each particle's kernel onto nearby corners.
         const reach = ceil(R / cellSize);
         const invR2 = 1 / (R * R);
@@ -77,7 +106,13 @@ export class FluidSurface {
                     const d2 = (dx * dx + dy * dy) * invR2;
                     if (d2 < 1) {
                         const k = 1 - d2;
-                        field[gy * cols + gx]! += k * k;
+                        const w = k * k;
+                        const corner = gy * cols + gx;
+                        field[corner]! += w;
+                        for (let c = 0; c < channels; c++) {
+                            attrField[corner * channels + c]! +=
+                                w * fluid.attributes[c]![i]!;
+                        }
                     }
                 }
             }
@@ -96,6 +131,24 @@ export class FluidSurface {
         const cornerY = new Float64Array(4);
         const cornerF = new Float64Array(4);
         const cornerIn = new Uint8Array(4);
+        // Attribute values for polygon vertices / crossings, channels each.
+        const polyAttr = new Float64Array(8 * max(1, channels));
+        const crossAttr = new Float64Array(4 * max(1, channels));
+        const cornerAttr = new Float64Array(4 * max(1, channels));
+        // Field-weighted average attribute at a grid corner.
+        const cornerAttribute = (
+            gx: number,
+            gy: number,
+            out: Float64Array,
+            outOffset: number,
+        ) => {
+            const corner = gy * cols + gx;
+            const f = field[corner]!;
+            for (let c = 0; c < channels; c++) {
+                out[outOffset + c] =
+                    f > 0 ? attrField[corner * channels + c]! / f : 0;
+            }
+        };
         for (let gy = 0; gy + 1 < rows; gy++) {
             for (let gx = 0; gx + 1 < cols; gx++) {
                 const f0 = field[gy * cols + gx]!;
@@ -110,6 +163,10 @@ export class FluidSurface {
                     if (!in0) continue;
                     const x = x0 + gx * cellSize;
                     const y = y0 + gy * cellSize;
+                    cornerAttribute(gx, gy, cornerAttr, 0);
+                    cornerAttribute(gx + 1, gy, cornerAttr, channels);
+                    cornerAttribute(gx + 1, gy + 1, cornerAttr, 2 * channels);
+                    cornerAttribute(gx, gy + 1, cornerAttr, 3 * channels);
                     this.#pushTriangle(
                         x,
                         y,
@@ -117,6 +174,11 @@ export class FluidSurface {
                         y,
                         x + cellSize,
                         y + cellSize,
+                        cornerAttr,
+                        0,
+                        channels,
+                        2 * channels,
+                        channels,
                     );
                     this.#pushTriangle(
                         x,
@@ -125,6 +187,11 @@ export class FluidSurface {
                         y + cellSize,
                         x,
                         y + cellSize,
+                        cornerAttr,
+                        0,
+                        2 * channels,
+                        3 * channels,
+                        channels,
                     );
                     continue;
                 }
@@ -150,12 +217,20 @@ export class FluidSurface {
                 cornerIn[1] = in1 ? 1 : 0;
                 cornerIn[2] = in2 ? 1 : 0;
                 cornerIn[3] = in3 ? 1 : 0;
+                cornerAttribute(gx, gy, cornerAttr, 0);
+                cornerAttribute(gx + 1, gy, cornerAttr, channels);
+                cornerAttribute(gx + 1, gy + 1, cornerAttr, 2 * channels);
+                cornerAttribute(gx, gy + 1, cornerAttr, 3 * channels);
                 for (let e = 0; e < 4; e++) {
                     const a = e;
                     const b = (e + 1) % 4;
                     if (cornerIn[a]) {
                         polyX[nPoly] = cornerX[a]!;
                         polyY[nPoly] = cornerY[a]!;
+                        for (let c = 0; c < channels; c++) {
+                            polyAttr[nPoly * channels + c] =
+                                cornerAttr[a * channels + c]!;
+                        }
                         nPoly++;
                     }
                     if (cornerIn[a] !== cornerIn[b]) {
@@ -168,6 +243,15 @@ export class FluidSurface {
                             cornerY[a]! + (cornerY[b]! - cornerY[a]!) * t;
                         polyX[nPoly] = px;
                         polyY[nPoly] = py;
+                        for (let c = 0; c < channels; c++) {
+                            const value =
+                                cornerAttr[a * channels + c]! +
+                                (cornerAttr[b * channels + c]! -
+                                    cornerAttr[a * channels + c]!) *
+                                    t;
+                            polyAttr[nPoly * channels + c] = value;
+                            crossAttr[nCross * channels + c] = value;
+                        }
                         nPoly++;
                         crossX[nCross] = px;
                         crossY[nCross] = py;
@@ -182,6 +266,11 @@ export class FluidSurface {
                         polyY[k]!,
                         polyX[k + 1]!,
                         polyY[k + 1]!,
+                        polyAttr,
+                        0,
+                        k * channels,
+                        (k + 1) * channels,
+                        channels,
                     );
                 }
                 for (let k = 0; k + 1 < nCross; k += 2) {
@@ -190,6 +279,10 @@ export class FluidSurface {
                         crossY[k]!,
                         crossX[k + 1]!,
                         crossY[k + 1]!,
+                        crossAttr,
+                        k * channels,
+                        (k + 1) * channels,
+                        channels,
                     );
                 }
             }
@@ -205,6 +298,11 @@ export class FluidSurface {
         by: number,
         cx: number,
         cy: number,
+        attr: Float64Array,
+        attrA: number,
+        attrB: number,
+        attrC: number,
+        channels: number,
     ) {
         const need = (this.triangleCount + 1) * 6;
         if (this.triangles.length < need) {
@@ -214,6 +312,14 @@ export class FluidSurface {
             grown.set(this.triangles);
             this.triangles = grown;
         }
+        const needAttr = (this.triangleCount + 1) * 3 * channels;
+        if (this.triangleAttributes.length < needAttr) {
+            const grown = new Float64Array(
+                max(1024, this.triangleAttributes.length * 2),
+            );
+            grown.set(this.triangleAttributes);
+            this.triangleAttributes = grown;
+        }
         const o = this.triangleCount * 6;
         this.triangles[o] = ax;
         this.triangles[o + 1] = ay;
@@ -221,10 +327,25 @@ export class FluidSurface {
         this.triangles[o + 3] = by;
         this.triangles[o + 4] = cx;
         this.triangles[o + 5] = cy;
+        const ao = this.triangleCount * 3 * channels;
+        for (let c = 0; c < channels; c++) {
+            this.triangleAttributes[ao + c] = attr[attrA + c]!;
+            this.triangleAttributes[ao + channels + c] = attr[attrB + c]!;
+            this.triangleAttributes[ao + 2 * channels + c] = attr[attrC + c]!;
+        }
         this.triangleCount++;
     }
 
-    #pushSegment(ax: number, ay: number, bx: number, by: number) {
+    #pushSegment(
+        ax: number,
+        ay: number,
+        bx: number,
+        by: number,
+        attr: Float64Array,
+        attrA: number,
+        attrB: number,
+        channels: number,
+    ) {
         const need = (this.#segmentCount + 1) * 4;
         if (this.#segments.length < need) {
             const grown = new Float64Array(
@@ -233,11 +354,24 @@ export class FluidSurface {
             grown.set(this.#segments);
             this.#segments = grown;
         }
+        const needAttr = (this.#segmentCount + 1) * 2 * channels;
+        if (this.#segmentAttributes.length < needAttr) {
+            const grown = new Float64Array(
+                max(1024, this.#segmentAttributes.length * 2),
+            );
+            grown.set(this.#segmentAttributes);
+            this.#segmentAttributes = grown;
+        }
         const o = this.#segmentCount * 4;
         this.#segments[o] = ax;
         this.#segments[o + 1] = ay;
         this.#segments[o + 2] = bx;
         this.#segments[o + 3] = by;
+        const ao = this.#segmentCount * 2 * channels;
+        for (let c = 0; c < channels; c++) {
+            this.#segmentAttributes[ao + c] = attr[attrA + c]!;
+            this.#segmentAttributes[ao + channels + c] = attr[attrB + c]!;
+        }
         this.#segmentCount++;
     }
 
@@ -264,9 +398,17 @@ export class FluidSurface {
                 list.push(s);
             }
         }
+        const channels = this.attributeChannels;
         const used = new Uint8Array(n);
         let pointCount = 0;
-        const pushPoint = (x: number, y: number) => {
+        // segment/endpoint identify which segment endpoint's attributes
+        // this outline point carries.
+        const pushPoint = (
+            x: number,
+            y: number,
+            segment: number,
+            endpoint: number,
+        ) => {
             const need = (pointCount + 1) * 2;
             if (this.outlinePoints.length < need) {
                 const grown = new Float64Array(
@@ -275,8 +417,21 @@ export class FluidSurface {
                 grown.set(this.outlinePoints);
                 this.outlinePoints = grown;
             }
+            const needAttr = (pointCount + 1) * channels;
+            if (this.outlineAttributes.length < needAttr) {
+                const grown = new Float64Array(
+                    max(1024, this.outlineAttributes.length * 2),
+                );
+                grown.set(this.outlineAttributes);
+                this.outlineAttributes = grown;
+            }
             this.outlinePoints[pointCount * 2] = x;
             this.outlinePoints[pointCount * 2 + 1] = y;
+            const ao = (segment * 2 + endpoint) * channels;
+            for (let c = 0; c < channels; c++) {
+                this.outlineAttributes[pointCount * channels + c] =
+                    this.#segmentAttributes[ao + c]!;
+            }
             pointCount++;
         };
         for (let s = 0; s < n; s++) {
@@ -294,10 +449,11 @@ export class FluidSurface {
             let startY = this.#segments[s * 4 + 1]!;
             let endX = this.#segments[s * 4 + 2]!;
             let endY = this.#segments[s * 4 + 3]!;
-            pushPoint(startX, startY);
+            let endEndpoint = 1;
+            pushPoint(startX, startY, s, 0);
             for (;;) {
                 used[current] = 1;
-                pushPoint(endX, endY);
+                pushPoint(endX, endY, current, endEndpoint);
                 if (
                     abs(endX - startX) < cellSize * 1e-3 &&
                     abs(endY - startY) < cellSize * 1e-3
@@ -327,12 +483,15 @@ export class FluidSurface {
                 ) {
                     endX = bx;
                     endY = by;
+                    endEndpoint = 1;
                 } else {
                     endX = ax;
                     endY = ay;
+                    endEndpoint = 0;
                 }
             }
         }
         // Loops end where they started (closing point duplicated).
+        this.outlinePointCount = pointCount;
     }
 }

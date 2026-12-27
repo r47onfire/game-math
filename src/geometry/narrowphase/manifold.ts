@@ -29,6 +29,7 @@ import { Point } from "../shape/Point";
 import { Polygon } from "../shape/Polygon";
 import { Rect, Rect_points } from "../shape/Rect";
 import { Shape, ShapeClassForType, ShapeType } from "../shape/Shape";
+import { Circle_support, Ellipse_support } from "../shape/ops/support";
 import { Shape_transform } from "../shape/ops/transform";
 import { isConvex } from "../utils";
 import { gjkIntersection } from "./gjk";
@@ -215,13 +216,23 @@ const clipSegment = (
  * reference face by max separation, clip the incident edge against its side
  * planes, keep points below the face. Face-face contact yields two points.
  */
-const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
+const collideConvexPolys = (
+    a: Vec2[],
+    b: Vec2[],
+    margin: number,
+): Manifold | null => {
     const signA = winding(a) < 0 ? 1 : -1;
     const signB = winding(b) < 0 ? 1 : -1;
     const sepA = maxSeparation(a, b, signA);
-    if (sepA.sep > 0) return null;
+    if (sepA.sep > margin) return null;
     const sepB = maxSeparation(b, a, signB);
-    if (sepB.sep > 0) return null;
+    if (sepB.sep > margin) return null;
+    if (sepA.sep > 0 || sepB.sep > 0) {
+        // Speculative (separated but within margin): SAT face separation
+        // underestimates vertex-vertex distance, so find the exact closest
+        // vertex-edge pair instead.
+        return closestPolyPair(a, b, margin);
+    }
 
     // Reference face is on the shape with the larger (least negative)
     // separation; normal must end up pointing A -> B.
@@ -264,7 +275,7 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
         const c = clipped[i]!;
         Vec2_sub_m(c.p, refP1, scratchDelta);
         const separation = Vec2_dot(scratchDelta, refNormal);
-        if (separation <= 0) {
+        if (separation <= margin) {
             points.push({
                 point: c.p,
                 separation,
@@ -278,17 +289,86 @@ const collideConvexPolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
     return points.length ? { normal, points } : null;
 };
 
-const collidePolys = (a: Vec2[], b: Vec2[]): Manifold | null => {
+/** Exact closest points between two separated convex polygons. */
+const closestPolyPair = (
+    a: Vec2[],
+    b: Vec2[],
+    margin: number,
+): Manifold | null => {
+    let bestD2 = Infinity;
+    let bestAx = 0;
+    let bestAy = 0;
+    let bestBx = 0;
+    let bestBy = 0;
+    let bestId = 0;
+    // Vertices of one against edges of the other, both ways.
+    for (let pass = 0; pass < 2; pass++) {
+        const verts = pass === 0 ? a : b;
+        const edges = pass === 0 ? b : a;
+        for (let i = 0; i < verts.length; i++) {
+            const v = verts[i]!;
+            for (let j = 0; j < edges.length; j++) {
+                const e1 = edges[j]!;
+                const e2 = edges[(j + 1) % edges.length]!;
+                const ex = e2.x - e1.x;
+                const ey = e2.y - e1.y;
+                const t = clamp(
+                    ((v.x - e1.x) * ex + (v.y - e1.y) * ey) /
+                        (ex * ex + ey * ey || 1),
+                    0,
+                    1,
+                );
+                const px = e1.x + t * ex;
+                const py = e1.y + t * ey;
+                const dx = v.x - px;
+                const dy = v.y - py;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestD2) {
+                    bestD2 = d2;
+                    if (pass === 0) {
+                        bestAx = v.x;
+                        bestAy = v.y;
+                        bestBx = px;
+                        bestBy = py;
+                        bestId = szudzikPair(i, j);
+                    } else {
+                        bestAx = px;
+                        bestAy = py;
+                        bestBx = v.x;
+                        bestBy = v.y;
+                        bestId = szudzikPair(j, i);
+                    }
+                }
+            }
+        }
+    }
+    if (bestD2 > margin * margin) return null;
+    const dist = sqrt(bestD2);
+    const normal =
+        dist > 0
+            ? new Vec2((bestBx - bestAx) / dist, (bestBy - bestAy) / dist)
+            : new Vec2(1, 0);
+    return single(normal, new Vec2(bestBx, bestBy), dist, bestId);
+};
+
+const collidePolys = (
+    a: Vec2[],
+    b: Vec2[],
+    margin: number,
+): Manifold | null => {
     // Concave polygons act like compounds of their convex pieces.
-    if (a.length >= 3 && !isConvex(a)) return collideConcave(a, b, true);
-    if (b.length >= 3 && !isConvex(b)) return collideConcave(b, a, false);
-    return collideConvexPolys(a, b);
+    if (a.length >= 3 && !isConvex(a))
+        return collideConcave(a, b, true, margin);
+    if (b.length >= 3 && !isConvex(b))
+        return collideConcave(b, a, false, margin);
+    return collideConvexPolys(a, b, margin);
 };
 
 const collideConcave = (
     concave: Vec2[],
     other: Vec2[],
     concaveIsA: boolean,
+    margin: number,
 ): Manifold | null => {
     const pieces = decomposeConvex(concave);
     const manifolds: Manifold[] = [];
@@ -299,8 +379,8 @@ const collideConcave = (
             piecePts.push(concave[piece[j]!]!);
         }
         const m = concaveIsA
-            ? collidePolys(piecePts, other)
-            : collidePolys(other, piecePts);
+            ? collidePolys(piecePts, other, margin)
+            : collidePolys(other, piecePts, margin);
         if (m) manifolds.push(m);
     }
     return mergeManifolds(manifolds);
@@ -339,7 +419,11 @@ const mergeManifolds = (manifolds: Manifold[]): Manifold | null => {
 // Ellipse is the general smooth shape; circle is its fast path.
 
 /** Circle (A) vs polygonal (B): closest point on the polygon, no transform. */
-const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
+const collideCirclePoly = (
+    c: Circle,
+    pts: Vec2[],
+    margin: number,
+): Manifold | null => {
     if (pts.length >= 3 && !isConvex(pts)) {
         const pieces = decomposeConvex(pts);
         const manifolds: Manifold[] = [];
@@ -349,7 +433,7 @@ const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
             for (let j = 0; j < piece.length; j++) {
                 piecePts.push(pts[piece[j]!]!);
             }
-            const m = collideCirclePoly(c, piecePts);
+            const m = collideCirclePoly(c, piecePts, margin);
             if (m) manifolds.push(m);
         }
         return mergeManifolds(manifolds);
@@ -381,7 +465,7 @@ const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
             ? maxSeparation(pts, [c.center], winding(pts) < 0 ? 1 : -1)
             : null;
     const inside = insideSep !== null && insideSep.sep <= 0;
-    if (!inside && dist > c.radius) return null;
+    if (!inside && dist > c.radius + margin) return null;
     Vec2_sub_m(closest, c.center, scratchDelta);
     const normal =
         dist > 0
@@ -392,7 +476,11 @@ const collideCirclePoly = (c: Circle, pts: Vec2[]): Manifold | null => {
 };
 
 /** Ellipse (A) vs polygonal (B), via unit-circle space. */
-const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
+const collideEllipsePoly = (
+    e: Ellipse,
+    pts: Vec2[],
+    margin: number,
+): Manifold | null => {
     if (pts.length >= 3 && !isConvex(pts)) {
         const pieces = decomposeConvex(pts);
         const manifolds: Manifold[] = [];
@@ -402,7 +490,7 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
             for (let j = 0; j < piece.length; j++) {
                 piecePts.push(pts[piece[j]!]!);
             }
-            const m = collideEllipsePoly(e, piecePts);
+            const m = collideEllipsePoly(e, piecePts, margin);
             if (m) manifolds.push(m);
         }
         return mergeManifolds(manifolds);
@@ -433,7 +521,7 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
         let t = (-a.x * abx - a.y * aby) / (abx * abx + aby * aby || 1);
         t = clamp(t, 0, 1);
         Vec2_addComponents_m(a, t * abx, t * aby, scratchDir);
-        const d2 = Vec2_dot(scratchDir, scratchDir);
+        const d2 = Vec2_length_squared(scratchDir);
         if (d2 < closestD2) {
             closestD2 = d2;
             closest ??= new Vec2();
@@ -450,7 +538,7 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
             ? maxSeparation(local, scratchOrigin, winding(local) < 0 ? 1 : -1)
             : null;
     const inside = insideSep !== null && insideSep.sep <= 0;
-    if (!inside && dist > 1) return null;
+    if (!inside && dist > 1 && margin <= 0) return null;
     const pointWorld = Vec2_add(Mat2_transformPoint(T, closest), e.center);
     // Normal in unit space points from circle to polygon; map it back with
     // the inverse transpose.
@@ -466,11 +554,17 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
     );
     // Inside: exit distance is boundary distance + radius, scaled from
     // unit space. Outside: signed gap along the normal.
-    const separation = inside
+    let separation = inside
         ? -(1 - insideSep!.sep) *
           (Vec2_length(Vec2_sub(pointWorld, e.center)) / (dist || 1))
         : Vec2_dot(Vec2_sub(pointWorld, surface), normal);
-    if (!inside && separation > 0) return null;
+    if (!inside && dist > 1 && separation <= 0) {
+        // Separated diagonally: gap along the normal reads <= 0, but the
+        // true gap is at least the unit-space excess scaled by the smaller
+        // radius (the mapping's smallest singular value).
+        separation = (dist - 1) * min(e.radiusX, e.radiusY);
+    }
+    if (!inside && separation > margin) return null;
     return single(normal, pointWorld, separation, szudzikPair(0, closestEdge));
 };
 
@@ -478,12 +572,13 @@ const collideEllipsePoly = (e: Ellipse, pts: Vec2[]): Manifold | null => {
 const collideEllipses = (
     a: Ellipse | Circle,
     b: Ellipse | Circle,
+    margin: number,
 ): Manifold | null => {
     if (a.type === ShapeType.CIRCLE && b.type === ShapeType.CIRCLE) {
         const delta = Vec2_sub(b.center, a.center);
         const dist = Vec2_length(delta);
         const separation = dist - a.radius - b.radius;
-        if (separation > 0) return null;
+        if (separation > margin) return null;
         const normal =
             dist > 0 ? Vec2_scale_sv(delta, 1 / dist) : new Vec2(1, 0);
         const point = Vec2_add(
@@ -494,7 +589,60 @@ const collideEllipses = (
     }
     // General case: GJK/EPA displacement (single point, smooth shapes).
     const displacement = gjkIntersection(a, b);
-    if (!displacement) return null;
+    if (!displacement) {
+        if (margin <= 0) return null;
+        // Speculative: iterate support points toward each other (damped
+        // fixed point on the closest-point direction). Exact on axes,
+        // converges quickly for smooth convex shapes.
+        let dirX = b.center.x - a.center.x;
+        let dirY = b.center.y - a.center.y;
+        const centerDist = sqrt(dirX * dirX + dirY * dirY) || 1;
+        dirX /= centerDist;
+        dirY /= centerDist;
+        const dir = new Vec2(dirX, dirY);
+        const negDir = new Vec2(-dirX, -dirY);
+        let pa = a.center;
+        let pb = b.center;
+        let dist = Infinity;
+        for (let iter = 0; iter < 24; iter++) {
+            dir.x = dirX;
+            dir.y = dirY;
+            negDir.x = -dirX;
+            negDir.y = -dirY;
+            pa =
+                a.type === ShapeType.CIRCLE
+                    ? Circle_support(a, dir)
+                    : Ellipse_support(a, dir);
+            pb =
+                b.type === ShapeType.CIRCLE
+                    ? Circle_support(b, negDir)
+                    : Ellipse_support(b, negDir);
+            const dx = pb.x - pa.x;
+            const dy = pb.y - pa.y;
+            dist = sqrt(dx * dx + dy * dy);
+            if (dist < 1e-12) break;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            if (nx * dirX + ny * dirY > 0.999999) break;
+            // Damped update: average old and new direction.
+            let mx = dirX + nx;
+            let my = dirY + ny;
+            const ml = sqrt(mx * mx + my * my) || 1;
+            dirX = mx / ml;
+            dirY = my / ml;
+        }
+        if (dist > margin) return null;
+        const normal =
+            dist > 0
+                ? new Vec2((pb.x - pa.x) / dist, (pb.y - pa.y) / dist)
+                : new Vec2(1, 0);
+        return single(
+            normal,
+            new Vec2((pa.x + pb.x) / 2, (pa.y + pb.y) / 2),
+            dist,
+            0,
+        );
+    }
     const depth = Vec2_length(displacement);
     // gjkIntersection gives the displacement that separates A from B, so
     // the A -> B normal is its negation.
@@ -509,14 +657,15 @@ const collideCompound = (
     compound: CompoundShape,
     other: Shape,
     compoundIsA: boolean,
+    margin: number,
 ): Manifold | null => {
     const manifolds: Manifold[] = [];
     let temp: Shape | undefined;
     for (let i = 0; i < compound.parts.length; i++) {
         temp = Shape_transform(compound.parts[i]!, compound.transform, temp);
         const m = compoundIsA
-            ? collideToManifold(temp, other)
-            : collideToManifold(other, temp);
+            ? collideToManifold(temp, other, margin)
+            : collideToManifold(other, temp, margin);
         if (m) {
             // Namespace point ids by part so warm-start matching is stable.
             // Clone points: to prevent aliasing
@@ -536,6 +685,7 @@ const collideCompound = (
 type ManifoldFn<A extends Shape, B extends Shape> = (
     a: A,
     b: B,
+    margin: number,
 ) => Manifold | null;
 
 type ManifoldDispatchTable = {
@@ -547,22 +697,25 @@ type ManifoldDispatchTable = {
     };
 };
 
-const polyPoly: ManifoldFn<Shape, Shape> = (a, b) =>
-    collidePolys(polyPts(a)!, polyPts(b)!);
-const circlePoly: ManifoldFn<Circle, Shape> = (a, b) =>
-    collideCirclePoly(a, polyPts(b)!);
-const polyCircle: ManifoldFn<Shape, Circle> = (a, b) =>
-    flip(collideCirclePoly(b, polyPts(a)!));
-const ellipsePoly: ManifoldFn<Ellipse, Shape> = (a, b) =>
-    collideEllipsePoly(a, polyPts(b)!);
-const polyEllipse: ManifoldFn<Shape, Ellipse> = (a, b) =>
-    flip(collideEllipsePoly(b, polyPts(a)!));
-const smoothSmooth: ManifoldFn<Ellipse | Circle, Ellipse | Circle> = (a, b) =>
-    collideEllipses(a, b);
-const compoundAny: ManifoldFn<Shape, Shape> = (a, b) =>
-    collideCompound(a as CompoundShape, b, true);
-const anyCompound: ManifoldFn<Shape, Shape> = (a, b) =>
-    collideCompound(b as CompoundShape, a, false);
+const polyPoly: ManifoldFn<Shape, Shape> = (a, b, margin) =>
+    collidePolys(polyPts(a)!, polyPts(b)!, margin);
+const circlePoly: ManifoldFn<Circle, Shape> = (a, b, margin) =>
+    collideCirclePoly(a, polyPts(b)!, margin);
+const polyCircle: ManifoldFn<Shape, Circle> = (a, b, margin) =>
+    flip(collideCirclePoly(b, polyPts(a)!, margin));
+const ellipsePoly: ManifoldFn<Ellipse, Shape> = (a, b, margin) =>
+    collideEllipsePoly(a, polyPts(b)!, margin);
+const polyEllipse: ManifoldFn<Shape, Ellipse> = (a, b, margin) =>
+    flip(collideEllipsePoly(b, polyPts(a)!, margin));
+const smoothSmooth: ManifoldFn<Ellipse | Circle, Ellipse | Circle> = (
+    a,
+    b,
+    margin,
+) => collideEllipses(a, b, margin);
+const compoundAny: ManifoldFn<Shape, Shape> = (a, b, margin) =>
+    collideCompound(a as CompoundShape, b, true, margin);
+const anyCompound: ManifoldFn<Shape, Shape> = (a, b, margin) =>
+    collideCompound(b as CompoundShape, a, false, margin);
 
 const manifoldDispatchTable: ManifoldDispatchTable = {
     [ShapeType.CIRCLE]: {
@@ -635,9 +788,23 @@ const manifoldDispatchTable: ManifoldDispatchTable = {
  * aren't touching. Supports every shape type: polygonal
  * (Polygon/Rect/Line/Point, concave included via triangulation), smooth
  * (Ellipse/Circle), and Compound.
+ *
+ * With `margin > 0`, separated shapes whose gap is within the margin also
+ * return a manifold, with positive separation: speculative collision, for
+ * proximity forces (adhesion, electrostatic attraction) that need the normal
+ * and gap before contact. The default is 0 margin, so no speculative
+ * collisions.
  */
-export const collideToManifold = (a: Shape, b: Shape): Manifold | null => {
-    return manifoldDispatchTable[a.type][b.type](a as never, b as never);
+export const collideToManifold = (
+    a: Shape,
+    b: Shape,
+    margin = 0,
+): Manifold | null => {
+    return manifoldDispatchTable[a.type][b.type](
+        a as never,
+        b as never,
+        margin,
+    );
 };
 
 /**

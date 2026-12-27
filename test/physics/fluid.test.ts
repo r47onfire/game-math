@@ -2,11 +2,23 @@ import { expect, test } from "bun:test";
 import { BVHTree } from "../../src/geometry/broadphase";
 import { Rect } from "../../src/geometry/shape";
 import { Vec2 } from "../../src/linearAlgebra";
-import { Body, Fluid, RevoluteJoint, World } from "../../src/physics";
+import {
+    Body,
+    Fluid,
+    FluidSurface,
+    RevoluteJoint,
+    World,
+} from "../../src/physics";
 
 const dt = 1 / 50;
 const makeWorld = () =>
     new World<unknown>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+    });
+const makeWorld0 = () =>
+    new World<unknown>({
+        gravity: new Vec2(0, 0),
         dynamicBroadphase: new BVHTree(),
         staticBroadphase: new BVHTree(),
     });
@@ -347,4 +359,114 @@ test("two attribute channels mix at independent rates", () => {
     }
     expect(ch0).toBeLessThan(0.5); // channel 0 homogenized toward mean
     expect(ch1).toBe(1); // channel 1 never mixed
+});
+
+test("surface vertices carry attribute values across a dye gradient", () => {
+    const fluid = new Fluid({ attributeCount: 1 });
+    for (let y = 0; y <= 100; y += 10) {
+        for (let x = 0; x <= 200; x += 10) {
+            fluid.addParticle(x, y, 0, x / 200);
+        }
+    }
+    const surface = new FluidSurface().build(fluid);
+    expect(surface.attributeChannels).toBe(1);
+    expect(surface.triangleCount).toBeGreaterThan(0);
+    expect(surface.triangleAttributes.length).toBeGreaterThanOrEqual(
+        surface.triangleCount * 3,
+    );
+    expect(surface.outlinePointCount).toBeGreaterThan(0);
+    expect(surface.outlineAttributes.length).toBeGreaterThanOrEqual(
+        surface.outlinePointCount,
+    );
+    let leftSum = 0,
+        leftCount = 0,
+        rightSum = 0,
+        rightCount = 0;
+    for (let v = 0; v < surface.triangleCount * 3; v++) {
+        const x = surface.triangles[v * 2]!;
+        const attr = surface.triangleAttributes[v]!;
+        if (x < 50) {
+            leftSum += attr;
+            leftCount++;
+        } else if (x > 150) {
+            rightSum += attr;
+            rightCount++;
+        }
+    }
+    expect(leftCount).toBeGreaterThan(0);
+    expect(rightCount).toBeGreaterThan(0);
+    expect(leftSum / leftCount).toBeLessThan(0.25);
+    expect(rightSum / rightCount).toBeGreaterThan(0.75);
+});
+
+test("adhesion pulls a near-surface particle toward the wall", () => {
+    const run = (adhesion: number) => {
+        const world = makeWorld0();
+        world.addBody(
+            new Body(new Rect(new Vec2(0, -200), new Vec2(40, 400)), {
+                pos: new Vec2(200, 0), // wall face at x=200
+                isStatic: true,
+            }),
+        );
+        const fluid = world.addPlugin(new Fluid());
+        fluid.types[0]!.adhesion = adhesion;
+        const i = fluid.addParticle(188, 0); // gap 7 < reach 10
+        step(world, 0.5);
+        return fluid.posX[i]!;
+    };
+    expect(run(5000)).toBeGreaterThan(191);
+    expect(run(0)).toBeCloseTo(188);
+});
+
+test("wet friction slows a particle sliding along a floor", () => {
+    const run = (wetFriction: number) => {
+        const world = makeWorld0();
+        world.addBody(
+            new Body(new Rect(new Vec2(-200, 0), new Vec2(400, 40)), {
+                pos: new Vec2(0, 400), // floor top at y=400
+                isStatic: true,
+            }),
+        );
+        const fluid = world.addPlugin(new Fluid());
+        fluid.types[0]!.wetFriction = wetFriction;
+        const i = fluid.addParticle(0, 396);
+        fluid.velX[i] = 200;
+        step(world, 0.2);
+        return fluid.velX[i]!;
+    };
+    expect(run(1)).toBeLessThan(50);
+    expect(run(0)).toBeGreaterThan(150);
+});
+
+test("negative cohesion does not NaN", () => {
+    const world = makeWorld0();
+    const fluid = world.addPlugin(new Fluid());
+    fluid.types[0]!.cohesion = -100;
+    fluid.fillRect(0, 0, 60, 60, 12);
+    step(world, 0.5);
+    for (let i = 0; i < fluid.count; i++) {
+        expect(Number.isFinite(fluid.posX[i])).toBe(true);
+        expect(Number.isFinite(fluid.posY[i])).toBe(true);
+    }
+});
+
+test("removing a body in liquid fires fluidexit and prunes state", () => {
+    const world = makeWorld();
+    container(world);
+    const fluid = world.addPlugin(new Fluid());
+    fluid.fillRect(50, 250, 300, 140, 12);
+    const body = world.addBody(
+        new Body(new Rect(new Vec2(-40, -40), new Vec2(80)), {
+            pos: new Vec2(200, 320),
+            density: 0.001,
+        }),
+    );
+    let exits = 0;
+    world.on("fluidexit", () => exits++);
+    step(world, 0.5);
+    expect(fluid.bodyState(body)?.inLiquid).toBe(true);
+    world.removeBody(body);
+    step(world, 0.1);
+    expect(exits).toBe(1);
+    expect(fluid.bodyState(body)).toBeUndefined();
 });

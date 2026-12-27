@@ -19,6 +19,7 @@
         "sdist",
         "Stanko",
         "szudzik",
-        "unszudzik"
+        "unszudzik",
+        "Verlet"
     ]
 }

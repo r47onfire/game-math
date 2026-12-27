@@ -1,9 +1,10 @@
-import { floor, max, min, sqrt } from "lib0/math";
+import { abs, floor, max, min, sqrt } from "lib0/math";
 import { cos, sin } from "../../common";
 import { collideToManifold } from "../../geometry/narrowphase";
 import { Circle } from "../../geometry/shape";
 import { szudzikPairSigned } from "../../hash";
 import { Vec2 } from "../../linearAlgebra";
+import { clamp } from "../../misc";
 import { Body } from "../Body";
 import { World, WorldPlugin } from "../World";
 
@@ -236,7 +237,9 @@ export class Fluid<T> implements WorldPlugin<T> {
                         ? (2 * ta.viscosityQuadratic * tb.viscosityQuadratic) /
                           (ta.viscosityQuadratic + tb.viscosityQuadratic)
                         : 0;
-                this.#pairCohesion[i] = sqrt(ta.cohesion * tb.cohesion);
+                this.#pairCohesion[i] = sqrt(
+                    max(0, ta.cohesion) * max(0, tb.cohesion),
+                );
                 for (let c = 0; c < this.attributes.length; c++) {
                     this.#pairMixing[i * this.attributes.length + c] = min(
                         ta.mixing[c] ?? 0,
@@ -792,8 +795,8 @@ export class Fluid<T> implements WorldPlugin<T> {
                 type.springStiffness > 0 ? min(1, type.springStiffness) : 0;
             if (stiffness === 0) continue;
             let targetRest = rest;
-            const plasticity = Math.max(0, min(1, type.plasticity || 0));
-            if (plasticity > 0 && Math.abs(stretch) > type.yieldRatio) {
+            const plasticity = clamp(type.plasticity || 0, 0, 1);
+            if (plasticity > 0 && abs(stretch) > type.yieldRatio) {
                 targetRest = rest + (dist - rest) * plasticity;
                 this.#springRest[sIdx] = targetRest;
             }
@@ -807,6 +810,14 @@ export class Fluid<T> implements WorldPlugin<T> {
 
     #coupleBodies(world: World<T>, dt: number) {
         const bodies = world.bodies;
+        // Prune states of bodies removed from the world, ending their
+        // fluidenter with a fluidexit so the pair stays balanced.
+        this.#bodyStates.forEach((state, body) => {
+            if (!bodies.includes(body)) {
+                if (state.inLiquid) world.emit("fluidexit", [body, this]);
+                this.#bodyStates.delete(body);
+            }
+        });
         const shape = this.#particleShape;
         shape.radius = this.radius * 0.25;
         // Reset per-body state; enter/leave diffed after the pass.
@@ -847,19 +858,32 @@ export class Fluid<T> implements WorldPlugin<T> {
                 }
                 shape.center.x = px;
                 shape.center.y = py;
-                const manifold = collideToManifold(shape, body.worldShape);
+                // Speculative margin when adhesion is on, so separated
+                // particles near a surface report their gap and normal.
+                const adhesionReach = type.adhesion > 0 ? this.radius * 0.5 : 0;
+                const manifold = collideToManifold(
+                    shape,
+                    body.worldShape,
+                    adhesionReach,
+                );
                 if (!manifold || manifold.points.length === 0) continue;
                 const point = manifold.points[0]!;
                 const state = this.#bodyStates.get(body)!;
                 if (point.separation >= 0) {
                     // Adhesion: pull the particle toward the surface
                     // (normal points particle -> body) so liquid wets and
-                    // climbs instead of beading off.
-                    if (
-                        type.adhesion > 0 &&
-                        point.separation < this.radius * 0.5
-                    ) {
-                        const pull = type.adhesion * dt * dt;
+                    // climbs instead of beading off. Falloff to zero at
+                    // the reach limit, capped at the gap so the pull can
+                    // bring it to touching but never overshoot into the
+                    // body and oscillate.
+                    if (adhesionReach > 0) {
+                        const pull = min(
+                            type.adhesion *
+                                dt *
+                                dt *
+                                (1 - point.separation / adhesionReach),
+                            point.separation,
+                        );
                         this.posX[i]! += point.normal.x * pull;
                         this.posY[i]! += point.normal.y * pull;
                         state.particleCount++;
@@ -870,7 +894,8 @@ export class Fluid<T> implements WorldPlugin<T> {
                 const push = -point.separation;
                 this.posX[i]! -= point.normal.x * push;
                 this.posY[i]! -= point.normal.y * push;
-                if (type.wetFriction > 0) {
+                const wetFriction = clamp(type.wetFriction, 0, 1);
+                if (wetFriction > 0) {
                     // Damp tangential particle velocity relative to the
                     // surface point velocity; reaction goes to the body.
                     const tx = -point.normal.y;
@@ -881,9 +906,11 @@ export class Fluid<T> implements WorldPlugin<T> {
                     const svy = body.vel.y + body.omega * rx;
                     const vt =
                         (this.velX[i]! - svx) * tx + (this.velY[i]! - svy) * ty;
-                    const dv = -vt * min(1, type.wetFriction);
-                    this.velX[i]! += tx * dv;
-                    this.velY[i]! += ty * dv;
+                    const dv = -vt * wetFriction;
+                    // we're kind of using Verlet here so tweak the position so
+                    // the recomputed velocity includes dv
+                    this.#prevX[i]! -= tx * dv * dt;
+                    this.#prevY[i]! -= ty * dv * dt;
                     if (!body.isStatic) {
                         const magnitude = -dv * type.particleMass;
                         this.#impulse.x = tx * magnitude;
@@ -909,7 +936,7 @@ export class Fluid<T> implements WorldPlugin<T> {
         }
         // Submerged estimate + enter/leave events. Particle area uses the
         // spawn-spacing scale (radius*0.6)^2; it is an estimate, not exact.
-        const particleArea = this.radius * 0.6 * (this.radius * 0.6);
+        const particleArea = (this.radius * 0.6) ** 2;
         for (let b = 0; b < bodies.length; b++) {
             const body = bodies[b]!;
             const state = this.#bodyStates.get(body)!;
