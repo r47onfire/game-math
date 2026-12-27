@@ -1,4 +1,4 @@
-import { abs, max } from "lib0/math";
+import { max, min } from "lib0/math";
 import { cos, sin } from "../../common";
 import {
     solveLinearSmall,
@@ -49,16 +49,14 @@ export interface JointOptions<T> {
  * active at the limit and its accumulated impulse is clamped one-sided, so it
  * can push but not pull; a rope likewise; a motor is a row whose bias is the
  * target speed and whose impulse is clamped symmetrically by its max
- * force/torque. Soft constraints (springs) add gamma, a compliance term that
- * turns the rigid row into a spring-damper.
+ * force/torque. Soft constraints give the row a stiffness in hertz and a
+ * damping ratio (see ConstraintRow.hertz).
  *
- * Rows are solved sequentially (projected Gauss-Seidel / sequential impulses),
- * warm-started from last step's accumulated impulse. Rows that converge too
- * slowly sequentially -- point coincidence with a long lever arm, where the x
- * and y rows fight through the angular terms -- are solved as a coupled group,
- * with the small matrix K = J M^-1 J^T inverted directly. The position solver
- * (pSolve) is the same machinery with the position error C in place of Cdot:
- * lambda = -(J M^-1 J^T)^-1 C, applied to positions instead of velocities.
+ * Rows are solved sequentially (projected Gauss-Seidel / sequential impulses)
+ * once per substep, warm-started from last step's accumulated impulse. Rows
+ * that converge too slowly sequentially -- point coincidence with a long lever
+ * arm, where the x and y rows fight through the angular terms -- are solved as
+ * a coupled group, with the small matrix K = J M^-1 J^T inverted directly.
  *
  * One scalar constraint row. J is (ax, ay, aAngular, bx, by, bAngular).
  */
@@ -74,7 +72,19 @@ export class ConstraintRow {
     extra: Vec2[] = [];
     extraAngular: number[] = [];
     bias = 0;
-    gamma = 0;
+    /**
+     * Soft-constraint stiffness (Box2D v3 style): the row is a spring-damper
+     * with this frequency/damping, solved in substeps. 0 hertz is a rigid row
+     * (motors). Rigid joints default to 60Hz, damping ratio 2: stiff enough
+     * that anchor error is sub-pixel under load, soft enough to stay stable at
+     * 4 substeps.
+     */
+    hertz = 60;
+    dampingRatio = 2;
+    /** Soft coefficients derived in prepare from hertz/dampingRatio/substep. */
+    massCoeff = 1;
+    impulseCoeff = 0;
+    biasCoeff = 0;
     /** Clamp range for the accumulated impulse. */
     minImpulse = -Infinity;
     maxImpulse = Infinity;
@@ -110,6 +120,7 @@ export class Motor {
 
     constructor(define: (row: ConstraintRow) => void) {
         this.row = new ConstraintRow();
+        this.row.hertz = 0; // motors are rigid velocity rows
         this.prepare = define;
     }
 }
@@ -156,9 +167,8 @@ export abstract class Joint<T> {
     }
 
     /**
-     * Refresh row Jacobians, biases, activation, and position errors from
-     * current body state. Called in prepare and before each position
-     * iteration.
+     * Refresh row Jacobians, activation, and position errors from current body
+     * state. Called in prepare, once per substep.
      */
     protected abstract j(dt: number): void;
 
@@ -195,42 +205,78 @@ export abstract class Joint<T> {
         return (this.#motor ??= new Motor(define));
     }
 
-    prepare(dt: number) {
+    prepare(dt: number, impulseScale = 1) {
         this.j(dt);
         const motor = this.#motor;
         if (motor) {
             motor.prepare(motor.row);
-            motor.row.bias = -motor.value;
-            motor.row.minImpulse = -motor.maxImpulse;
-            motor.row.maxImpulse = motor.maxImpulse;
-            motor.row.error = 0;
-            motor.row.active = motor.enabled;
-            motor.row.mass = this.#effectiveMass(motor.row);
-            if (motor.row.active) {
-                this.#applyRowImpulse(motor.row, motor.row.impulse);
+            const row = motor.row;
+            row.bias = -motor.value;
+            row.minImpulse = -motor.maxImpulse * impulseScale;
+            row.maxImpulse = motor.maxImpulse * impulseScale;
+            row.error = 0;
+            row.active = motor.enabled;
+            row.mass = this.#effectiveMass(row);
+            if (row.active) {
+                this.#applyRowImpulse(row, row.impulse);
             } else {
-                motor.row.impulse = 0;
+                row.impulse = 0;
             }
         }
         for (let i = 0; i < this.rows.length; i++) {
             const row = this.rows[i]!;
             row.mass = this.#effectiveMass(row);
+            if (row.hertz > 0 && dt > 0) {
+                // Soft coefficients (Catto's formulation): with
+                // omega = 2*pi*hertz, a1 = 2*zeta + h*omega,
+                // a2 = h*omega*a1, a3 = 1/(1+a2):
+                //   bias = (omega/a1) * error   (velocity bias)
+                //   deltaImpulse = -mass*(a2*a3)*(Cdot + bias) - a3*impulse
+                const omega = 2 * Math.PI * row.hertz;
+                const a1 = 2 * row.dampingRatio + dt * omega;
+                const a2 = dt * omega * a1;
+                const a3 = 1 / (1 + a2);
+                row.biasCoeff = omega / a1;
+                row.massCoeff = a2 * a3;
+                row.impulseCoeff = a3;
+                // One-sided rows (limits, ropes) only bias back from
+                // violation; biasing toward the limit from inside would
+                // push the joint off it and then deactivate.
+                const violating =
+                    row.minImpulse === 0
+                        ? min(row.error, 0)
+                        : row.maxImpulse === 0
+                          ? max(row.error, 0)
+                          : row.error;
+                row.bias = row.biasCoeff * violating;
+            } else {
+                row.biasCoeff = 0;
+                row.massCoeff = 1;
+                row.impulseCoeff = 0;
+            }
             if (!row.active) {
                 row.impulse = 0;
                 continue;
             }
-            this.#applyRowImpulse(row, row.impulse);
+            // Warm start every substep: reapplying last substep's impulse
+            // cancels this substep's gravity. One-sided rows don't: a
+            // stopping impulse would reverse the joint off its limit.
+            if (row.minImpulse !== 0 && row.maxImpulse !== 0) {
+                this.#applyRowImpulse(row, row.impulse);
+            } else {
+                row.impulse = 0;
+            }
         }
     }
 
-    vSolve() {
+    solve() {
         if (this.#motor) {
             this.#solveRow(this.#motor.row);
         }
         for (let i = 0; i < this.rows.length; i++) {
             const row = this.rows[i]!;
             if (row.group !== 0) {
-                i = this.#solveGroup(i, false) - 1;
+                i = this.#solveGroup(i) - 1;
                 continue;
             }
             this.#solveRow(row);
@@ -245,7 +291,18 @@ export abstract class Joint<T> {
             Vec2_dot(row.b, this.bodyB.vel) +
             row.bAngular * this.bodyB.omega +
             this.#extraDot(row, false);
-        let lambda = -row.mass * (cDot + row.bias + row.gamma * row.impulse);
+        let lambda =
+            -row.mass * row.massCoeff * (cDot + row.bias) -
+            row.impulseCoeff * row.impulse;
+        // One-sided rows (limits, ropes) stop motion into the constraint
+        // but must not reverse it: bias velocity returning from violation
+        // would otherwise bounce the joint off its limit, where the row
+        // deactivates and it drifts away.
+        if (row.maxImpulse === 0 && cDot >= 0) {
+            lambda = Math.max(lambda, -row.mass * cDot);
+        } else if (row.minImpulse === 0 && cDot <= 0) {
+            lambda = Math.min(lambda, -row.mass * cDot);
+        }
         const oldImpulse = row.impulse;
         row.impulse = Math.max(
             row.minImpulse,
@@ -255,53 +312,13 @@ export abstract class Joint<T> {
         this.#applyRowImpulse(row, lambda);
     }
 
-    pSolve(): number {
-        this.j(0);
-        let maxError = 0;
-        for (let i = 0; i < this.rows.length; i++) {
-            const row = this.rows[i]!;
-            if (row.group !== 0) {
-                const end = this.#solveGroup(i, true);
-                for (let j = i; j < end; j++) {
-                    const error = abs(this.rows[j]!.error);
-                    if (error > maxError) maxError = error;
-                }
-                i = end - 1;
-                continue;
-            }
-            if (!row.active) continue;
-            maxError = max(maxError, abs(row.error));
-            let lambda = -this.#effectiveMass(row) * row.error;
-            // One-sided rows only push in their allowed direction.
-            if (row.minImpulse === 0 && lambda < 0) lambda = 0;
-            if (row.maxImpulse === 0 && lambda > 0) lambda = 0;
-            if (lambda === 0) continue;
-            const a = this.bodyA;
-            const b = this.bodyB;
-            Vec2_addScaled_m(a.pos, row.a, lambda * a.invMass, a.pos);
-            a.theta += lambda * row.aAngular * a.invInertia;
-            Vec2_addScaled_m(b.pos, row.b, lambda * b.invMass, b.pos);
-            b.theta += lambda * row.bAngular * b.invInertia;
-            for (let e = 0; e < this.extraBodies.length; e++) {
-                const body = this.extraBodies[e]!;
-                Vec2_addScaled_m(
-                    body.pos,
-                    row.extra[e]!,
-                    lambda * body.invMass,
-                    body.pos,
-                );
-                body.theta += lambda * row.extraAngular[e]! * body.invInertia;
-            }
-        }
-        return maxError;
-    }
-
     /**
-     * Coupled solve for grouped rows: lambda = -K^-1 (J v + bias) for velocity,
-     * -K^-1 error for position, K = J M^-1 J^T. Groups are at most 3 rows.
-     * Returns max position error for the position pass.
+     * Coupled solve for grouped rows: delta = massCoeff * -K^-1 (J v + bias)
+     *
+     * - ImpulseCoeff * impulse, K = J M^-1 J^T. Groups are at most 3 rows.
+     *   Returns the index past the group.
      */
-    #solveGroup(start: number, position: boolean): number {
+    #solveGroup(start: number): number {
         const rows = this.rows;
         const group = rows[start]!.group;
         let end = start;
@@ -328,15 +345,13 @@ export abstract class Joint<T> {
         const rhs = this.#rhs;
         for (let i = 0; i < n; i++) {
             const ri = this.#groupRows[i]!;
-            rhs[i] = position
-                ? -ri.error
-                : -(
-                      Vec2_dot(ri.a, a.vel) +
-                      ri.aAngular * a.omega +
-                      Vec2_dot(ri.b, b.vel) +
-                      ri.bAngular * b.omega +
-                      ri.bias
-                  );
+            rhs[i] = -(
+                Vec2_dot(ri.a, a.vel) +
+                ri.aAngular * a.omega +
+                Vec2_dot(ri.b, b.vel) +
+                ri.bAngular * b.omega +
+                ri.bias
+            );
             for (let j = 0; j < n; j++) {
                 const rj = this.#groupRows[j]!;
                 k[i * n + j] =
@@ -349,17 +364,12 @@ export abstract class Joint<T> {
         if (!solveLinearSmall(k, n, rhs, this.#lambda)) return end;
         for (let i = 0; i < n; i++) {
             const row = this.#groupRows[i]!;
-            const lambda = this.#lambda[i]!;
+            const lambda =
+                row.massCoeff * this.#lambda[i]! -
+                row.impulseCoeff * row.impulse;
             if (lambda === 0) continue;
-            if (position) {
-                Vec2_addScaled_m(a.pos, row.a, lambda * a.invMass, a.pos);
-                a.theta += lambda * row.aAngular * a.invInertia;
-                Vec2_addScaled_m(b.pos, row.b, lambda * b.invMass, b.pos);
-                b.theta += lambda * row.bAngular * b.invInertia;
-            } else {
-                row.impulse += lambda;
-                this.#applyRowImpulse(row, lambda);
-            }
+            row.impulse += lambda;
+            this.#applyRowImpulse(row, lambda);
         }
         return end;
     }
@@ -383,7 +393,7 @@ export abstract class Joint<T> {
             a.invInertia * row.aAngular * row.aAngular +
             b.invMass * Vec2_dot(row.b, row.b) +
             b.invInertia * row.bAngular * row.bAngular +
-            row.gamma;
+            0;
         for (let e = 0; e < this.extraBodies.length; e++) {
             const body = this.extraBodies[e]!;
             invMass +=

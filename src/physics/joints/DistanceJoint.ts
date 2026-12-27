@@ -52,7 +52,7 @@ export class DistanceJoint<T> extends Joint<T> {
         );
     }
 
-    protected j(dt: number) {
+    protected j() {
         const a = this.bodyA;
         const b = this.bodyB;
         const row = this.rows[0]!;
@@ -73,29 +73,14 @@ export class DistanceJoint<T> extends Joint<T> {
             this.#pB.y - b.pos.y,
             dist - this.length,
         );
-        if (this.frequency > 0 && dt > 0) {
-            // Soft constraint (Box2D spring-damper via gamma/bias); the
-            // position solver is skipped for springs.
-            const omega = 2 * Math.PI * this.frequency;
-            const rnA = row.aAngular;
-            const rnB = row.bAngular;
-            const invMass =
-                a.invMass +
-                b.invMass +
-                a.invInertia * rnA * rnA +
-                b.invInertia * rnB * rnB;
-            const mass = invMass > 0 ? 1 / invMass : 0;
-            const d = 2 * mass * this.dampingRatio * omega;
-            const k = mass * omega * omega;
-            row.gamma = 1 / (dt * (d + dt * k));
-            row.bias = row.error * dt * k * row.gamma;
-            row.active = true;
-        } else if (this.frequency > 0) {
-            row.active = false; // position pass: springs don't correct
+        if (this.frequency > 0) {
+            // Spring: soft row at the requested frequency.
+            row.hertz = this.frequency;
+            row.dampingRatio = this.dampingRatio;
         } else {
-            row.gamma = 0;
-            row.bias = 0;
-            row.active = true;
+            row.hertz = 60;
+            row.dampingRatio = 2;
         }
+        row.active = true;
     }
 }

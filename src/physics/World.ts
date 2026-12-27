@@ -2,11 +2,7 @@ import { max, min, sqrt } from "lib0/math";
 import { cos, sin } from "../common";
 import { EventDispatcher } from "../events";
 import { BroadphaseAlgorithm } from "../geometry/broadphase";
-import {
-    cached_collideToManifold,
-    collideToManifold,
-    Manifold,
-} from "../geometry/narrowphase";
+import { cached_collideToManifold, Manifold } from "../geometry/narrowphase";
 import { Rect, Shape_bbox, Shape_transform } from "../geometry/shape";
 import { szudzikPair } from "../hash";
 import {
@@ -45,16 +41,29 @@ export interface WorldOptions<T> {
      * collides.
      */
     shouldCollide?: (a: Body<T>, b: Body<T>) => boolean;
-    /** @default 8 */
-    velSteps?: number;
-    /** @default 3 */
-    posSteps?: number;
     /**
-     * Fraction of penetration corrected per position iteration.
+     * Solver substeps per step (Box2D v3 style): constraints are soft
+     * spring-dampers solved once per substep, positions integrated per substep.
+     * More substeps = stiffer, stabler stacks and joints.
      *
-     * @default 0.2
+     * @default 8
      */
-    beta?: number;
+    substeps?: number;
+    /**
+     * Contact stiffness in hertz. Box2D v3 defaults to 30 in meter units; 45
+     * suits this library's pixel scale (30 was unstable in stacks). Higher is
+     * stiffer but needs more substeps to stay stable.
+     *
+     * @default 45
+     */
+    contactHertz?: number;
+    /**
+     * Contact damping ratio (Box2D v3 default 10, heavily overdamped so the
+     * bias does not bounce).
+     *
+     * @default 10
+     */
+    contactDampingRatio?: number;
     /**
      * Penetration allowed before correction kicks in.
      *
@@ -112,6 +121,8 @@ interface ContactPoint {
     id: number;
     normalImpulse: number;
     tangentImpulse: number;
+    warmNormal: number;
+    warmTangent: number;
     normalMass: number;
     tangentMass: number;
     velocityBias: number;
@@ -133,18 +144,26 @@ interface Contact<T> {
     key: number;
     /** Cached manifold the points came from; impulses written back to it. */
     manifold: Manifold;
+    // Body positions at last prepare, for updating point separation by
+    // relative displacement between substeps.
+    prevAx: number;
+    prevAy: number;
+    prevBx: number;
+    prevBy: number;
 }
 
 const Body_getBbox = (body: Body<any>) => body.bbox;
 const Body_getVersion = (body: Body<any>) => body.version;
 
 /**
- * Box2D-style world: semi-implicit Euler integration, sequential-impulse
- * velocity solver with warm starting, split positional correction.
+ * Box2D v3-style world: semi-implicit Euler, soft constraints solved in
+ * substeps with warm starting. No separate position solver: penetration enters
+ * the velocity solve as a bias velocity derived from the contact stiffness, and
+ * positions integrate per substep.
  *
- * Step order (Box2D's): integrate forces -> broadphase + manifolds -> solve
- * velocity constraints (contacts, iterated) -> integrate positions -> solve
- * position constraints (push out penetration, iterated).
+ * Step order: integrate forces -> broadphase + manifolds -> plugins -> per
+ * substep: prepare constraints, solve velocity constraints, integrate
+ * positions.
  */
 export class World<T> extends EventDispatcher<WorldEvents<T>> {
     gravity: Vec2;
@@ -156,9 +175,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
      * collides.
      */
     shouldCollide?: (a: Body<T>, b: Body<T>) => boolean;
-    velSteps: number;
-    posSteps: number;
-    beta: number;
+    substeps: number;
+    contactHertz: number;
+    contactDampingRatio: number;
     slop: number;
     speculativeMargin: number;
 
@@ -190,6 +209,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     #scratchTransform = new Mat23();
     #scratchRect = new Rect(new Vec2(), new Vec2());
     #stepDt = 0;
+    // Contact soft coefficients for the current substep length.
+    #contactMassCoeff = 1;
+    #contactImpulseCoeff = 0;
+    #contactBiasCoeff = 0;
     #queryOut: Body<T>[] | undefined;
     #queryCb = (body: Body<T>) => {
         this.#queryOut!.push(body);
@@ -202,9 +225,9 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.dynamicBroadphase = options.dynamicBroadphase;
         this.staticBroadphase = options.staticBroadphase;
         this.shouldCollide = options.shouldCollide;
-        this.velSteps = options.velSteps ?? 8;
-        this.posSteps = options.posSteps ?? 3;
-        this.beta = options.beta ?? 0.2;
+        this.substeps = options.substeps ?? 8;
+        this.contactHertz = options.contactHertz ?? 45;
+        this.contactDampingRatio = options.contactDampingRatio ?? 10;
         this.slop = options.slop ?? 0.5;
         this.speculativeMargin = options.speculativeMargin ?? 1;
     }
@@ -424,32 +447,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     #stepInner(dt: number) {
         const bodies = this.#bodies;
 
-        // Integrate forces (semi-implicit Euler: velocity first).
         for (let i = 0; i < bodies.length; i++) {
-            const body = bodies[i]!;
-            if (!body.isStatic) {
-                Vec2_addScaled_m(
-                    body.vel,
-                    this.gravity,
-                    body.gravityScale * dt,
-                    body.vel,
-                );
-                Vec2_addScaled_m(
-                    body.vel,
-                    body.force,
-                    body.invMass * dt,
-                    body.vel,
-                );
-                body.omega += dt * body.torque * body.invInertia;
-
-                const linearDamp = 1 / (1 + dt * body.linearDamping);
-                Vec2_scaleC_m(body.vel, linearDamp, linearDamp, body.vel);
-                body.omega *= 1 / (1 + dt * body.angularDamping);
-            }
-            body.force.x = 0;
-            body.force.y = 0;
-            body.torque = 0;
-            this.#refreshWorldShape(body);
+            this.#refreshWorldShape(bodies[i]!);
         }
 
         // Sync broadphase membership (user code may have switched isStatic
@@ -469,52 +468,91 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
 
         this.#buildContacts(dt);
 
-        // Solve velocity constraints.
+        // Contact soft coefficients for this substep length (see
+        // ConstraintRow for the derivation).
+        const substeps = max(1, this.substeps);
+        const h = dt / substeps;
+        const omega = 2 * Math.PI * this.contactHertz;
+        const a1 = 2 * this.contactDampingRatio + h * omega;
+        const a2 = h * omega * a1;
+        const a3 = 1 / (1 + a2);
+        this.#contactBiasCoeff = omega / a1;
+        this.#contactMassCoeff = a2 * a3;
+        this.#contactImpulseCoeff = a3;
+
         for (let i = 0; i < this.#contacts.length; i++) {
             this.#prepareContact(this.#contacts[i]!);
         }
-        for (let i = 0; i < this.#joints.length; i++) {
-            this.#joints[i]!.prepare(dt);
-        }
-        for (let iteration = 0; iteration < this.velSteps; iteration++) {
+        for (let sub = 0; sub < substeps; sub++) {
+            // Integrate forces per substep (Box2D v3): gravity arriving in
+            // h-sized pieces is what lets the soft bias hold resting
+            // penetration to ~slop instead of a full step's worth.
+            for (let i = 0; i < bodies.length; i++) {
+                const body = bodies[i]!;
+                if (body.isStatic) continue;
+                Vec2_addScaled_m(
+                    body.vel,
+                    this.gravity,
+                    body.gravityScale * h,
+                    body.vel,
+                );
+                Vec2_addScaled_m(
+                    body.vel,
+                    body.force,
+                    body.invMass * h,
+                    body.vel,
+                );
+                body.omega += h * body.torque * body.invInertia;
+                const linearDamp = 1 / (1 + h * body.linearDamping);
+                Vec2_scaleC_m(body.vel, linearDamp, linearDamp, body.vel);
+                body.omega *= 1 / (1 + h * body.angularDamping);
+            }
             for (let i = 0; i < this.#joints.length; i++) {
-                this.#joints[i]!.vSolve();
+                this.#joints[i]!.prepare(h, 1 / substeps);
+            }
+            for (let i = 0; i < this.#contacts.length; i++) {
+                if (!this.#contacts[i]!.sensor) {
+                    this.#warmStartContact(this.#contacts[i]!);
+                }
+            }
+            if (sub > 0) {
+                for (let i = 0; i < this.#contacts.length; i++) {
+                    this.#updateContact(this.#contacts[i]!);
+                }
+            }
+            for (let i = 0; i < this.#joints.length; i++) {
+                this.#joints[i]!.solve();
             }
             for (let i = 0; i < this.#contacts.length; i++) {
                 const contact = this.#contacts[i]!;
                 if (!contact.sensor) this.#solveVelocity(contact);
             }
+            // Integrate positions per substep.
+            for (let i = 0; i < bodies.length; i++) {
+                const body = bodies[i]!;
+                if (!body.isMoving()) continue;
+                Vec2_addScaled_m(body.pos, body.vel, h, body.pos);
+                body.theta += h * body.omega;
+            }
+            // Relax: re-solve without bias, removing the bias velocity so
+            // resting bodies actually come to rest (Box2D v3).
+            for (let i = 0; i < this.#contacts.length; i++) {
+                const contact = this.#contacts[i]!;
+                if (!contact.sensor) this.#solveVelocity(contact, true);
+            }
+            for (let i = 0; i < this.#contacts.length; i++) {
+                const points = this.#contacts[i]!.points;
+                for (let j = 0; j < points.length; j++) {
+                    points[j]!.warmNormal = points[j]!.normalImpulse;
+                    points[j]!.warmTangent = points[j]!.tangentImpulse;
+                }
+            }
         }
         this.#storeImpulses();
-
-        // Integrate positions.
-        for (let i = 0; i < bodies.length; i++) {
-            const body = bodies[i]!;
-            if (!body.isMoving()) continue;
-            Vec2_addScaled_m(body.pos, body.vel, dt, body.pos);
-            body.theta += dt * body.omega;
-            body.bumpVersion();
-            this.#refreshWorldShape(body);
-        }
-
-        // Solve position constraints: push out penetration.
-        for (let j = 0; j < this.posSteps; j++) {
-            let maxPenetration = 0;
-            for (let k = 0; k < this.#contacts.length; k++) {
-                const contact = this.#contacts[k]!;
-                if (contact.sensor) continue;
-                maxPenetration = max(
-                    maxPenetration,
-                    this.#solvePosition(contact),
-                );
-            }
-            for (let k = 0; k < this.#joints.length; k++) {
-                maxPenetration = max(maxPenetration, this.#joints[k]!.pSolve());
-            }
-            if (maxPenetration <= this.slop) break;
-        }
-        // refresh the shape anyway since the position correction may have nudged a body
         for (let n = 0; n < bodies.length; n++) {
+            bodies[n]!.force.x = 0;
+            bodies[n]!.force.y = 0;
+            bodies[n]!.torque = 0;
             const body = bodies[n]!;
             body.bumpVersion();
             this.#refreshWorldShape(body);
@@ -592,6 +630,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                         id: p.id,
                         normalImpulse: p.impulse ?? 0,
                         tangentImpulse: p.tangentImpulse ?? 0,
+                        warmNormal: p.impulse ?? 0,
+                        warmTangent: p.tangentImpulse ?? 0,
                         normalMass: 0,
                         tangentMass: 0,
                         velocityBias: 0,
@@ -610,6 +650,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                     points,
                     key,
                     manifold,
+                    prevAx: a.pos.x,
+                    prevAy: a.pos.y,
+                    prevBx: b.pos.x,
+                    prevBy: b.pos.y,
                 };
                 this.#contacts.push(contact);
                 contactKeys.add(key);
@@ -687,6 +731,74 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         });
     }
 
+    /**
+     * Between substeps, advance contact points by body displacement: separation
+     * changes by relative displacement along the normal, the point rides the
+     * average displacement, lever arms/masses refresh. (Box2D v3 similarly
+     * reuses the manifold across substeps.)
+     */
+    #updateContact(contact: Contact<T>) {
+        const { a, b } = contact;
+        const dax = a.pos.x - contact.prevAx;
+        const day = a.pos.y - contact.prevAy;
+        const dbx = b.pos.x - contact.prevBx;
+        const dby = b.pos.y - contact.prevBy;
+        contact.prevAx = a.pos.x;
+        contact.prevAy = a.pos.y;
+        contact.prevBx = b.pos.x;
+        contact.prevBy = b.pos.y;
+        for (let i = 0; i < contact.points.length; i++) {
+            const p = contact.points[i]!;
+            p.separation += (dbx - dax) * p.normal.x + (dby - day) * p.normal.y;
+            p.point.x += (dax + dbx) * 0.5;
+            p.point.y += (day + dby) * 0.5;
+            if (p.separation > this.slop) continue; // speculative: center-applied
+            p.rax = p.point.x - a.pos.x;
+            p.ray = p.point.y - a.pos.y;
+            p.rbx = p.point.x - b.pos.x;
+            p.rby = p.point.y - b.pos.y;
+            const nx = p.normal.x;
+            const ny = p.normal.y;
+            const rnA = p.rax * ny - p.ray * nx;
+            const rnB = p.rbx * ny - p.rby * nx;
+            const rtA = p.rax * nx + p.ray * ny;
+            const rtB = p.rbx * nx + p.rby * ny;
+            const kn =
+                a.invMass +
+                b.invMass +
+                a.invInertia * rnA * rnA +
+                b.invInertia * rnB * rnB;
+            const kt =
+                a.invMass +
+                b.invMass +
+                a.invInertia * rtA * rtA +
+                b.invInertia * rtB * rtB;
+            p.normalMass = kn > 0 ? 1 / kn : 0;
+            p.tangentMass = kt > 0 ? 1 / kt : 0;
+        }
+    }
+
+    /**
+     * Per-substep warm start: reapply last substep's impulse (cancels this
+     * substep's gravity for resting contacts) and reset accumulated to it.
+     * Impulses are per-substep magnitudes, as in Box2D v3.
+     */
+    #warmStartContact(contact: Contact<T>) {
+        const { a, b } = contact;
+        for (let i = 0; i < contact.points.length; i++) {
+            const p = contact.points[i]!;
+            p.normalImpulse = p.warmNormal;
+            p.tangentImpulse = p.warmTangent;
+            if (p.warmNormal === 0 && p.warmTangent === 0) continue;
+            const nx = p.normal.x;
+            const ny = p.normal.y;
+            const ix = nx * p.warmNormal - ny * p.warmTangent;
+            const iy = ny * p.warmNormal + nx * p.warmTangent;
+            this.#applyImpulse(a, -ix, -iy, p.rax, p.ray);
+            this.#applyImpulse(b, ix, iy, p.rbx, p.rby);
+        }
+    }
+
     #prepareContact(contact: Contact<T>) {
         const { a, b } = contact;
         for (let i = 0; i < contact.points.length; i++) {
@@ -740,16 +852,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                     a.invMass + b.invMass > 0 ? 1 / (a.invMass + b.invMass) : 0;
                 p.normalImpulse = 0;
                 p.tangentImpulse = 0;
+                p.warmNormal = 0;
+                p.warmTangent = 0;
             } else {
                 p.velocityBias = vn < -50 ? -contact.restitution * vn : 0;
-            }
-
-            // Warm start: apply last step's accumulated impulses.
-            if (p.normalImpulse !== 0 || p.tangentImpulse !== 0) {
-                const ix = nx * p.normalImpulse + tx * p.tangentImpulse;
-                const iy = ny * p.normalImpulse + ty * p.tangentImpulse;
-                this.#applyImpulse(a, -ix, -iy, p.rax, p.ray);
-                this.#applyImpulse(b, ix, iy, p.rbx, p.rby);
             }
         }
     }
@@ -766,7 +872,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         body.omega += (rx * iy - ry * ix) * body.invInertia;
     }
 
-    #solveVelocity(contact: Contact<T>) {
+    #solveVelocity(contact: Contact<T>, relax = false) {
         const { a, b, points, friction } = contact;
         for (let i = 0; i < points.length; i++) {
             const p = points[i]!;
@@ -800,60 +906,26 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             rvx = b.vel.x - b.omega * p.rby - (a.vel.x - a.omega * p.ray);
             rvy = b.vel.y + b.omega * p.rbx - (a.vel.y + a.omega * p.rax);
             const vn = rvx * nx + rvy * ny;
-            lambda = (p.velocityBias - vn) * p.normalMass;
+            if (p.separation > this.slop) {
+                // Speculative: plain speed cap, no soft bias.
+                lambda = (p.velocityBias - vn) * p.normalMass;
+            } else {
+                const bias = relax
+                    ? 0
+                    : min(
+                          max(this.#contactBiasCoeff * p.separation, -300),
+                          -p.velocityBias,
+                      );
+                lambda =
+                    -p.normalMass * this.#contactMassCoeff * (vn + bias) -
+                    this.#contactImpulseCoeff * p.normalImpulse;
+            }
             const newNormal = max(p.normalImpulse + lambda, 0);
             lambda = newNormal - p.normalImpulse;
             p.normalImpulse = newNormal;
             this.#applyImpulse(a, -nx * lambda, -ny * lambda, p.rax, p.ray);
             this.#applyImpulse(b, nx * lambda, ny * lambda, p.rbx, p.rby);
         }
-    }
-
-    /** Returns the deepest penetration found (for early-out). */
-    #solvePosition(contact: Contact<T>): number {
-        const { a, b } = contact;
-        // Recompute the manifold at current positions.
-        this.#refreshWorldShape(a);
-        this.#refreshWorldShape(b);
-        const manifold = collideToManifold(a.worldShape, b.worldShape);
-        if (!manifold) return 0;
-        let maxPenetration = 0;
-        const invMassSum = a.invMass + b.invMass;
-        if (invMassSum === 0) return 0;
-        for (let i = 0; i < manifold.points.length; i++) {
-            const p = manifold.points[i]!;
-            const penetration = -p.separation;
-            if (penetration > maxPenetration) maxPenetration = penetration;
-            const correction =
-                (this.beta * max(penetration - this.slop, 0)) / invMassSum;
-            const cx = p.normal.x * correction;
-            const cy = p.normal.y * correction;
-            a.pos.x -= cx * a.invMass;
-            a.pos.y -= cy * a.invMass;
-            b.pos.x += cx * b.invMass;
-            b.pos.y += cy * b.invMass;
-            // Angular positional correction (NGS-lite): rotate by the
-            // penetration torque, scaled the same way.
-            const rax = p.point.x - a.pos.x;
-            const ray = p.point.y - a.pos.y;
-            const rbx = p.point.x - b.pos.x;
-            const rby = p.point.y - b.pos.y;
-            a.theta -=
-                this.beta *
-                max(penetration - this.slop, 0) *
-                a.invInertia *
-                (rax * p.normal.y - ray * p.normal.x) *
-                a.mass *
-                0.1;
-            b.theta +=
-                this.beta *
-                max(penetration - this.slop, 0) *
-                b.invInertia *
-                (rbx * p.normal.y - rby * p.normal.x) *
-                b.mass *
-                0.1;
-        }
-        return maxPenetration;
     }
 
     #storeImpulses() {
@@ -869,10 +941,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                         // Separated points store 0: their impulse was a
                         // one-step speed cap, not a resting force.
                         const sep = p.separation > this.slop;
-                        manifoldPoints[k]!.impulse = sep ? 0 : p.normalImpulse;
+                        manifoldPoints[k]!.impulse = sep ? 0 : p.warmNormal;
                         manifoldPoints[k]!.tangentImpulse = sep
                             ? 0
-                            : p.tangentImpulse;
+                            : p.warmTangent;
                         break;
                     }
                 }
