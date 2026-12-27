@@ -9,7 +9,13 @@ import {
 } from "../geometry/narrowphase";
 import { Rect, Shape_bbox, Shape_transform } from "../geometry/shape";
 import { szudzikPair } from "../hash";
-import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
+import {
+    Mat23,
+    Vec2,
+    Vec2_addScaled_m,
+    Vec2_length,
+    Vec2_scaleC_m,
+} from "../linearAlgebra";
 import { clamp } from "../misc";
 import { Body } from "./Body";
 import { Fluid } from "./fluid/Fluid";
@@ -55,6 +61,18 @@ export interface WorldOptions<T> {
      * @default 0.5
      */
     slop?: number;
+    /**
+     * Scale for velocity-scaled speculative contacts (Box2D v3 style): pairs
+     * with high relative velocity towards each other generate contacts up to
+     * min(closingSpeed * dt + slop, 256) * scale px before touching, and the
+     * solver caps approach speed at separation / dt so fast bodies can stop at
+     * the surface instead of tunneling. 0 disables it. The 256px cap bounds
+     * broadphase query expansion; at 60Hz that still covers ~15000 px/s closing
+     * speed.
+     *
+     * @default 1
+     */
+    speculativeMargin?: number;
 }
 
 /**
@@ -142,6 +160,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     posSteps: number;
     beta: number;
     slop: number;
+    speculativeMargin: number;
 
     #bodies: Body<T>[] = [];
     #plugins: WorldPlugin<T>[] = [];
@@ -169,6 +188,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
      */
     #touchingPairs = new Map<number, Contact<T>>();
     #scratchTransform = new Mat23();
+    #scratchRect = new Rect(new Vec2(), new Vec2());
+    #stepDt = 0;
     #queryOut: Body<T>[] | undefined;
     #queryCb = (body: Body<T>) => {
         this.#queryOut!.push(body);
@@ -185,6 +206,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.posSteps = options.posSteps ?? 3;
         this.beta = options.beta ?? 0.2;
         this.slop = options.slop ?? 0.5;
+        this.speculativeMargin = options.speculativeMargin ?? 1;
     }
 
     /**
@@ -445,7 +467,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             this.#plugins[i]!.preSolve?.(this, dt);
         }
 
-        this.#buildContacts();
+        this.#buildContacts(dt);
 
         // Solve velocity constraints.
         for (let i = 0; i < this.#contacts.length; i++) {
@@ -502,22 +524,53 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         }
     }
 
-    #buildContacts() {
+    #buildContacts(dt: number) {
+        this.#stepDt = dt;
         this.#contacts.length = 0;
         const touchingNow = new Map<number, Contact<T>>();
+        const contactKeys = new Set<number>();
+        const seenPairs = new Set<number>();
         const considerPair = (a: Body<T>, b: Body<T>) => {
             const key = pairKey(a, b);
+            if (seenPairs.has(key)) return;
+            seenPairs.add(key);
             noCollide: do {
                 if (this.shouldCollide && !this.shouldCollide(a, b)) {
                     break;
                 }
                 if (this.#nonCollidingPairs.has(key)) break;
+                // Speculative margin from closing speed along the
+                // center-to-center direction (approximate normal; the
+                // narrowphase gives the real one). Static bodies have
+                // vel set too (kinematic-style), so include both.
+                let margin = 0;
+                if (this.speculativeMargin > 0) {
+                    const dx = b.pos.x - a.pos.x;
+                    const dy = b.pos.y - a.pos.y;
+                    const dist = sqrt(dx * dx + dy * dy);
+                    const rvx = b.vel.x - a.vel.x;
+                    const rvy = b.vel.y - a.vel.y;
+                    const closing =
+                        dist > 1e-9
+                            ? -(rvx * dx + rvy * dy) / dist
+                            : sqrt(rvx * rvx + rvy * rvy);
+                    // Only fast pairs: slow approaches are handled by
+                    // ordinary contacts, and speculative corner normals
+                    // are diagonal, which pumps lateral velocity into
+                    // resting stacks if engaged at low speed.
+                    if (closing * dt > 16 * this.slop) {
+                        margin =
+                            min(closing * dt + this.slop, 256) *
+                            this.speculativeMargin;
+                    }
+                }
                 const manifold = cached_collideToManifold(
                     this.#manifoldCache,
                     a.id,
                     a.worldShape,
                     b.id,
                     b.worldShape,
+                    margin,
                 );
                 if (!manifold || manifold.points.length === 0) return;
                 for (let i = 0; i < this.#plugins.length; i++) {
@@ -559,9 +612,25 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                     manifold,
                 };
                 this.#contacts.push(contact);
-                touchingNow.set(key, contact);
-                if (!this.#touchingPairs.has(key)) {
-                    this.emit("contactbegin", [a, b, manifold]);
+                contactKeys.add(key);
+                // Events fire on touch (separation <= slop), not on
+                // speculative approach -- Box2D semantics. Sensors too:
+                // a sensor reports overlap, not near-miss.
+                // Hysteresis: once touching, stay touching until the
+                // gap clearly opens, else resting separation jitter
+                // around slop spams begin/end pairs.
+                const touchDist = this.#touchingPairs.has(key)
+                    ? 4 * this.slop
+                    : this.slop;
+                let touching = false;
+                for (let i = 0; i < points.length; i++) {
+                    if (points[i]!.separation <= touchDist) touching = true;
+                }
+                if (touching) {
+                    touchingNow.set(key, contact);
+                    if (!this.#touchingPairs.has(key)) {
+                        this.emit("contactbegin", [a, b, manifold]);
+                    }
                 }
                 return;
             } while (false);
@@ -572,11 +641,32 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         // dynamic-vs-static by querying the static broadphase
         // with each dynamic body. Static/static pairs never generate, by
         // construction.
+        // Ordinary pairs first (unchanged order), then expanded queries
+        // for fast dynamic bodies so speculative pairs are candidates
+        // before they overlap. considerPair dedupes.
         this.dynamicBroadphase.iterPairs(() => true, considerPair);
         for (let i = 0; i < this.#bodies.length; i++) {
             const body = this.#bodies[i]!;
             if (body.isStatic) continue;
             this.staticBroadphase.retrieve(body.bbox, (other) => {
+                considerPair(body, other);
+                return false;
+            });
+            if (this.speculativeMargin <= 0) continue;
+            const speed = Vec2_length(body.vel);
+            if (speed * dt <= 16 * this.slop) continue;
+            const expand =
+                min(speed * dt + this.slop, 256) * this.speculativeMargin;
+            const rect = this.#scratchRect;
+            rect.pos.x = body.bbox.pos.x - expand;
+            rect.pos.y = body.bbox.pos.y - expand;
+            rect.size.x = body.bbox.size.x + expand * 2;
+            rect.size.y = body.bbox.size.y + expand * 2;
+            this.dynamicBroadphase.retrieve(rect, (other) => {
+                if (other !== body) considerPair(body, other);
+                return false;
+            });
+            this.staticBroadphase.retrieve(rect, (other) => {
                 considerPair(body, other);
                 return false;
             });
@@ -589,10 +679,11 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             });
         }
         this.#touchingPairs = touchingNow;
-        // Prune warm-start entries for pairs that separated, were vetoed,
-        // or had a body removed: only touching pairs keep their impulses.
-        this.#manifoldCache.forEach((_manifold, key) => {
-            if (!touchingNow.has(key)) this.#manifoldCache.delete(key);
+        // Prune warm-start entries for pairs no longer in contact at all
+        // (speculative contacts keep theirs, but see prepare: separated
+        // points never warm-start).
+        this.#manifoldCache.forEach((_, key) => {
+            if (!contactKeys.has(key)) this.#manifoldCache.delete(key);
         });
     }
 
@@ -629,7 +720,29 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             const rvx = b.vel.x - b.omega * p.rby - (a.vel.x - a.omega * p.ray);
             const rvy = b.vel.y + b.omega * p.rbx - (a.vel.y + a.omega * p.rax);
             const vn = rvx * nx + rvy * ny;
-            p.velocityBias = vn < -50 ? -contact.restitution * vn : 0;
+            if (p.separation > this.slop) {
+                // Speculative: inequality constraint. Cap approach at
+                // separation / dt (arrive at the surface this step, no
+                // earlier); impulse clamp >= 0 means slower approaches
+                // are untouched. No restitution before touch, and no
+                // warm start -- last step's impulse was for a different
+                // gap and would push a merely-near body.
+                p.velocityBias = -p.separation / this.#stepDt;
+                // Apply at the centers: a speculative manifold often
+                // has one corner point, and capping speed through that
+                // lever arm mostly spins the body instead of stopping
+                // it. Torque arrives with real contact.
+                p.rax = 0;
+                p.ray = 0;
+                p.rbx = 0;
+                p.rby = 0;
+                p.normalMass =
+                    a.invMass + b.invMass > 0 ? 1 / (a.invMass + b.invMass) : 0;
+                p.normalImpulse = 0;
+                p.tangentImpulse = 0;
+            } else {
+                p.velocityBias = vn < -50 ? -contact.restitution * vn : 0;
+            }
 
             // Warm start: apply last step's accumulated impulses.
             if (p.normalImpulse !== 0 || p.tangentImpulse !== 0) {
@@ -663,11 +776,15 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             const ty = nx;
 
             // Friction first (Box2D order), clamped by normal impulse.
+            // Speculative points get no friction: not touching yet, and
+            // their corner normals are diagonal, so friction there
+            // pumps lateral velocity into resting stacks.
             let rvx = b.vel.x - b.omega * p.rby - (a.vel.x - a.omega * p.ray);
             let rvy = b.vel.y + b.omega * p.rbx - (a.vel.y + a.omega * p.rax);
             const vt = rvx * tx + rvy * ty;
             let lambda = -vt * p.tangentMass;
-            const maxFriction = friction * p.normalImpulse;
+            const maxFriction =
+                p.separation > this.slop ? 0 : friction * p.normalImpulse;
             const newTangent = clamp(
                 p.tangentImpulse + lambda,
                 -maxFriction,
@@ -749,8 +866,13 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                 const p = contact.points[j]!;
                 for (let k = 0; k < manifoldPoints.length; k++) {
                     if (manifoldPoints[k]!.id === p.id) {
-                        manifoldPoints[k]!.impulse = p.normalImpulse;
-                        manifoldPoints[k]!.tangentImpulse = p.tangentImpulse;
+                        // Separated points store 0: their impulse was a
+                        // one-step speed cap, not a resting force.
+                        const sep = p.separation > this.slop;
+                        manifoldPoints[k]!.impulse = sep ? 0 : p.normalImpulse;
+                        manifoldPoints[k]!.tangentImpulse = sep
+                            ? 0
+                            : p.tangentImpulse;
                         break;
                     }
                 }

@@ -784,14 +784,15 @@ export const cached_collideToManifold = (
     a: Shape,
     idB: number,
     b: Shape,
+    margin = 0,
 ): Manifold | null => {
     const key = szudzikPair(min(idA, idB), max(idA, idB));
     // Collide in canonical (id) order so point ids match across frames
     // even when the caller swaps argument order; flip the result back.
     const flipped = idA > idB;
     const manifold = flipped
-        ? flip(collideToManifold(b, a))
-        : collideToManifold(a, b);
+        ? flip(collideToManifold(b, a, margin))
+        : collideToManifold(a, b, margin);
     const previous = cache.get(key);
     if (manifold && previous) {
         // Tangent impulse sign is relative to the normal the caller saw.
