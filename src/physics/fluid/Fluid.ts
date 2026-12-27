@@ -48,6 +48,34 @@ export interface FluidType {
      * @default 0 for all
      */
     mixing?: number[];
+    /**
+     * Surface tension (cohesion): attractive displacement stiffness between
+     * same-type-ish neighbors, in the same units as stiffness. Pair value is
+     * the geometric mean, so a zero-cohesion type does not stick to others.
+     *
+     * @default 0 (opt-in)
+     */
+    cohesion?: number;
+    /**
+     * Adhesion: attraction of particles to nearby body surfaces (wetting /
+     * climbing), as an acceleration toward the surface. @default 0
+     */
+    adhesion?: number;
+    /**
+     * Wet friction 0..1: fraction of tangential particle-vs-surface relative
+     * velocity removed per step while in contact. @default 0
+     */
+    wetFriction?: number;
+}
+
+export interface FluidBodyState {
+    inLiquid: boolean;
+    /** Estimate 0..1: contacting particle area over body area. */
+    submerged: number;
+    /** Impulse the fluid applied to the body last step. */
+    impulseX: number;
+    impulseY: number;
+    particleCount: number;
 }
 
 interface ResolvedFluidType {
@@ -64,6 +92,9 @@ interface ResolvedFluidType {
     grainAngle: number;
     breakStretchAcross: number;
     mixing: number[];
+    cohesion: number;
+    adhesion: number;
+    wetFriction: number;
 }
 
 export interface FluidOptions {
@@ -95,6 +126,7 @@ export class Fluid<T> implements WorldPlugin<T> {
     #pairViscosity = new Float64Array(0);
     #pairViscosityQuadratic = new Float64Array(0);
     #pairMixing = new Float64Array(0);
+    #pairCohesion = new Float64Array(0);
 
     count = 0;
     #capacity = 0;
@@ -135,6 +167,7 @@ export class Fluid<T> implements WorldPlugin<T> {
     #particleShape = new Circle(new Vec2(), 1);
     #impulse = new Vec2();
     #point = new Vec2();
+    #bodyStates = new Map<Body<T>, FluidBodyState>();
 
     constructor(options: FluidOptions = {}) {
         this.radius = options.radius ?? 20;
@@ -162,6 +195,9 @@ export class Fluid<T> implements WorldPlugin<T> {
             breakStretchAcross:
                 type.breakStretchAcross ?? type.breakStretch ?? Infinity,
             mixing: type.mixing ?? [],
+            cohesion: type.cohesion ?? 0,
+            adhesion: type.adhesion ?? 0,
+            wetFriction: type.wetFriction ?? 0,
         };
         const id = this.types.length;
         this.types.push(resolved);
@@ -179,6 +215,7 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.#pairViscosity = new Float64Array(len);
             this.#pairViscosityQuadratic = new Float64Array(len);
             this.#pairMixing = new Float64Array(len * this.attributes.length);
+            this.#pairCohesion = new Float64Array(len);
         }
         for (let a = 0; a < n; a++) {
             for (let b = 0; b < n; b++) {
@@ -199,6 +236,7 @@ export class Fluid<T> implements WorldPlugin<T> {
                         ? (2 * ta.viscosityQuadratic * tb.viscosityQuadratic) /
                           (ta.viscosityQuadratic + tb.viscosityQuadratic)
                         : 0;
+                this.#pairCohesion[i] = sqrt(ta.cohesion * tb.cohesion);
                 for (let c = 0; c < this.attributes.length; c++) {
                     this.#pairMixing[i * this.attributes.length + c] = min(
                         ta.mixing[c] ?? 0,
@@ -473,6 +511,86 @@ export class Fluid<T> implements WorldPlugin<T> {
         }
     }
 
+    /** Last step's fluid state for a body (undefined if never in liquid). */
+    bodyState(body: Body<T>): FluidBodyState | undefined {
+        return this.#bodyStates.get(body);
+    }
+
+    /** Y of the highest particle of a type near x, or undefined if none. */
+    surfaceHeightAt(x: number, type = 0): number | undefined {
+        let best: number | undefined;
+        for (let i = 0; i < this.count; i++) {
+            if (this.typeId[i] !== type) continue;
+            const dx = this.posX[i]! - x;
+            if (dx * dx > this.radius * this.radius) continue;
+            if (best === undefined || this.posY[i]! < best) {
+                best = this.posY[i]!;
+            }
+        }
+        return best;
+    }
+
+    /** Particle count (optionally one type) inside a rectangle. */
+    amountInBox(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        type = -1,
+    ): number {
+        let n = 0;
+        for (let i = 0; i < this.count; i++) {
+            if (type >= 0 && this.typeId[i] !== type) continue;
+            const px = this.posX[i]!;
+            const py = this.posY[i]!;
+            if (px >= x && px <= x + width && py >= y && py <= y + height) n++;
+        }
+        return n;
+    }
+
+    /** Push region: add velocity to particles in a rectangle (wind/current). */
+    accelerateBox(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        dvx: number,
+        dvy: number,
+        type = -1,
+    ) {
+        for (let i = 0; i < this.count; i++) {
+            if (type >= 0 && this.typeId[i] !== type) continue;
+            const px = this.posX[i]!;
+            const py = this.posY[i]!;
+            if (px >= x && px <= x + width && py >= y && py <= y + height) {
+                this.velX[i]! += dvx;
+                this.velY[i]! += dvy;
+            }
+        }
+    }
+
+    /** Push region: blend particle velocity toward a target (fan/current). */
+    blendVelocityBox(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        vx: number,
+        vy: number,
+        blend: number,
+        type = -1,
+    ) {
+        for (let i = 0; i < this.count; i++) {
+            if (type >= 0 && this.typeId[i] !== type) continue;
+            const px = this.posX[i]!;
+            const py = this.posY[i]!;
+            if (px >= x && px <= x + width && py >= y && py <= y + height) {
+                this.velX[i]! += (vx - this.velX[i]!) * blend;
+                this.velY[i]! += (vy - this.velY[i]!) * blend;
+            }
+        }
+    }
+
     preSolve(world: World<T>, dt: number) {
         // Live type mutation, like Material: pair combinations are
         // rebuilt each step (type count is tiny, buffers reused).
@@ -565,7 +683,15 @@ export class Fluid<T> implements WorldPlugin<T> {
             const nearPressure =
                 nearStiffness *
                 ((this.#nearDensity[i]! + this.#nearDensity[j]!) / 2);
-            const displacement = dtSq * (pressure * q + nearPressure * q * q);
+            const cohesion = this.#pairCohesion[pair]!;
+            // Surface tension: pull together, strongest at mid-range
+            // (q*(1-q) vanishes both at contact and at the rim, so it
+            // does not fight near-pressure or act at a distance).
+            const displacement =
+                dtSq *
+                (pressure * q +
+                    nearPressure * q * q -
+                    cohesion * q * (1 - q) * 4);
             const ux = (dx / dist) * displacement * 0.5;
             const uy = (dy / dist) * displacement * 0.5;
             this.posX[i]! -= ux;
@@ -683,18 +809,39 @@ export class Fluid<T> implements WorldPlugin<T> {
         const bodies = world.bodies;
         const shape = this.#particleShape;
         shape.radius = this.radius * 0.25;
+        // Reset per-body state; enter/leave diffed after the pass.
+        for (let b = 0; b < bodies.length; b++) {
+            const body = bodies[b]!;
+            let state = this.#bodyStates.get(body);
+            if (!state) {
+                state = {
+                    inLiquid: false,
+                    submerged: 0,
+                    impulseX: 0,
+                    impulseY: 0,
+                    particleCount: 0,
+                };
+                this.#bodyStates.set(body, state);
+            }
+            state.particleCount = 0;
+            state.impulseX = 0;
+            state.impulseY = 0;
+        }
         for (let i = 0; i < this.count; i++) {
+            const type = this.types[this.typeId[i]!]!;
             for (let b = 0; b < bodies.length; b++) {
                 const body: Body<T> = bodies[b]!;
                 if (body.sensor) continue;
                 const bbox = body.bbox;
                 const px = this.posX[i]!;
                 const py = this.posY[i]!;
+                const reach =
+                    shape.radius + (type.adhesion > 0 ? this.radius * 0.5 : 0);
                 if (
-                    px < bbox.pos.x - shape.radius ||
-                    px > bbox.pos.x + bbox.width + shape.radius ||
-                    py < bbox.pos.y - shape.radius ||
-                    py > bbox.pos.y + bbox.height + shape.radius
+                    px < bbox.pos.x - reach ||
+                    px > bbox.pos.x + bbox.width + reach ||
+                    py < bbox.pos.y - reach ||
+                    py > bbox.pos.y + bbox.height + reach
                 ) {
                     continue;
                 }
@@ -703,19 +850,79 @@ export class Fluid<T> implements WorldPlugin<T> {
                 const manifold = collideToManifold(shape, body.worldShape);
                 if (!manifold || manifold.points.length === 0) continue;
                 const point = manifold.points[0]!;
-                if (point.separation >= 0) continue;
+                const state = this.#bodyStates.get(body)!;
+                if (point.separation >= 0) {
+                    // Adhesion: pull the particle toward the surface
+                    // (normal points particle -> body) so liquid wets and
+                    // climbs instead of beading off.
+                    if (
+                        type.adhesion > 0 &&
+                        point.separation < this.radius * 0.5
+                    ) {
+                        const pull = type.adhesion * dt * dt;
+                        this.posX[i]! += point.normal.x * pull;
+                        this.posY[i]! += point.normal.y * pull;
+                        state.particleCount++;
+                    }
+                    continue;
+                }
+                state.particleCount++;
                 const push = -point.separation;
                 this.posX[i]! -= point.normal.x * push;
                 this.posY[i]! -= point.normal.y * push;
+                if (type.wetFriction > 0) {
+                    // Damp tangential particle velocity relative to the
+                    // surface point velocity; reaction goes to the body.
+                    const tx = -point.normal.y;
+                    const ty = point.normal.x;
+                    const rx = px - body.pos.x;
+                    const ry = py - body.pos.y;
+                    const svx = body.vel.x - body.omega * ry;
+                    const svy = body.vel.y + body.omega * rx;
+                    const vt =
+                        (this.velX[i]! - svx) * tx + (this.velY[i]! - svy) * ty;
+                    const dv = -vt * min(1, type.wetFriction);
+                    this.velX[i]! += tx * dv;
+                    this.velY[i]! += ty * dv;
+                    if (!body.isStatic) {
+                        const magnitude = -dv * type.particleMass;
+                        this.#impulse.x = tx * magnitude;
+                        this.#impulse.y = ty * magnitude;
+                        this.#point.x = px;
+                        this.#point.y = py;
+                        body.applyImpulse(this.#impulse, this.#point);
+                        state.impulseX += this.#impulse.x;
+                        state.impulseY += this.#impulse.y;
+                    }
+                }
                 if (!body.isStatic) {
-                    const magnitude =
-                        (this.types[this.typeId[i]!]!.particleMass * push) / dt;
+                    const magnitude = (type.particleMass * push) / dt;
                     this.#impulse.x = point.normal.x * magnitude;
                     this.#impulse.y = point.normal.y * magnitude;
                     this.#point.x = px;
                     this.#point.y = py;
                     body.applyImpulse(this.#impulse, this.#point);
+                    state.impulseX += this.#impulse.x;
+                    state.impulseY += this.#impulse.y;
                 }
+            }
+        }
+        // Submerged estimate + enter/leave events. Particle area uses the
+        // spawn-spacing scale (radius*0.6)^2; it is an estimate, not exact.
+        const particleArea = this.radius * 0.6 * (this.radius * 0.6);
+        for (let b = 0; b < bodies.length; b++) {
+            const body = bodies[b]!;
+            const state = this.#bodyStates.get(body)!;
+            const was = state.inLiquid;
+            state.inLiquid = state.particleCount > 0;
+            state.submerged =
+                body.area > 0
+                    ? min(1, (state.particleCount * particleArea) / body.area)
+                    : 0;
+            if (state.inLiquid && !was) {
+                world.emit("fluidenter", [body, this]);
+            } else if (!state.inLiquid && was) {
+                world.emit("fluidexit", [body, this]);
             }
         }
     }

@@ -3,11 +3,7 @@ import type {
     BroadphaseDataCallback,
     BroadphaseVersionCallback,
 } from ".";
-import {
-    Vec2_addC,
-    Vec2_scale_sv,
-    Vec2_subC
-} from "../../linearAlgebra";
+import { Vec2_addC, Vec2_scale_sv, Vec2_subC } from "../../linearAlgebra";
 import { Rect } from "../shape";
 
 const enum Quadrant {

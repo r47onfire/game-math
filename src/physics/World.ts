@@ -61,11 +61,25 @@ export interface WorldOptions<T> {
 export interface WorldPlugin<T> {
     preSolve?(world: World<T>, dt: number): void;
     postStep?(world: World<T>, dt: number): void;
+    /**
+     * Veto a contact pair before it enters the solver (one-way platforms).
+     * Return false to skip the pair entirely this step. Called with the
+     * manifold, normal pointing a -> b.
+     */
+    filterContact?(
+        world: World<T>,
+        a: Body<T>,
+        b: Body<T>,
+        manifold: Manifold,
+    ): boolean;
 }
 
 export interface WorldEvents<T> {
     contactbegin: [a: Body<T>, b: Body<T>, manifold: Manifold];
     contactend: [a: Body<T>, b: Body<T>];
+    /** Body started/stopped touching fluid particles; fluid is the Fluid plugin. */
+    fluidenter: [body: Body<T>, fluid: WorldPlugin<T>];
+    fluidexit: [body: Body<T>, fluid: WorldPlugin<T>];
 }
 
 interface ContactPoint {
@@ -464,6 +478,14 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             if (this.#nonCollidingPairs.has(key)) return;
             const manifold = collideToManifold(a.worldShape, b.worldShape);
             if (!manifold || manifold.points.length === 0) return;
+            for (let i = 0; i < this.#plugins.length; i++) {
+                const filter = this.#plugins[i]!.filterContact;
+                if (
+                    filter &&
+                    !filter.call(this.#plugins[i], this, a, b, manifold)
+                )
+                    return;
+            }
             const cached = this.#impulseCache.get(key);
             const points: ContactPoint[] = [];
             for (let i = 0; i < manifold.points.length; i++) {
