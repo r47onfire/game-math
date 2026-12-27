@@ -233,7 +233,14 @@ export abstract class Joint<T> {
                 //   bias = (omega/a1) * error   (velocity bias)
                 //   deltaImpulse = -mass*(a2*a3)*(Cdot + bias) - a3*impulse
                 const omega = 2 * Math.PI * row.hertz;
-                const a1 = 2 * row.dampingRatio + dt * omega;
+                // One-sided rows (limits, ropes) are contacts in
+                // disguise: contact-grade damping, or they bounce off
+                // the limit and drift away once the row deactivates.
+                const zeta =
+                    row.minImpulse === 0 || row.maxImpulse === 0
+                        ? max(row.dampingRatio, 10)
+                        : row.dampingRatio;
+                const a1 = 2 * zeta + dt * omega;
                 const a2 = dt * omega * a1;
                 const a3 = 1 / (1 + a2);
                 row.biasCoeff = omega / a1;
@@ -259,13 +266,11 @@ export abstract class Joint<T> {
                 continue;
             }
             // Warm start every substep: reapplying last substep's impulse
-            // cancels this substep's gravity. One-sided rows don't: a
-            // stopping impulse would reverse the joint off its limit.
-            if (row.minImpulse !== 0 && row.maxImpulse !== 0) {
-                this.#applyRowImpulse(row, row.impulse);
-            } else {
-                row.impulse = 0;
-            }
+            // cancels this substep's gravity. One-sided rows too: their
+            // accumulated impulse is the soft spring's memory, and
+            // resetting it each substep makes stopping distance (and
+            // limit overshoot) depend on substep count.
+            this.#applyRowImpulse(row, row.impulse);
         }
     }
 
@@ -295,13 +300,15 @@ export abstract class Joint<T> {
             -row.mass * row.massCoeff * (cDot + row.bias) -
             row.impulseCoeff * row.impulse;
         // One-sided rows (limits, ropes) stop motion into the constraint
-        // but must not reverse it: bias velocity returning from violation
-        // would otherwise bounce the joint off its limit, where the row
-        // deactivates and it drifts away.
-        if (row.maxImpulse === 0 && cDot >= 0) {
-            lambda = Math.max(lambda, -row.mass * cDot);
-        } else if (row.minImpulse === 0 && cDot <= 0) {
-            lambda = Math.min(lambda, -row.mass * cDot);
+        // and return from violation at most at the bias velocity
+        // (cDot -> -bias): reversing faster would bounce the joint off
+        // its limit, where the row deactivates and it drifts away, but
+        // clamping at zero velocity strands it at whatever overshoot it
+        // arrived with -- and overshoot grows with substep count.
+        if (row.maxImpulse === 0 && cDot >= -row.bias) {
+            lambda = Math.max(lambda, -row.mass * (cDot + row.bias));
+        } else if (row.minImpulse === 0 && cDot <= -row.bias) {
+            lambda = Math.min(lambda, -row.mass * (cDot + row.bias));
         }
         const oldImpulse = row.impulse;
         row.impulse = Math.max(

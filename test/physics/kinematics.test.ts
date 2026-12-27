@@ -523,3 +523,44 @@ test("warm starting: resting stack stays put, impulses carry across frames", () 
     expect(boxes[9]!.pos.y).toBeGreaterThan(480 - 9 * 41 - 5);
     expect(boxes[9]!.pos.y).toBeLessThan(480 - 9 * 41 + 20);
 });
+
+test.each([1, 2, 3, 4, 6, 8, 10, 12, 16, 32])(
+    "compound settle and stack are substep-count invariant (%i substeps)",
+    (substeps) => {
+        const world = new World<any>({
+            dynamicBroadphase: new BVHTree(),
+            staticBroadphase: new BVHTree(),
+            substeps,
+        });
+        world.addBody(
+            new Body(
+                new CompoundShape([
+                    new Rect(new Vec2(-500, -25), new Vec2(500, 50)),
+                    new Rect(new Vec2(0, -25), new Vec2(500, 50)),
+                ]),
+                { isStatic: true, pos: new Vec2(0, 525) },
+            ),
+        );
+        const box = world.addBody(
+            new Body(
+                new CompoundShape([
+                    new Rect(new Vec2(-25, -25), new Vec2(25, 50)),
+                    new Rect(new Vec2(0, -25), new Vec2(25, 50)),
+                ]),
+                { pos: new Vec2(0, 475) },
+            ),
+        );
+        const top = world.addBody(
+            new Body(new Rect(new Vec2(-25, -25), new Vec2(50, 50)), {
+                pos: new Vec2(0, 425),
+            }),
+        );
+        step(world, 3);
+        expect(box.pos.y).toBeGreaterThan(470);
+        expect(box.pos.y).toBeLessThan(480);
+        expect(top.pos.y).toBeGreaterThan(420);
+        expect(top.pos.y).toBeLessThan(430);
+        expect(Math.abs(box.vel.y)).toBeLessThan(5);
+        expect(Math.abs(top.vel.y)).toBeLessThan(5);
+    },
+);

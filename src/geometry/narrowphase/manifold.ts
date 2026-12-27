@@ -410,7 +410,49 @@ const mergeManifolds = (manifolds: Manifold[]): Manifold | null => {
         }
         if (!duplicate) kept.push(p);
     }
-    return { normal: kept[0]!.normal, points: kept };
+    // Cap points per normal direction at two (Box2D manifold size):
+    // overlapping compound parts otherwise stack duplicate constraints
+    // along the same face, multiplying effective stiffness and making
+    // equilibrium penetration depend on part count and substep count.
+    // Keep the deepest point of each direction plus the one farthest
+    // from it, so the pair still spans the face for torque.
+    const capped: ManifoldPoint[] = [];
+    for (let i = 0; i < kept.length; i++) {
+        const p = kept[i]!;
+        let clusterFirst: ManifoldPoint | undefined;
+        let clusterCount = 0;
+        for (let j = 0; j < capped.length; j++) {
+            const k = capped[j]!;
+            if (k.normal.x * p.normal.x + k.normal.y * p.normal.y > 0.99) {
+                if (!clusterFirst) clusterFirst = k;
+                clusterCount++;
+            }
+        }
+        if (clusterCount < 2) {
+            capped.push(p);
+            continue;
+        }
+        // Third point in this direction: keep it only if it widens the
+        // span beyond the current second point.
+        let second: ManifoldPoint | undefined;
+        for (let j = 0; j < capped.length; j++) {
+            const k = capped[j]!;
+            if (
+                k !== clusterFirst &&
+                k.normal.x * p.normal.x + k.normal.y * p.normal.y > 0.99
+            ) {
+                second = k;
+            }
+        }
+        const dxP = p.point.x - clusterFirst!.point.x;
+        const dyP = p.point.y - clusterFirst!.point.y;
+        const dxS = second!.point.x - clusterFirst!.point.x;
+        const dyS = second!.point.y - clusterFirst!.point.y;
+        if (dxP * dxP + dyP * dyP > dxS * dxS + dyS * dyS) {
+            capped[capped.indexOf(second!)] = p;
+        }
+    }
+    return { normal: capped[0]!.normal, points: capped };
 };
 
 // --- smooth shapes ----------------------------------------------------------
