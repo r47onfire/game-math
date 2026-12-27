@@ -156,14 +156,13 @@ export class Body<T> {
             const body = stack.pop()!;
             if (body.#wakeStamp === generation) continue;
             body.#wakeStamp = generation;
-            body.wakeSelf();
+            body.#wakeSelf();
             for (let i = 0; i < body.neighbors.length; i++) {
                 stack.push(body.neighbors[i]!);
             }
         }
     }
-    /** Wake only this body, not its group. @private */
-    wakeSelf() {
+    #wakeSelf() {
         this.isSleeping = false;
         this.sleepTimer = 0;
     }
