@@ -493,3 +493,32 @@ test("density setter rescales mass", () => {
     body.fixedRotation = false;
     expect(body.invInertia).toBeGreaterThan(0);
 });
+
+test("warm starting: resting stack stays put, impulses carry across frames", () => {
+    const world = new World<unknown>({
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+    });
+    floor(world);
+    const boxes: Body<unknown>[] = [];
+    for (let i = 0; i < 10; i++) {
+        boxes.push(
+            world.addBody(
+                new Body(new Rect(new Vec2(-20, -20), new Vec2(40, 40)), {
+                    pos: new Vec2(0, 480 - i * 41),
+                    friction: 0.5,
+                    density: 0.001,
+                }),
+            ),
+        );
+    }
+    step(world, 3);
+    // Settled: no jitter, stack height preserved (warm-started contacts
+    // don't re-solve from zero each step and pump energy in).
+    for (const b of boxes) {
+        expect(Math.abs(b.vel.x)).toBeLessThan(5);
+        expect(Math.abs(b.vel.y)).toBeLessThan(1);
+    }
+    expect(boxes[9]!.pos.y).toBeGreaterThan(480 - 9 * 41 - 5);
+    expect(boxes[9]!.pos.y).toBeLessThan(480 - 9 * 41 + 20);
+});

@@ -1,13 +1,9 @@
 import {
     Vec2,
     Vec2_addC,
-    Vec2_addScaled_m,
     Vec2_copy,
     Vec2_distance_squared,
-    Vec2_dot,
-    Vec2_length_squared,
     Vec2_sub,
-    Vec2_sub_m,
 } from "../../../linearAlgebra";
 import { Point } from "../Point";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
@@ -28,80 +24,87 @@ export const Ellipse_closestPoint: ClosestPointDispatchTable[ShapeType.ELLIPSE] 
         return Ellipse_support(ellipse, Vec2_sub(pt, ellipse.center));
     };
 
-const Line_closestPt_helper = (
+/**
+ * Closest point on segment p1-p2 to p, written into out. The one segment
+ * projection every closest-point loop shares (polygon edges, manifold
+ * narrowphase), so the clamping/degenerate cases live in one place.
+ */
+export const closestPointOnSegment = (
     p1: Vec2,
     p2: Vec2,
     p: Vec2,
     out: Vec2,
-    temp1: Vec2,
-    temp2: Vec2,
-) => {
-    Vec2_sub_m(p, p1, temp1);
-    Vec2_sub_m(p2, p1, temp2);
-    // Calculate scalar projection
-    const t = Vec2_dot(temp1, temp2) / Vec2_length_squared(temp2);
-    // If on edge segment
-    if (t >= 0 && t <= 1) {
-        // Calculate projected point on edge
-        return Vec2_addScaled_m(p1, temp2, t, out);
-    } else {
-        return Vec2_copy(
-            Vec2_distance_squared(p1, p) < Vec2_distance_squared(p2, p)
-                ? p1
-                : p2,
-            out,
-        );
-    }
+): Vec2 => {
+    const ex = p2.x - p1.x;
+    const ey = p2.y - p1.y;
+    const lenSq = ex * ex + ey * ey;
+    let t = lenSq > 0 ? ((p.x - p1.x) * ex + (p.y - p1.y) * ey) / lenSq : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    out.x = p1.x + t * ex;
+    out.y = p1.y + t * ey;
+    return out;
 };
+
+/** Caller-owned result slot for {@link closestPointOnPolygon}. */
+export interface ClosestPolygonPoint {
+    /** Index of the closest edge, pts[edge] -> pts[edge + 1]. */
+    edge: number;
+    distanceSquared: number;
+}
+
+/**
+ * Closest point on a polygon outline (point list, edges wrap) to pt, written
+ * into out; edge index and squared distance go into the caller-owned result so
+ * hot loops allocate nothing. Degenerate lists work: 1 point is a point, 2
+ * points a segment (both edges coincide).
+ */
+export const closestPointOnPolygon = (
+    pts: Vec2[],
+    pt: Vec2,
+    out: Vec2,
+    result: ClosestPolygonPoint,
+): Vec2 => {
+    let bestD2 = Infinity;
+    let bestEdge = 0;
+    // Segment projection inlined (same math as closestPointOnSegment):
+    // this loop is narrowphase-hot and a call per edge measurably costs.
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!;
+        const b = pts[(i + 1) % pts.length]!;
+        const ex = b.x - a.x;
+        const ey = b.y - a.y;
+        const lenSq = ex * ex + ey * ey;
+        let t = lenSq > 0 ? ((pt.x - a.x) * ex + (pt.y - a.y) * ey) / lenSq : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = a.x + t * ex;
+        const py = a.y + t * ey;
+        const dx = px - pt.x;
+        const dy = py - pt.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+            bestD2 = d2;
+            bestEdge = i;
+            out.x = px;
+            out.y = py;
+        }
+    }
+    result.edge = bestEdge;
+    result.distanceSquared = bestD2;
+    return out;
+};
+
+const closestResult: ClosestPolygonPoint = { edge: 0, distanceSquared: 0 };
 
 export const Line_closestPoint: ClosestPointDispatchTable[ShapeType.LINE] = (
     line,
     pt,
-) => {
-    return Line_closestPt_helper(
-        line.p1,
-        line.p2,
-        pt,
-        new Vec2(),
-        new Vec2(),
-        new Vec2(),
-    );
-};
+) => closestPointOnSegment(line.p1, line.p2, pt, new Vec2());
 
 export const Point_closestPoint = (point: Point) => point.pt;
 
 export const Polygon_closestPoint: ClosestPointDispatchTable[ShapeType.POLYGON] =
-    (polygon, pt) => {
-        // Closest point and closest (squared) distance if any. The best
-        // point is copied into an owned Vec2: the helper writes into
-        // temp1 every edge, so keeping its return value would leave the
-        // result holding the last edge's point, not the closest.
-        const best = new Vec2();
-        let bestDistance = Infinity;
-        // For all edges
-        const pts = polygon.pts,
-            len = pts.length;
-        const temp1 = new Vec2(),
-            temp2 = new Vec2(),
-            temp3 = new Vec2();
-        // TODO: rewrite this to use GJK?
-        for (let i = 0, j = len - 1; i < pts.length; j = i++) {
-            const closest = Line_closestPt_helper(
-                pts[i]!,
-                pts[j]!,
-                pt,
-                temp1,
-                temp2,
-                temp3,
-            );
-            const distance = Vec2_distance_squared(pt, closest);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                Vec2_copy(closest, best);
-            }
-        }
-        return best;
-    };
+    (polygon, pt) =>
+        closestPointOnPolygon(polygon.pts, pt, new Vec2(), closestResult);
 
 export const Rect_closestPoint: ClosestPointDispatchTable[ShapeType.RECTANGLE] =
     (rect, pt) => {

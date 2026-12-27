@@ -6,12 +6,10 @@ import {
     Mat2_transpose,
     Vec2,
     Vec2_add,
-    Vec2_addComponents_m,
     Vec2_clone,
     Vec2_copy,
     Vec2_dot,
     Vec2_length,
-    Vec2_length_squared,
     Vec2_scale_sv,
     Vec2_scale_sv_m,
     Vec2_set,
@@ -19,7 +17,6 @@ import {
     Vec2_sub_m,
     Vec2_unit,
 } from "../../linearAlgebra";
-import { clamp } from "../../misc";
 import { decomposeConvex } from "../decompose";
 import { Circle } from "../shape/Circle";
 import { CompoundShape } from "../shape/CompoundShape";
@@ -29,6 +26,7 @@ import { Point } from "../shape/Point";
 import { Polygon } from "../shape/Polygon";
 import { Rect, Rect_points } from "../shape/Rect";
 import { Shape, ShapeClassForType, ShapeType } from "../shape/Shape";
+import { closestPointOnPolygon } from "../shape/ops/closestPt";
 import { Circle_support, Ellipse_support } from "../shape/ops/support";
 import { Shape_transform } from "../shape/ops/transform";
 import { isConvex } from "../utils";
@@ -60,15 +58,27 @@ export type ManifoldPoint = {
     id: number;
     /**
      * Carried across frames by {@link cached_collideToManifold} for physics
-     * purposes. The collision code doesn't use this
+     * purposes. The collision code doesn't use this.
      */
     impulse?: number;
+    /**
+     * Tangent counterpart of {@link impulse}, along (-normal.y, normal.x).
+     * Carried across frames by {@link cached_collideToManifold} for physics
+     * purposes. The collision code doesn't use this.
+     */
+    tangentImpulse?: number;
 };
 
 export type Manifold = {
     /** A -> B. For merges, the deepest point's normal. */
     normal: Vec2;
     points: ManifoldPoint[];
+    /**
+     * Set by {@link cached_collideToManifold}: true when this manifold was
+     * returned flipped from canonical id order, so tangent impulse signs can be
+     * converted on the next call. Not meaningful otherwise.
+     */
+    flipped?: boolean;
 };
 
 const flip = (m: Manifold | null): Manifold | null => {
@@ -133,6 +143,7 @@ const scratchOrigin: Vec2[] = [new Vec2(0, 0)];
 const scratchN = new Vec2();
 const scratchDir = new Vec2();
 const scratchDelta = new Vec2();
+const scratchClosest = { edge: 0, distanceSquared: 0 };
 
 /** Outward unit normal of edge i (pts[i] -> pts[i+1]), either winding. */
 const edgeNormal = (
@@ -307,37 +318,24 @@ const closestPolyPair = (
         const edges = pass === 0 ? b : a;
         for (let i = 0; i < verts.length; i++) {
             const v = verts[i]!;
-            for (let j = 0; j < edges.length; j++) {
-                const e1 = edges[j]!;
-                const e2 = edges[(j + 1) % edges.length]!;
-                const ex = e2.x - e1.x;
-                const ey = e2.y - e1.y;
-                const t = clamp(
-                    ((v.x - e1.x) * ex + (v.y - e1.y) * ey) /
-                        (ex * ex + ey * ey || 1),
-                    0,
-                    1,
-                );
-                const px = e1.x + t * ex;
-                const py = e1.y + t * ey;
-                const dx = v.x - px;
-                const dy = v.y - py;
-                const d2 = dx * dx + dy * dy;
-                if (d2 < bestD2) {
-                    bestD2 = d2;
-                    if (pass === 0) {
-                        bestAx = v.x;
-                        bestAy = v.y;
-                        bestBx = px;
-                        bestBy = py;
-                        bestId = szudzikPair(i, j);
-                    } else {
-                        bestAx = px;
-                        bestAy = py;
-                        bestBx = v.x;
-                        bestBy = v.y;
-                        bestId = szudzikPair(j, i);
-                    }
+            closestPointOnPolygon(edges, v, scratchDir, scratchClosest);
+            const px = scratchDir.x;
+            const py = scratchDir.y;
+            const d2 = scratchClosest.distanceSquared;
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                if (pass === 0) {
+                    bestAx = v.x;
+                    bestAy = v.y;
+                    bestBx = px;
+                    bestBy = py;
+                    bestId = szudzikPair(i, scratchClosest.edge);
+                } else {
+                    bestAx = px;
+                    bestAy = py;
+                    bestBx = v.x;
+                    bestBy = v.y;
+                    bestId = szudzikPair(scratchClosest.edge, i);
                 }
             }
         }
@@ -438,27 +436,10 @@ const collideCirclePoly = (
         }
         return mergeManifolds(manifolds);
     }
-    let closestEdge = 0,
-        closestD2 = Infinity;
     const closest = new Vec2();
-    for (let i = 0; i < pts.length; i++) {
-        const a = pts[i]!,
-            b = pts[(i + 1) % pts.length]!;
-        const abx = b.x - a.x,
-            aby = b.y - a.y;
-        let t =
-            ((c.center.x - a.x) * abx + (c.center.y - a.y) * aby) /
-            (abx * abx + aby * aby || 1);
-        t = clamp(t, 0, 1);
-        Vec2_addComponents_m(a, t * abx, t * aby, scratchDir);
-        Vec2_sub_m(scratchDir, c.center, scratchDelta);
-        const d2 = Vec2_length_squared(scratchDelta);
-        if (d2 < closestD2) {
-            closestD2 = d2;
-            Vec2_copy(scratchDir, closest);
-            closestEdge = i;
-        }
-    }
+    closestPointOnPolygon(pts, c.center, closest, scratchClosest);
+    const closestEdge = scratchClosest.edge;
+    const closestD2 = scratchClosest.distanceSquared;
     const dist = sqrt(closestD2);
     const insideSep =
         pts.length >= 3
@@ -510,26 +491,11 @@ const collideEllipsePoly = (
         Vec2_copy(t, v);
     }
     // Closest point on the (filled) polygon to the origin.
-    let closest: Vec2 | null = null,
-        closestEdge = 0,
-        closestD2 = Infinity;
-    for (let i = 0; i < local.length; i++) {
-        const a = local[i]!,
-            b = local[(i + 1) % local.length]!;
-        const abx = b.x - a.x,
-            aby = b.y - a.y;
-        let t = (-a.x * abx - a.y * aby) / (abx * abx + aby * aby || 1);
-        t = clamp(t, 0, 1);
-        Vec2_addComponents_m(a, t * abx, t * aby, scratchDir);
-        const d2 = Vec2_length_squared(scratchDir);
-        if (d2 < closestD2) {
-            closestD2 = d2;
-            closest ??= new Vec2();
-            Vec2_copy(scratchDir, closest);
-            closestEdge = i;
-        }
-    }
-    if (!closest) return null;
+    if (!local.length) return null;
+    const closest = new Vec2();
+    closestPointOnPolygon(local, scratchOrigin[0]!, closest, scratchClosest);
+    const closestEdge = scratchClosest.edge;
+    const closestD2 = scratchClosest.distanceSquared;
     const dist = sqrt(closestD2);
     // Origin inside the polygon: penetration is to the nearest edge, and
     // the manifold normal flips (push polygon out the way it came).
@@ -820,21 +786,36 @@ export const cached_collideToManifold = (
     b: Shape,
 ): Manifold | null => {
     const key = szudzikPair(min(idA, idB), max(idA, idB));
-    const manifold =
-        idA <= idB ? collideToManifold(a, b) : flip(collideToManifold(b, a));
+    // Collide in canonical (id) order so point ids match across frames
+    // even when the caller swaps argument order; flip the result back.
+    const flipped = idA > idB;
+    const manifold = flipped
+        ? flip(collideToManifold(b, a))
+        : collideToManifold(a, b);
     const previous = cache.get(key);
     if (manifold && previous) {
+        // Tangent impulse sign is relative to the normal the caller saw.
+        // The previous manifold may have been returned flipped while this
+        // one is not (or vice versa); convert between the two.
+        const tangentSign = (previous.flipped ?? false) === flipped ? 1 : -1;
         for (let i = 0; i < manifold.points.length; i++) {
             const p = manifold.points[i]!;
             for (let j = 0; j < previous.points.length; j++) {
                 if (previous.points[j]!.id === p.id) {
                     p.impulse = previous.points[j]!.impulse;
+                    const tangent = previous.points[j]!.tangentImpulse;
+                    p.tangentImpulse =
+                        tangent === undefined
+                            ? undefined
+                            : tangentSign * tangent;
                     break;
                 }
             }
         }
     }
-    if (manifold) cache.set(key, manifold);
-    else cache.delete(key);
+    if (manifold) {
+        cache.set(key, manifold);
+        manifold.flipped = flipped;
+    } else cache.delete(key);
     return manifold;
 };

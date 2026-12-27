@@ -2,7 +2,11 @@ import { max, min, sqrt } from "lib0/math";
 import { cos, sin } from "../common";
 import { EventDispatcher } from "../events";
 import { BroadphaseAlgorithm } from "../geometry/broadphase";
-import { collideToManifold, Manifold } from "../geometry/narrowphase";
+import {
+    cached_collideToManifold,
+    collideToManifold,
+    Manifold,
+} from "../geometry/narrowphase";
 import { Shape_bbox, Shape_transform } from "../geometry/shape";
 import { szudzikPair } from "../hash";
 import { Mat23, Vec2, Vec2_addScaled_m, Vec2_scaleC_m } from "../linearAlgebra";
@@ -109,6 +113,8 @@ interface Contact<T> {
     points: ContactPoint[];
     /** Pair key for the warm-start cache. */
     key: number;
+    /** Cached manifold the points came from; impulses written back to it. */
+    manifold: Manifold;
 }
 
 const Body_getBbox = (body: Body<any>) => body.bbox;
@@ -151,8 +157,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     #pendingMutations: [isAdd: boolean, Body<T>][] = [];
     #pendingPluginMutations: [isAdd: boolean, WorldPlugin<T>][] = [];
     #contacts: Contact<T>[] = [];
-    /** Warm-start impulses by pair key -> point id -> [normal, tangent]. */
-    #impulseCache = new Map<number, Map<number, [number, number]>>();
+    /**
+     * Warm-start manifold cache, keyed by pair key. Points carry last step's
+     * normal/tangent impulses (written back after the velocity solve), matched
+     * by feature id in cached_collideToManifold.
+     */
+    #manifoldCache = new Map<number, Manifold>();
     /**
      * Touching pairs by key, kept so contactend can name both bodies even after
      * one of them has been removed from the world.
@@ -472,56 +482,67 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.#contacts.length = 0;
         const touchingNow = new Map<number, Contact<T>>();
         const considerPair = (a: Body<T>, b: Body<T>) => {
-            if (this.shouldCollide && !this.shouldCollide(a, b)) {
-                return;
-            }
             const key = pairKey(a, b);
-            if (this.#nonCollidingPairs.has(key)) return;
-            const manifold = collideToManifold(a.worldShape, b.worldShape);
-            if (!manifold || manifold.points.length === 0) return;
-            for (let i = 0; i < this.#plugins.length; i++) {
-                const filter = this.#plugins[i]!.filterContact;
-                if (
-                    filter &&
-                    !filter.call(this.#plugins[i], this, a, b, manifold)
-                )
-                    return;
-            }
-            const cached = this.#impulseCache.get(key);
-            const points: ContactPoint[] = [];
-            for (let i = 0; i < manifold.points.length; i++) {
-                const p = manifold.points[i]!;
-                const warm = cached?.get(p.id);
-                points.push({
-                    point: p.point,
-                    normal: p.normal,
-                    separation: p.separation,
-                    id: p.id,
-                    normalImpulse: warm ? warm[0] : 0,
-                    tangentImpulse: warm ? warm[1] : 0,
-                    normalMass: 0,
-                    tangentMass: 0,
-                    velocityBias: 0,
-                    rax: 0,
-                    ray: 0,
-                    rbx: 0,
-                    rby: 0,
-                });
-            }
-            const contact: Contact<T> = {
-                a,
-                b,
-                friction: sqrt(a.friction * b.friction),
-                restitution: max(a.restitution, b.restitution),
-                sensor: a.sensor || b.sensor,
-                points,
-                key,
-            };
-            this.#contacts.push(contact);
-            touchingNow.set(key, contact);
-            if (!this.#touchingPairs.has(key)) {
-                this.emit("contactbegin", [a, b, manifold]);
-            }
+            do {
+                if (this.shouldCollide && !this.shouldCollide(a, b)) {
+                    break;
+                }
+                if (this.#nonCollidingPairs.has(key)) break;
+                const manifold = cached_collideToManifold(
+                    this.#manifoldCache,
+                    a.id,
+                    a.worldShape,
+                    b.id,
+                    b.worldShape,
+                );
+                if (!manifold || manifold.points.length === 0) return;
+                for (let i = 0; i < this.#plugins.length; i++) {
+                    const filter = this.#plugins[i]!.filterContact;
+                    if (
+                        filter &&
+                        !filter.call(this.#plugins[i], this, a, b, manifold)
+                    ) {
+                        break;
+                    }
+                }
+                const points: ContactPoint[] = [];
+                for (let i = 0; i < manifold.points.length; i++) {
+                    const p = manifold.points[i]!;
+                    points.push({
+                        point: p.point,
+                        normal: p.normal,
+                        separation: p.separation,
+                        id: p.id,
+                        normalImpulse: p.impulse ?? 0,
+                        tangentImpulse: p.tangentImpulse ?? 0,
+                        normalMass: 0,
+                        tangentMass: 0,
+                        velocityBias: 0,
+                        rax: 0,
+                        ray: 0,
+                        rbx: 0,
+                        rby: 0,
+                    });
+                }
+                const contact: Contact<T> = {
+                    a,
+                    b,
+                    friction: sqrt(a.friction * b.friction),
+                    restitution: max(a.restitution, b.restitution),
+                    sensor: a.sensor || b.sensor,
+                    points,
+                    key,
+                    manifold,
+                };
+                this.#contacts.push(contact);
+                touchingNow.set(key, contact);
+                if (!this.#touchingPairs.has(key)) {
+                    this.emit("contactbegin", [a, b, manifold]);
+                }
+                return;
+            } while (false);
+            // Delete warm-start stuff since there was no collision.
+            this.#manifoldCache.delete(key);
         };
         // Dynamic-dynamic pairs from the dynamic broadphase, and
         // dynamic-vs-static by querying the static broadphase
@@ -544,6 +565,11 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             });
         }
         this.#touchingPairs = touchingNow;
+        // Prune warm-start entries for pairs that separated, were vetoed,
+        // or had a body removed: only touching pairs keep their impulses.
+        this.#manifoldCache.forEach((_manifold, key) => {
+            if (!touchingNow.has(key)) this.#manifoldCache.delete(key);
+        });
     }
 
     #prepareContact(contact: Contact<T>) {
@@ -690,17 +716,20 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     }
 
     #storeImpulses() {
-        this.#impulseCache.clear();
+        // Write solved impulses back onto the cached manifold points;
+        // cached_collideToManifold carries them to next step's points.
         for (let i = 0; i < this.#contacts.length; i++) {
             const contact = this.#contacts[i]!;
-            let byPoint = this.#impulseCache.get(contact.key);
-            if (!byPoint) {
-                byPoint = new Map();
-                this.#impulseCache.set(contact.key, byPoint);
-            }
+            const manifoldPoints = contact.manifold.points;
             for (let j = 0; j < contact.points.length; j++) {
                 const p = contact.points[j]!;
-                byPoint.set(p.id, [p.normalImpulse, p.tangentImpulse]);
+                for (let k = 0; k < manifoldPoints.length; k++) {
+                    if (manifoldPoints[k]!.id === p.id) {
+                        manifoldPoints[k]!.impulse = p.normalImpulse;
+                        manifoldPoints[k]!.tangentImpulse = p.tangentImpulse;
+                        break;
+                    }
+                }
             }
         }
     }

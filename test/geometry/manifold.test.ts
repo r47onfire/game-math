@@ -131,9 +131,15 @@ describe("collideToManifold", () => {
         const m1 = cached_collideToManifold(cache, 1, a, 2, b);
         expect(m1!.points.length).toBe(2);
         m1!.points[0]!.impulse = 7;
-        // Same pair, swapped argument order.
+        m1!.points[0]!.tangentImpulse = 3;
+        // Same pair, swapped argument order: normal impulse carries as-is,
+        // tangent impulse flips sign with the normal.
         const m2 = cached_collideToManifold(cache, 2, b, 1, a);
         expect(m2!.points.some((p) => p.impulse === 7)).toBeTrue();
+        expect(m2!.points.some((p) => p.tangentImpulse === -3)).toBeTrue();
+        // Swapping back restores the original tangent sign.
+        const m3 = cached_collideToManifold(cache, 1, a, 2, b);
+        expect(m3!.points.some((p) => p.tangentImpulse === 3)).toBeTrue();
         // Separated: cache entry dropped.
         expect(
             cached_collideToManifold(cache, 1, rect(0, 0, 5, 5), 2, b),

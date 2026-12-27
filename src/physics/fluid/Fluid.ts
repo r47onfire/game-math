@@ -1,4 +1,4 @@
-import { abs, floor, max, min, sqrt } from "lib0/math";
+import { abs, floor, max, min, sign, sqrt } from "lib0/math";
 import { cos, sin } from "../../common";
 import { collideToManifold } from "../../geometry/narrowphase";
 import { Circle } from "../../geometry/shape";
@@ -7,6 +7,19 @@ import { Vec2 } from "../../linearAlgebra";
 import { clamp } from "../../misc";
 import { Body } from "../Body";
 import { World, WorldPlugin } from "../World";
+
+// Wetting lives on Body only when the fluid plugin is part of the program
+declare module "../Body" {
+    interface Body<T> {
+        /**
+         * Per-fluid-type wetting factor, keyed by the type id
+         * Fluid.registerType returned: 1 (default for absent types) wets
+         * normally, 0 ignores adhesion, negative repels (mercury on glass:
+         * downward meniscus). Absent until set.
+         */
+        wetting?: Record<number, number>;
+    }
+}
 
 export interface FluidType {
     /** Rest density rho0 in Clavet units. @default 0.7 */
@@ -839,7 +852,8 @@ export class Fluid<T> implements WorldPlugin<T> {
             state.impulseY = 0;
         }
         for (let i = 0; i < this.count; i++) {
-            const type = this.types[this.typeId[i]!]!;
+            const typeId = this.typeId[i]!;
+            const type = this.types[typeId]!;
             for (let b = 0; b < bodies.length; b++) {
                 const body: Body<T> = bodies[b]!;
                 if (body.sensor) continue;
@@ -872,21 +886,33 @@ export class Fluid<T> implements WorldPlugin<T> {
                 if (point.separation >= 0) {
                     // Adhesion: pull the particle toward the surface
                     // (normal points particle -> body) so liquid wets and
-                    // climbs instead of beading off. Falloff to zero at
-                    // the reach limit, capped at the gap so the pull can
-                    // bring it to touching but never overshoot into the
-                    // body and oscillate.
+                    // climbs instead of beading off, scaled by how well
+                    // this fluid type wets this body (Body.wetting).
+                    // Negative wetting repels instead (mercury on glass).
+                    // Falloff to zero at the reach limit; magnitude capped
+                    // at the gap when pulling (never overshoot into the
+                    // body and oscillate) and at the remaining reach when
+                    // repelling (never shoved past where adhesion ends).
                     if (adhesionReach > 0) {
-                        const pull = min(
-                            type.adhesion *
-                                dt *
-                                dt *
-                                (1 - point.separation / adhesionReach),
-                            point.separation,
-                        );
-                        this.posX[i]! += point.normal.x * pull;
-                        this.posY[i]! += point.normal.y * pull;
-                        state.particleCount++;
+                        const wetting = body.wetting?.[typeId] ?? 1;
+                        if (wetting !== 0) {
+                            const magnitude = min(
+                                type.adhesion *
+                                    abs(wetting) *
+                                    dt *
+                                    dt *
+                                    (1 - point.separation / adhesionReach),
+                                wetting > 0
+                                    ? point.separation
+                                    : adhesionReach - point.separation,
+                            );
+                            const pull = sign(wetting) * magnitude;
+                            this.posX[i]! += point.normal.x * pull;
+                            this.posY[i]! += point.normal.y * pull;
+                            // Repelled particles are not wetting the body,
+                            // so they don't count as touching it.
+                            if (wetting > 0) state.particleCount++;
+                        }
                     }
                     continue;
                 }
@@ -894,7 +920,13 @@ export class Fluid<T> implements WorldPlugin<T> {
                 const push = -point.separation;
                 this.posX[i]! -= point.normal.x * push;
                 this.posY[i]! -= point.normal.y * push;
-                const wetFriction = clamp(type.wetFriction, 0, 1);
+                // A fluid that doesn't wet the body slides freely on it;
+                // wetting above 1 grips harder, still capped at no-slip.
+                const wetFriction = clamp(
+                    type.wetFriction * max(0, body.wetting?.[typeId] ?? 1),
+                    0,
+                    1,
+                );
                 if (wetFriction > 0) {
                     // Damp tangential particle velocity relative to the
                     // surface point velocity; reaction goes to the body.

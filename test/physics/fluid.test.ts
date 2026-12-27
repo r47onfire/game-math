@@ -470,3 +470,31 @@ test("removing a body in liquid fires fluidexit and prunes state", () => {
     expect(exits).toBe(1);
     expect(fluid.bodyState(body)).toBeUndefined();
 });
+
+test("wetting: positive pulls to wall, negative repels, absent is 1", () => {
+    const run = (wetting?: Record<number, number>) => {
+        const world = makeWorld0();
+        const fluid = world.addPlugin(new Fluid());
+        const mercury = fluid.registerType({ adhesion: 20000 });
+        const wall = world.addBody(
+            new Body(new Rect(new Vec2(0, -100), new Vec2(40, 200)), {
+                pos: new Vec2(100, 0),
+                isStatic: true,
+            }),
+        );
+        if (wetting !== undefined) wall.wetting = { [mercury]: wetting[0]! };
+        // Particle radius in coupling is radius/4 = 5, wall face at x=100,
+        // adhesion reach is radius/2 = 10: start with a 5px gap.
+        fluid.addParticle(90, 0, mercury);
+        step(world, 0.2);
+        return fluid.posX[0]!;
+    };
+    const absent = run(undefined);
+    const positive = run({ 0: 1 });
+    const zero = run({ 0: 0 });
+    const negative = run({ 0: -1 });
+    expect(absent).toBeCloseTo(positive, 6);
+    expect(positive).toBeGreaterThan(93); // pulled to (near) touching
+    expect(zero).toBeCloseTo(90, 6); // no adhesion at all
+    expect(negative).toBeLessThan(88); // repelled away from the wall
+});

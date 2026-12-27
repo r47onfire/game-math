@@ -1,4 +1,4 @@
-import { abs, sqrt } from "lib0/math";
+import { abs, max, sqrt } from "lib0/math";
 import { cos, sin } from "../common";
 import { V2_DOWN, V2_RIGHT, Vec2 } from "./Vec2";
 
@@ -43,9 +43,10 @@ export const Mat2_transpose = (m: Mat2) => {
 export const Mat2_eigenvalues = (m_: Mat2): [number, number] => {
     const m = Mat2_trace(m_) / 2;
     const d = Mat2_det(m_);
-    const e1 = m + sqrt(m * m - d);
-    const e2 = m - sqrt(m * m - d);
-    return [e1, e2];
+    // for equal eigenvalues (e.g. a rotated circle) rounding error can
+    // make m*m - d negative
+    const disc = sqrt(max(m * m - d, 0));
+    return [m + disc, m - disc];
 };
 
 export const Mat2_eigenvectors = (
