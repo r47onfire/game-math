@@ -1,0 +1,11 @@
+# Functions
+
+## linearAlgebra
+
+### `Mat2_det`
+```ts
+Mat2_det(m: Mat2): number
+```
+**Parameters:**
+- `m: Mat2`
+**Returns:** `number`

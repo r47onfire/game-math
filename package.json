@@ -5,16 +5,38 @@
     "version": "0.1.0",
     "description": "library of math useful for games and apps",
     "main": "src/index.ts",
+    "exports": {
+        ".": {
+            "import": "./src/index.ts",
+            "types": "./src/index.ts"
+        }
+    },
     "type": "module",
     "scripts": {
-        "build": "bun scripts/build.ts",
+        "build": "bun run scripts/build.ts",
+        "build:docs": "bun typedoc",
+        "build:website": "bun run --sequential clean:dist clean:docs prepare build:docs",
+        "clean:dist": "rm -rf dist/*",
+        "clean:docs": "rm -rf docs/*",
+        "dev": "bun run --parallel \"dev:*\"",
+        "dev:serve": "python3 -m http.server -d docs",
+        "dev:watch": "bun nodemon -e js,json,ts,css,md,html -w . --exec \"bun run build:website\"",
         "prepare": "bun run build --minify",
-        "test": "bun test --only-failures"
+        "test": "bun test --only-failures",
+        "test:watch": "bun run test --watch"
+    },
+    "nodemonConfig": {
+        "ignore": [
+            "**/docs/**",
+            "**/dist/**",
+            "**/skills/**"
+        ]
     },
     "repository": {
         "type": "git",
         "url": "https://github.com/r47onfire/game-math.git"
     },
+    "homepage": "https://r47onfire.github.io/game-math",
     "keywords": [],
     "author": "dragoncoder047",
     "contributors": [
@@ -24,8 +46,11 @@
     ],
     "license": "AGPL-3.0-only",
     "devDependencies": {
+        "@skillit/typedoc": "^2.0.4",
         "@types/bun": "^1.5.0",
-        "@types/node": "^26.6.12"
+        "@types/node": "^26.6.12",
+        "nodemon": "^3.1.14",
+        "typedoc": "^0.28.20"
     },
     "dependencies": {
         "lib0": "^0.2.121"

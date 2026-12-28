@@ -1,0 +1,13 @@
+# Functions
+
+## linearAlgebra
+
+### `Mat23_transformPointV_m`
+```ts
+Mat23_transformPointV_m(m: Mat23, p: Vec2, out: Vec2): Vec2
+```
+**Parameters:**
+- `m: Mat23`
+- `p: Vec2`
+- `out: Vec2`
+**Returns:** `Vec2`
