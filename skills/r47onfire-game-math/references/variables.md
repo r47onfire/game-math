@@ -377,9 +377,8 @@ const Compound_closestPoint: ClosestPointDispatchTable[COMPOUND]
 ```
 
 ### `Circle_contains`
-True if `point` is in `circle`, comparing the squared distance from the
-center against `circle.radius` (not radius squared): &lt;= when `includeBorder`
-is true (the default), &lt; when false.
+True if `point` is in `circle`: distance from the center &lt;= radius when
+`includeBorder` is true (the default), &lt; radius when false.
 ```ts
 const Circle_contains: ContainsDispatchTable[CIRCLE]
 ```
@@ -632,5 +631,7 @@ True if the filled `circle` and filled `polygon` overlap: any polygon edge
 crosses the circle, the polygon lies inside the circle, or the circle center
 lies inside the polygon.
 ```ts
+const Circle_collides_Polygon: CollisionDispatchTableT<CIRCLE>[POLYGON]
+```
 
 <!-- truncated -->

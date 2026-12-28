@@ -51,7 +51,7 @@ export const breadthFirstSearch = (
 
         // TODO: Remove non-null assertion
         for (const next of graph.getNeighbors(current!)) {
-            if (!cameFrom.get(next)) {
+            if (!cameFrom.has(next)) {
                 frontier.push(next);
                 // TODO: Remove non-null assertion
                 cameFrom.set(next, current!);
@@ -139,11 +139,13 @@ export const aStarSearch = (graph: Graph, start: number, goal: number) => {
         for (const next of graph.getNeighbors(current!)) {
             const newCost =
                 (costSoFar.get(current!) || 0) +
-                graph.travelCost(current!, next) +
-                graph.goalHeuristic(next, goal);
+                graph.travelCost(current!, next);
             if (!costSoFar.has(next) || newCost < costSoFar.get(next)!) {
                 costSoFar.set(next, newCost);
-                frontier.insert({ cost: newCost, node: next });
+                frontier.insert({
+                    cost: newCost + graph.goalHeuristic(next, goal),
+                    node: next,
+                });
                 cameFrom.set(next, current!);
             }
         }

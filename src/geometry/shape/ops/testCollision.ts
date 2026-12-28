@@ -613,11 +613,12 @@ export const Polygon_collides_Polygon: CollisionDispatchTableT<ShapeType.POLYGON
         );
     };
 /**
- * True if the filled polygon and rect overlap. Delegates to
- * Rect_collides_Polygon with the arguments swapped, so its border rules apply.
+ * True if the filled polygon and rect overlap, tested as polygon against the
+ * rect's four corners.
  */
 export const Polygon_collides_Rect: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.RECTANGLE] =
-    (polygon, rect) => Rect_collides_Polygon(rect, polygon);
+    (polygon, rect) =>
+        Polygon_collides_Polygon(polygon, new Polygon(Rect_points(rect)));
 
 /**
  * True if the filled polygon collides with any part of `compound`. Delegates to

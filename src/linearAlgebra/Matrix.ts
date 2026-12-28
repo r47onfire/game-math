@@ -270,7 +270,7 @@ export const Matrix_applyMulti = <A extends number[]>(
     argArray ??= rest.map((_) => 0) as A;
     for (let i = 0; i < m.rows; i++) {
         for (let j = 0; j < m.cols; j++) {
-            for (let a = 0; a <= rest.length; a++) {
+            for (let a = 0; a < rest.length; a++) {
                 argArray[a] = Matrix_get(rest[a]!, i, j);
             }
             Matrix_put(m, i, j, op(Matrix_get(m, i, j), argArray, i, j));

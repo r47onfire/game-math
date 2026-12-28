@@ -19,7 +19,7 @@ LinkedList_length(ll: LinkedList<any>): number
 ```
 **Parameters:**
 - `ll: LinkedList<any>` — The list.
-**Returns:** `number` — Its LinkedListNode.length|length; or 0 for the empty list.
+**Returns:** `number` — Its `length`; or 0 for the empty list.
 
 ### `LinkedList_pop`
 Split a non-empty list into its head value and the rest.

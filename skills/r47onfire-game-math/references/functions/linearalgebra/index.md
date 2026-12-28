@@ -93,8 +93,8 @@ focus scaling the x/y projection. |
 T(p). Returns m. |
 | [Mat4_scale_i](mat4-scale-i.md) | Scales m in place by (p.x, p.y, 1) in m's local coordinates: m = m * S(p).
 Returns m. |
-| [Mat4_rotateX_i](mat4-rotate-x-i.md) | Rotates the x/y components of m's first two columns by a degrees in place (z
-components and translation are untouched); returns m. |
+| [Mat4_rotateX_i](mat4-rotate-x-i.md) | Rotates m about the x axis by a degrees in place, in m's local coordinates: m
+= m * Rx(a), matching Mat4_rotateX. Returns m. |
 | [Mat4_mul_Mat4](mat4-mul-mat4.md) | New Mat4: the matrix product m * other (other applies to points first). |
 | [Mat4_mul_Vec2](mat4-mul-vec2.md) | New Vec2: point p transformed by m's x/y rows, including translation; z and w
 are ignored. |

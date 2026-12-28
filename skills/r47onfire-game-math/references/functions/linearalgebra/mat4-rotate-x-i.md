@@ -3,8 +3,8 @@
 ## linearAlgebra
 
 ### `Mat4_rotateX_i`
-Rotates the x/y components of m's first two columns by a degrees in place (z
-components and translation are untouched); returns m.
+Rotates m about the x axis by a degrees in place, in m's local coordinates: m
+= m * Rx(a), matching Mat4_rotateX. Returns m.
 ```ts
 Mat4_rotateX_i(m: Mat4, a: number): Mat4
 ```

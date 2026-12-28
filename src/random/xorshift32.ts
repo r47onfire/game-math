@@ -11,6 +11,6 @@ export const xorshift32 = (seed: number): RandomSource => {
         seed ^= seed << 13;
         seed ^= seed >> 17;
         seed ^= seed << 5;
-        return seed / 0xffffffff;
+        return (seed >>> 0) / 0x100000000;
     };
 };

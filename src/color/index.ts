@@ -284,8 +284,8 @@ export const Color_fromWavelengthNm = (w: number, out?: Color): Color => {
     else if (w < 380 || w > 780) factor = 0;
     if (!out) return new Color(r * factor, g * factor, b * factor);
     out.r = r * factor;
-    out.r = g * factor;
-    out.r = b * factor;
+    out.g = g * factor;
+    out.b = b * factor;
     return out;
 };
 

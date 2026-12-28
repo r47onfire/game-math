@@ -31,9 +31,8 @@ export const lessThan = (a: number, b: number, orEqualTo: boolean) =>
     orEqualTo ? a <= b : a < b;
 
 /**
- * True if `point` is in `circle`, comparing the squared distance from the
- * center against `circle.radius` (not radius squared): <= when `includeBorder`
- * is true (the default), < when false.
+ * True if `point` is in `circle`: distance from the center <= radius when
+ * `includeBorder` is true (the default), < radius when false.
  */
 export const Circle_contains: ContainsDispatchTable[ShapeType.CIRCLE] = (
     circle,
@@ -42,7 +41,7 @@ export const Circle_contains: ContainsDispatchTable[ShapeType.CIRCLE] = (
 ) =>
     lessThan(
         Vec2_distance_squared(circle.center, point),
-        circle.radius,
+        circle.radius * circle.radius,
         includeBorder,
     );
 

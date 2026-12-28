@@ -222,7 +222,12 @@ export class NavMesh implements Graph {
 
     getPath(start: number, goal: number): number[] {
         // Points are not within the navigation mesh
-        if (start === undefined || goal === undefined) {
+        if (
+            start === undefined ||
+            goal === undefined ||
+            !this.#polygons[start] ||
+            !this.#polygons[goal]
+        ) {
             return [];
         }
 
@@ -231,7 +236,7 @@ export class NavMesh implements Graph {
             return [start, goal];
         }
 
-        return aStarSearch(this, start, goal)!;
+        return aStarSearch(this, start, goal) ?? [];
     }
 
     /** @param edges True=edges, false=centroids */
@@ -240,7 +245,7 @@ export class NavMesh implements Graph {
         const goalPolygon = this.#getLocation(goal);
 
         // Points are not within the navigation mesh
-        if (startPolygon === undefined || goalPolygon === undefined) {
+        if (startPolygon === null || goalPolygon === null) {
             return [];
         }
 

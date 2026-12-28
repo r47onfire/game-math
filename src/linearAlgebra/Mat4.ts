@@ -118,21 +118,19 @@ export const Mat4_scale_i = (m: Mat4, p: Vec2): Mat4 => {
 };
 
 /**
- * Rotates the x/y components of m's first two columns by a degrees in place (z
- * components and translation are untouched); returns m.
+ * Rotates m about the x axis by a degrees in place, in m's local coordinates: m
+ * = m * Rx(a), matching Mat4_rotateX. Returns m.
  */
 export const Mat4_rotateX_i = (m: Mat4, a: number): Mat4 => {
     a = deg2rad(-a);
     const c = cos(a);
     const s = sin(a);
-    const m0 = m.m[0];
-    const m1 = m.m[1];
-    const m4 = m.m[4];
-    const m5 = m.m[5];
-    m.m[0] = m0 * c + m1 * s;
-    m.m[1] = -m0 * s + m1 * c;
-    m.m[4] = m4 * c + m5 * s;
-    m.m[5] = -m4 * s + m5 * c;
+    for (let row = 0; row < 4; row++) {
+        const col1 = m.m[4 + row]!;
+        const col2 = m.m[8 + row]!;
+        m.m[4 + row] = c * col1 - s * col2;
+        m.m[8 + row] = s * col1 + c * col2;
+    }
     return m;
 };
 
