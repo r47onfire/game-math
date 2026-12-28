@@ -42,7 +42,7 @@ export const LinkedList_push = <T>(
  * Get the number of values in a list, accounting for null (empty list).
  *
  * @param ll - The list.
- * @returns Its {@link LinkedListNode.length|length}; or 0 for the empty list.
+ * @returns Its {@link LinkedListNode.length length}; or 0 for the empty list.
  */
 export const LinkedList_length = (ll: LinkedList<any>): number => {
     return ll ? ll.length : 0;
