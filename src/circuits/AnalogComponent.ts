@@ -1,9 +1,9 @@
-import { NodeName, StampContext } from "./Circuit";
+import { NodeName, StampContext } from "./AnalogCircuit";
 
-export abstract class Component {
+export abstract class AnalogComponent {
     /** Parasitic series resistance (ohms). Regularizes loops/shorts. */
     seriesResistance = 0;
-    /** Parasitic parallel leakage conductance (siemens). */
+    /** Parasitic parallel leakage conductance (mhos). */
     parallelConductance = 0;
     /** Current through the component from its first terminal, after a step. */
     current = 0;

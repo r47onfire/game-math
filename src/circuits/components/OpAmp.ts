@@ -1,4 +1,4 @@
-import { NodeName } from "../Circuit";
+import { NodeName } from "../AnalogCircuit";
 import {
     Dual,
     Dual_add_m,
@@ -8,7 +8,7 @@ import {
     Dual_sub_m,
     Dual_tanh_m,
 } from "../dual";
-import { NonlinearComponent } from "./NonlinearComponent";
+import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 
 /**
  * Op-amp with finite gain, output resistance, and smooth saturation: f = Vout +
@@ -16,7 +16,7 @@ import { NonlinearComponent } from "./NonlinearComponent";
  * the output terminal (branch unknown j[0]). Inputs draw no current (add
  * leakage resistors externally if wanted). Terminals: out, inPlus, inMinus.
  */
-export class OpAmp extends NonlinearComponent {
+export class OpAmp extends NonlinearAnalogComponent {
     override branchCount = 1;
     constructor(
         public out: NodeName,

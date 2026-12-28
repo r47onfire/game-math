@@ -1,10 +1,10 @@
-import { NodeName } from "../Circuit";
+import { NodeName } from "../AnalogCircuit";
 import { Dual, Dual_divS_m, Dual_neg_m, Dual_sub_m } from "../dual";
-import { NonlinearComponent } from "./NonlinearComponent";
+import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 import { clamp } from "../../misc";
 
 /** Memristor: resistance interpolates with state w in [0,1]. */
-export class Memristor extends NonlinearComponent {
+export class Memristor extends NonlinearAnalogComponent {
     w = 0.5;
     constructor(
         public a: NodeName,

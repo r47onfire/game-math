@@ -1,8 +1,8 @@
 import { abs, max } from "lib0/math";
 import { Joint } from "../../physics/joints/Joint";
-import { NodeName, StampContext } from "../Circuit";
-import type { CircuitPlugin } from "../CircuitPlugin";
-import { Parasitics } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import type { AnalogCircuitPlugin } from "../AnalogCircuitPlugin";
+import { Parasitics } from "../AnalogComponent";
 import { TwoTerminal } from "./TwoTerminal";
 
 /**
@@ -10,9 +10,9 @@ import { TwoTerminal } from "./TwoTerminal";
  * velocity is the shaft speed; or prismatic for a voice coil): winding
  * resistance plus back-EMF ke * omegaRel electrically, torque or force kt *
  * current applied equal-and- opposite to the joint's two bodies after each
- * circuit step. Run the circuit via {@link CircuitPlugin} so torque lands before
- * the physics velocity solver. Does not simulate cogging or torque ripple due
- * to a commutator or iron rotor.
+ * circuit step. Run the circuit via {@link AnalogCircuitPlugin} so torque lands
+ * before the physics velocity solver. Does not simulate cogging or torque
+ * ripple due to a commutator or iron rotor.
  */
 export class DCMotor<T> extends TwoTerminal {
     constructor(

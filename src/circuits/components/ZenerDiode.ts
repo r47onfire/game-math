@@ -1,4 +1,4 @@
-import { NodeName } from "../Circuit";
+import { NodeName } from "../AnalogCircuit";
 import {
     Dual,
     Dual_add_m,
@@ -10,10 +10,10 @@ import {
     Dual_sub_m,
     Dual_subS_m,
 } from "../dual";
-import { NonlinearComponent } from "./NonlinearComponent";
+import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 
 /** Zener diode: forward Shockley plus reverse breakdown. */
-export class ZenerDiode extends NonlinearComponent {
+export class ZenerDiode extends NonlinearAnalogComponent {
     constructor(
         public anode: NodeName,
         public cathode: NodeName,

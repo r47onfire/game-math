@@ -1,4 +1,4 @@
-import { NodeName } from "../Circuit";
+import { NodeName } from "../AnalogCircuit";
 import {
     Dual,
     Dual_addS_m,
@@ -8,10 +8,10 @@ import {
     Dual_sub_m,
     Dual_subS_m,
 } from "../dual";
-import { NonlinearComponent } from "./NonlinearComponent";
+import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 
 /** MOSFET, level-1 square law. Terminals: drain, gate, source. */
-export class MOSFET extends NonlinearComponent {
+export class MOSFET extends NonlinearAnalogComponent {
     constructor(
         public drain: NodeName,
         public gate: NodeName,

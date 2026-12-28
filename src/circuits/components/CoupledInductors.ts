@@ -1,7 +1,7 @@
 import { abs, max, sqrt } from "lib0/math";
 import { clamp } from "../../misc";
-import { NodeName, StampContext } from "../Circuit";
-import { Component } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { AnalogComponent } from "../AnalogComponent";
 import { Inductor } from "./Inductor";
 
 /**
@@ -123,7 +123,7 @@ export class InductorGroup {
  * coupling the same pair twice forwards to the existing pair instead of
  * double-registering. Removing this component unregisters the coupling.
  */
-export class CoupledInductors extends Component {
+export class CoupledInductors extends AnalogComponent {
     #model = new InductorGroup();
     constructor(
         public inductor1: Inductor,

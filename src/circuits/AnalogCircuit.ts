@@ -1,6 +1,6 @@
 import { abs, max } from "lib0/math";
 import { SparseMatrix } from "../linearAlgebra";
-import { Component } from "./Component";
+import { AnalogComponent } from "./AnalogComponent";
 
 export type NodeName = PropertyKey;
 export const GROUND = 0;
@@ -121,8 +121,8 @@ export interface CircuitOptions {
  * components (diode) re-linearize and iterate (Newton) until node voltages stop
  * moving.
  */
-export class Circuit {
-    #components: Component[] = [];
+export class AnalogCircuit {
+    #components: AnalogComponent[] = [];
     #voltages = new Map<NodeName, number>();
     #gmin: number;
     #maxIterations: number;
@@ -139,16 +139,16 @@ export class Circuit {
     }
 
     /** All components currently in the circuit (read-only view). */
-    get components(): readonly Component[] {
+    get components(): readonly AnalogComponent[] {
         return this.#components;
     }
 
-    add<T extends Component>(component: T): T {
+    add<T extends AnalogComponent>(component: T): T {
         this.#components.push(component);
         return component;
     }
 
-    remove(component: Component): void {
+    remove(component: AnalogComponent): void {
         const i = this.#components.indexOf(component);
         if (i >= 0) {
             this.#components.splice(i, 1);

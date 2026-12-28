@@ -1,5 +1,5 @@
-import { NodeName, StampContext } from "../Circuit";
-import { Component } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { AnalogComponent } from "../AnalogComponent";
 import { Dual } from "../dual";
 import { clamp } from "../../misc";
 
@@ -11,7 +11,7 @@ import { clamp } from "../../misc";
  * currents each Newton iteration. Branching on .val is allowed (piecewise
  * models); state lives outside eval and updates in updateState.
  */
-export abstract class NonlinearComponent extends Component {
+export abstract class NonlinearAnalogComponent extends AnalogComponent {
     #operatingVoltages = new Float64Array(0);
     #operatingCurrents = new Float64Array(0);
     #seededV: Dual[] = [];

@@ -1,9 +1,9 @@
-import { NodeName, StampContext } from "../Circuit";
-import { Component } from "../Component";
-import { Parasitics } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { AnalogComponent } from "../AnalogComponent";
+import { Parasitics } from "../AnalogComponent";
 
 /** Voltage-controlled voltage source: V(b)-V(a) = gain * (V(ctrlB)-V(ctrlA)). */
-export class VCVS extends Component {
+export class VCVS extends AnalogComponent {
     esr: number;
     #row = -1;
     constructor(

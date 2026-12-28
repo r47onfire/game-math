@@ -1,6 +1,6 @@
 import { max, pow } from "lib0/math";
-import { NodeName } from "../Circuit";
-import { Parasitics } from "../Component";
+import { NodeName } from "../AnalogCircuit";
+import { Parasitics } from "../AnalogComponent";
 import { Resistor } from "./Resistor";
 
 /** Light-dependent resistor: resistance falls as light (0..1) rises. */

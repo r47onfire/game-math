@@ -1,5 +1,5 @@
-import { NodeName, StampContext } from "../Circuit";
-import { Parasitics } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { Parasitics } from "../AnalogComponent";
 import { CoupledInductors, InductorGroup } from "./CoupledInductors";
 import { TwoTerminal } from "./TwoTerminal";
 

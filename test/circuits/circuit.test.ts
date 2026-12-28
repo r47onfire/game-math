@@ -13,7 +13,7 @@ import {
     ZenerDiode,
     Capacitor,
     CurrentSource,
-    Circuit,
+    AnalogCircuit,
     Diode,
     GROUND,
     Inductor,
@@ -25,14 +25,14 @@ import {
     CoupledInductors,
 } from "../../src/circuits";
 import { Color_fromWavelengthNm } from "../../src";
-import { CircuitPlugin, DCMotor } from "../../src/circuits";
+import { AnalogCircuitPlugin, DCMotor } from "../../src/circuits";
 import { BVHTree } from "../../src/geometry/broadphase";
 import { Circle } from "../../src/geometry/shape";
 import { Vec2 } from "../../src/linearAlgebra";
 import { Body, RevoluteJoint, World } from "../../src/physics";
 
 test("voltage divider", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 10));
     c.add(new Resistor("vcc", "mid", 1000));
     c.add(new Resistor("mid", GROUND, 1000));
@@ -41,7 +41,7 @@ test("voltage divider", () => {
 });
 
 test("voltage source loop solves finite via parasitics", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const a = c.add(new VoltageSource(GROUND, "n", 5));
     c.add(new VoltageSource(GROUND, "n", 3));
     c.step(1e-3);
@@ -50,7 +50,7 @@ test("voltage source loop solves finite via parasitics", () => {
 });
 
 test("floating subcircuit does not singular-matrix", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource("x", "y", 5));
     c.add(new Resistor("y", "x", 100));
     c.step(1e-3);
@@ -58,7 +58,7 @@ test("floating subcircuit does not singular-matrix", () => {
 });
 
 test("RC charging follows exponential", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     c.add(new Resistor("vcc", "cap", 1000));
     c.add(new Capacitor("cap", GROUND, 1e-6));
@@ -71,7 +71,7 @@ test("RC charging follows exponential", () => {
 });
 
 test("RL current ramp", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     const l = c.add(new Inductor("vcc", "n", 1e-3));
     c.add(new Resistor("n", GROUND, 10));
@@ -81,7 +81,7 @@ test("RL current ramp", () => {
 });
 
 test("op-amp follower via VCVS", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "in", 2.5));
     // out = 1e5 * (in - out)  =>  out ~= in
     c.add(new VCVS(GROUND, "out", "out", "in", 1e5));
@@ -91,7 +91,7 @@ test("op-amp follower via VCVS", () => {
 });
 
 test("diode drop", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     c.add(new Resistor("vcc", "d", 1000));
     const d = c.add(new Diode("d", GROUND));
@@ -102,7 +102,7 @@ test("diode drop", () => {
 });
 
 test("capacitor across voltage source ringing decays via ESR", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     const cap = c.add(new Capacitor("vcc", GROUND, 1e-6));
     let first = 0;
@@ -117,7 +117,7 @@ test("capacitor across voltage source ringing decays via ESR", () => {
 });
 
 test("0-ohm resistor wire solves finite", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     c.add(new Resistor("vcc", "n", 0));
     c.add(new Resistor("n", GROUND, 1000));
@@ -126,7 +126,7 @@ test("0-ohm resistor wire solves finite", () => {
 });
 
 test("preset capacitor voltage is honored", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const cap = c.add(new Capacitor("cap", GROUND, 1e-6));
     cap.voltageAcross = 5;
     c.add(new Resistor("cap", GROUND, 1000));
@@ -135,7 +135,7 @@ test("preset capacitor voltage is honored", () => {
 });
 
 test("VCVS current reads back", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "in", 2.5));
     const amp = c.add(new VCVS(GROUND, "out", "out", "in", 1e5));
     c.add(new Resistor("out", GROUND, 1000));
@@ -146,7 +146,7 @@ test("VCVS current reads back", () => {
 test("theta companion state updates match stamps (constant current cap)", () => {
     // 1A into 1F: voltage rises exactly dt per step after the first,
     // at any theta.
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const cap = c.add(
         new Capacitor("n", GROUND, 1, { esr: 0, esl: 0, leakage: 0 }),
     );
@@ -157,7 +157,7 @@ test("theta companion state updates match stamps (constant current cap)", () => 
 });
 
 test("theta companion state updates match stamps (constant voltage inductor)", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const ind = c.add(new Inductor("n", GROUND, 1, { esr: 0, esl: 0, epc: 0 }));
     c.add(new VoltageSource(GROUND, "n", 1, { esr: 0, esl: 0 }));
     for (let i = 0; i < 5; i++) c.step(0.1);
@@ -165,7 +165,7 @@ test("theta companion state updates match stamps (constant voltage inductor)", (
 });
 
 test("voltage source current reads back with zero parasitics", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const vs = c.add(new VoltageSource(GROUND, "vcc", 5, { esr: 0, esl: 0 }));
     c.add(new Resistor("vcc", GROUND, 1000));
     c.step(1e-3);
@@ -173,7 +173,7 @@ test("voltage source current reads back with zero parasitics", () => {
 });
 
 test("rewiring a terminal between steps takes effect", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     const r = c.add(new Resistor("vcc", "n1", 1000));
     c.add(new Resistor("n1", GROUND, 1000));
@@ -186,7 +186,7 @@ test("rewiring a terminal between steps takes effect", () => {
 });
 
 test("zeroing parasitics after construction keeps component connected", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const cap = c.add(new Capacitor("n", GROUND, 1e-6));
     cap.esr = 0;
     cap.esl = 0;
@@ -203,7 +203,7 @@ test("dual numbers give exact gradients", () => {
 });
 
 test("BJT common-emitter switch", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     c.add(new Resistor("vcc", "col", 1000));
     const q = c.add(new BJT("col", "base", GROUND));
@@ -216,7 +216,7 @@ test("BJT common-emitter switch", () => {
 });
 
 test("MOSFET switch", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     c.add(new Resistor("vcc", "drain", 1000));
     c.add(new MOSFET("drain", "gate", GROUND, 1, 1e-3));
@@ -226,7 +226,7 @@ test("MOSFET switch", () => {
 });
 
 test("zener clamps reverse voltage", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 12));
     c.add(new Resistor("vcc", "z", 1000));
     c.add(new ZenerDiode(GROUND, "z", 5.1));
@@ -236,7 +236,7 @@ test("zener clamps reverse voltage", () => {
 });
 
 test("memristor resistance switches with current", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 1));
     const m = c.add(new Memristor("vcc", GROUND));
     const before = m.resistance;
@@ -245,14 +245,14 @@ test("memristor resistance switches with current", () => {
 });
 
 test("op-amp follower and saturation", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "in", 2.5));
     c.add(new OpAmp("out", "in", "out"));
     c.add(new Resistor("out", GROUND, 1000));
     for (let i = 0; i < 20; i++) c.step(1e-3);
     expect(c.voltage("out")).toBeCloseTo(2.5, 2);
 
-    const c2 = new Circuit();
+    const c2 = new AnalogCircuit();
     c2.add(new VoltageSource(GROUND, "in", 1));
     c2.add(new OpAmp("out", "in", GROUND, 1e5, 15));
     c2.add(new Resistor("out", GROUND, 100000));
@@ -263,7 +263,7 @@ test("op-amp follower and saturation", () => {
 });
 
 test("op-amp inverting amplifier", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "in", 1));
     c.add(new Resistor("in", "sum", 1000));
     c.add(new Resistor("sum", "out", 10000));
@@ -274,7 +274,7 @@ test("op-amp inverting amplifier", () => {
 });
 
 test("analog multiplier", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "x", 3));
     c.add(new VoltageSource(GROUND, "y", 4));
     c.add(new Multiplier("x", GROUND, "y", GROUND, GROUND, "w"));
@@ -285,7 +285,7 @@ test("analog multiplier", () => {
 });
 
 test("multiplier as squarer with z offset", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "x", 5));
     c.add(new VoltageSource(GROUND, "z", 1));
     c.add(new Multiplier("x", GROUND, "x", GROUND, "z", "w"));
@@ -296,7 +296,7 @@ test("multiplier as squarer with z offset", () => {
 });
 
 test("LED brightness and LDR", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     const led = c.add(new LED("vcc", "mid", 2));
     c.add(new Resistor("mid", GROUND, 300));
@@ -310,7 +310,7 @@ test("LED brightness and LDR", () => {
 });
 
 test("CoupledInductors pair, k=1 stays finite", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const src = c.add(new VoltageSource(GROUND, "in", 0));
     const l1 = c.add(new Inductor("in", GROUND, 1e-3));
     const l2 = c.add(new Inductor("out", GROUND, 4e-3));
@@ -327,7 +327,7 @@ test("CoupledInductors pair, k=1 stays finite", () => {
 });
 
 test("three inductors coupled pairwise compose into one group", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const src = c.add(new VoltageSource(GROUND, "in", 0));
     const l1 = c.add(new Inductor("in", GROUND, 1e-3));
     const l2 = c.add(new Inductor("out2", GROUND, 4e-3));
@@ -354,7 +354,7 @@ test("three inductors coupled pairwise compose into one group", () => {
 });
 
 test("LED as photodiode: light generates reverse current", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const led = c.add(new LED("sense", GROUND, 2, 1e-3));
     c.add(new Resistor("sense", GROUND, 1000));
     led.light = 1;
@@ -366,7 +366,7 @@ test("LED as photodiode: light generates reverse current", () => {
 
 test("diode Vf drops with temperature; LED blue-shifts when cold", () => {
     const vfAt = (temperature: number) => {
-        const c = new Circuit();
+        const c = new AnalogCircuit();
         c.add(new VoltageSource(GROUND, "vcc", 5));
         const d = c.add(new Diode("vcc", "mid"));
         d.temperature = temperature;
@@ -394,7 +394,7 @@ test("diode Vf drops with temperature; LED blue-shifts when cold", () => {
     expect(warm.r).toBeGreaterThan(warm.g);
     expect(coldColor.g).toBeGreaterThan(coldColor.r);
     // ...and it still lights up down there, at a somewhat higher Vf.
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource(GROUND, "vcc", 5));
     const coldLed = c.add(new LED("vcc", "mid", 2));
     coldLed.temperature = 77;
@@ -406,7 +406,7 @@ test("diode Vf drops with temperature; LED blue-shifts when cold", () => {
 });
 
 test("self/duplicate coupling are safe; removal unregisters", () => {
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const src = c.add(new VoltageSource(GROUND, "in", 5));
     const l1 = c.add(new Inductor("in", GROUND, 1e-3));
     const l2 = c.add(new Inductor("out", GROUND, 4e-3));
@@ -449,10 +449,10 @@ test("DC motor is bidirectional: spinning joint generates voltage", () => {
     );
     // Kick wheel to start.
     wheel.omega = 20;
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     const motor = c.add(new DCMotor("gen", GROUND, joint, 5, 1e7, 0.5));
     c.add(new Resistor("gen", GROUND, 1000));
-    world.addPlugin(new CircuitPlugin(c, 4));
+    world.addPlugin(new AnalogCircuitPlugin(c, 4));
     for (let i = 0; i < 10; i++) world.step(1 / 50);
     // Back-EMF ke*omega = 10V open-circuit-ish across 1k load.
     expect(c.voltage("gen")).toBeGreaterThan(5);

@@ -8,7 +8,7 @@ export * from "./LED";
 export * from "./Memristor";
 export * from "./MOSFET";
 export * from "./Multiplier";
-export * from "./NonlinearComponent";
+export * from "./NonlinearAnalogComponent";
 export * from "./OpAmp";
 export * from "./Resistor";
 export * from "./TwoTerminal";

@@ -106,8 +106,8 @@ test("no contact event spam across sleep/wake", () => {
 });
 
 import {
-    Circuit,
-    CircuitPlugin,
+    AnalogCircuit,
+    AnalogCircuitPlugin,
     DCMotor,
     GROUND,
     Resistor,
@@ -151,11 +151,11 @@ test("motors in same circuit: connection alone does not wake the inactive half",
     const world = makeWorld();
     const s1 = motorStack(world, -200);
     const s2 = motorStack(world, 200);
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new DCMotor("m1", GROUND, s1.joint));
     c.add(new DCMotor("m2", GROUND, s2.joint));
     c.add(new Resistor("m1", "m2", 1000));
-    world.addPlugin(new CircuitPlugin(c));
+    world.addPlugin(new AnalogCircuitPlugin(c));
     step(world, 3);
     expect(s1.base.isSleeping).toBeTrue();
     expect(s2.base.isSleeping).toBeTrue();
@@ -170,14 +170,14 @@ test("motors in separate circuits: independent groups", () => {
     const world = makeWorld();
     const s1 = motorStack(world, -200);
     const s2 = motorStack(world, 200);
-    const c1 = new Circuit();
+    const c1 = new AnalogCircuit();
     c1.add(new DCMotor("m", GROUND, s1.joint));
     c1.add(new Resistor("m", GROUND, 1000));
-    const c2 = new Circuit();
+    const c2 = new AnalogCircuit();
     c2.add(new DCMotor("m", GROUND, s2.joint));
     c2.add(new Resistor("m", GROUND, 1000));
-    world.addPlugin(new CircuitPlugin(c1));
-    world.addPlugin(new CircuitPlugin(c2));
+    world.addPlugin(new AnalogCircuitPlugin(c1));
+    world.addPlugin(new AnalogCircuitPlugin(c2));
     step(world, 3);
     expect(s1.base.isSleeping && s2.base.isSleeping).toBeTrue();
     s1.base.wake();
@@ -188,10 +188,10 @@ test("motors in separate circuits: independent groups", () => {
 test("driven motor keeps its group awake", () => {
     const world = makeWorld();
     const s = motorStack(world, 0);
-    const c = new Circuit();
+    const c = new AnalogCircuit();
     c.add(new VoltageSource("v", GROUND, 12));
     c.add(new DCMotor("v", GROUND, s.joint));
-    world.addPlugin(new CircuitPlugin(c));
+    world.addPlugin(new AnalogCircuitPlugin(c));
     step(world, 3);
     expect(s.base.isSleeping).toBeFalse();
     expect(s.wheel.isSleeping).toBeFalse();

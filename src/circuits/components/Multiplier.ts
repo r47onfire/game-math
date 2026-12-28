@@ -1,4 +1,4 @@
-import { NodeName } from "../Circuit";
+import { NodeName } from "../AnalogCircuit";
 import {
     Dual,
     Dual_add_m,
@@ -9,13 +9,13 @@ import {
     Dual_set,
     Dual_sub_m,
 } from "../dual";
-import { NonlinearComponent } from "./NonlinearComponent";
+import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 
 /**
  * Analog multiplier, AD633-style: W = (X1-X2)(Y1-Y2)/scale + Z, with output
  * resistance. Terminals: x1, x2, y1, y2, z, w.
  */
-export class Multiplier extends NonlinearComponent {
+export class Multiplier extends NonlinearAnalogComponent {
     override branchCount = 1;
     constructor(
         public x1: NodeName,

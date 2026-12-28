@@ -1,9 +1,9 @@
-import { NodeName, StampContext } from "../Circuit";
-import { Component } from "../Component";
-import { Parasitics } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { AnalogComponent } from "../AnalogComponent";
+import { Parasitics } from "../AnalogComponent";
 
 /** Voltage-controlled current source: I(a->b) = gm * (V(ctrlB)-V(ctrlA)). */
-export class VCCS extends Component {
+export class VCCS extends AnalogComponent {
     constructor(
         public a: NodeName,
         public b: NodeName,

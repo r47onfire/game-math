@@ -1,12 +1,12 @@
-import { NodeName, StampContext } from "../Circuit";
-import { Component, Parasitics } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { AnalogComponent, Parasitics } from "../AnalogComponent";
 
 /**
  * Two-terminal base. The ideal element sits between internal nodes: a
  * --[ESL]--[ESR]-- ideal -- b, with EPC across the ideal element. Subclasses
  * implement stampIdeal between the internal nodes.
  */
-export abstract class TwoTerminal extends Component {
+export abstract class TwoTerminal extends AnalogComponent {
     /** Equivalent series resistance, ohms. */
     esr: number;
     /** Equivalent series inductance, henries. */

@@ -1,5 +1,5 @@
-import { NodeName, StampContext } from "../Circuit";
-import { Parasitics } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { Parasitics } from "../AnalogComponent";
 import { TwoTerminal } from "./TwoTerminal";
 
 export class CurrentSource extends TwoTerminal {

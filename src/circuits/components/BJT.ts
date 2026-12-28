@@ -1,4 +1,4 @@
-import { NodeName } from "../Circuit";
+import { NodeName } from "../AnalogCircuit";
 import {
     Dual,
     Dual_add_m,
@@ -7,10 +7,10 @@ import {
     Dual_sub_m,
     Dual_subS_m,
 } from "../dual";
-import { NonlinearComponent } from "./NonlinearComponent";
+import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 
 /** BJT, Ebers-Moll transport model. Terminals: collector, base, emitter. */
-export class BJT extends NonlinearComponent {
+export class BJT extends NonlinearAnalogComponent {
     constructor(
         public collector: NodeName,
         public base: NodeName,

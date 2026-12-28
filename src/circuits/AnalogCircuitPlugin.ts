@@ -1,18 +1,18 @@
 import { abs, max, round } from "lib0/math";
 import { World, WorldPlugin } from "../physics/World";
-import { Circuit } from "./Circuit";
+import { AnalogCircuit } from "./AnalogCircuit";
 import { DCMotor } from "./components/DCMotor";
 
 /**
- * Runs a Circuit as a physics WorldPlugin: the circuit steps in preSolve (after
- * force integration, before the velocity solver), so electromechanical
+ * Runs a AnalogCircuit as a physics WorldPlugin: the circuit steps in preSolve
+ * (after force integration, before the velocity solver), so electromechanical
  * components can read body state, solve, and apply torque/force impulses the
  * solver then integrates. Substep the circuit when its time constants are much
  * smaller than the physics dt.
  */
-export class CircuitPlugin<T> implements WorldPlugin<T> {
+export class AnalogCircuitPlugin<T> implements WorldPlugin<T> {
     constructor(
-        public circuit: Circuit,
+        public circuit: AnalogCircuit,
         public substeps = 1,
     ) {}
     preSolve(_world: World<T>, dt: number) {

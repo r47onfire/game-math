@@ -1,6 +1,6 @@
 import { max } from "lib0/math";
-import { NodeName, StampContext } from "../Circuit";
-import { Parasitics } from "../Component";
+import { NodeName, StampContext } from "../AnalogCircuit";
+import { Parasitics } from "../AnalogComponent";
 import { Color_fromWavelengthNm } from "../../color";
 import { Diode } from "./Diode";
 
