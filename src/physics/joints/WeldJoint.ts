@@ -1,14 +1,19 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
 import { ConstraintRow, Joint, JointOptions } from "./Joint";
 
+/** Options for WeldJoint: the two anchor points fixed together. */
 export interface WeldJointOptions<T> extends JointOptions<T> {
+    /** Anchor point in bodyA local coordinates, pixels. @default (0, 0) */
     anchorA?: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. @default (0, 0) */
     anchorB?: Vec2;
 }
 
 /** Rigidly fixes two bodies together: point x, point y, and angle rows. */
 export class WeldJoint<T> extends Joint<T> {
+    /** Anchor point in bodyA local coordinates, pixels. */
     anchorA: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. */
     anchorB: Vec2;
     #referenceAngle: number;
     #pA = new Vec2();

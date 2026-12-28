@@ -3,6 +3,7 @@
 ## linearAlgebra
 
 ### `Mat3_det`
+Determinant of m.
 ```ts
 Mat3_det(m: Mat3): number
 ```

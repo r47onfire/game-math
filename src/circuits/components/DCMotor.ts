@@ -18,7 +18,12 @@ export class DCMotor<T> extends TwoTerminal {
     constructor(
         a: NodeName,
         b: NodeName,
+        /**
+         * Joint whose two bodies the motor drives; undefined means electrical
+         * behavior only.
+         */
         public joint: Joint<T> | undefined,
+        /** Winding resistance, ohms. @default 5 */
         public windingR = 5,
         /** Torque constant */
         public kT = 0.1,

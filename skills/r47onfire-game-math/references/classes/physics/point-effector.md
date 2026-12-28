@@ -15,20 +15,20 @@ magnitude itself), so they cannot blow up at the center.
 constructor<T>(host: Body<T>, options: { forceMagnitude: number; distanceScale?: number; forceMode?: PointForceMode; maxForce?: number; offset?: Vec2; drag?: number; angularDrag?: number } & EffectorOptions): PointEffector<T>
 ```
 **Properties:**
-- `forceMagnitude: number`
-- `distanceScale: number`
-- `forceMode: PointForceMode`
-- `maxForce: number`
+- `forceMagnitude: number` — Force magnitude; positive attracts toward the point, negative repels.
+- `distanceScale: number` — Scales distance in the inverse falloff modes.
+- `forceMode: PointForceMode` — Distance falloff mode.
+- `maxForce: number` — Cap on force magnitude, so inverse modes cannot blow up at the center.
 - `offset: Vec2` — Host-local offset of the point from the host center.
-- `drag: number`
-- `angularDrag: number`
-- `affectSensors: boolean`
-- `body: Body<T>`
+- `drag: number` — Exponential drag rate toward the host's velocity, 1/s.
+- `angularDrag: number` — Exponential angular drag rate toward the host's omega, 1/s.
+- `affectSensors: boolean` — Also apply to sensor bodies.
+- `body: Body<T>` — Host body the effector is attached to.
 **Methods:**
-- `preSolve(world: World<T>, dt: number): void`
-- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Veto a contact pair before it enters the solver (one-way platforms).
-Return false to skip the pair entirely this step. Called with the
-manifold, normal pointing a -&gt; b.
+- `preSolve(world: World<T>, dt: number): void` — Apply point force and drag to target bodies overlapping the
+host region.
+- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Optional WorldPlugin hook; subclasses that veto contacts
+implement it.
 - `attach(world: World<T>): this` — Add host body and this plugin to the world.
 - `candidates(world: World<T>): Body<T>[]` — Other bodies near the attached body. Includes the attached body itself
 and static bodies; callers filter with isTarget (or their own rule, such

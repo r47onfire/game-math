@@ -5,6 +5,10 @@ import { lerpNumber } from "../misc";
 import { Mat4, Mat4_mul_Vec2 } from "./Mat4";
 import { atan2, cos, sin } from "../common";
 
+/**
+ * A 2D vector. y defaults to x, and both default to 0, so new Vec2() is (0, 0)
+ * and new Vec2(n) is (n, n).
+ */
 export class Vec2 {
     constructor(
         public x = 0,
@@ -25,6 +29,7 @@ export const Vec2_fromAngle = (degrees: number) => {
     return new Vec2(cos(angle), sin(angle));
 };
 
+/** New Vec2 from a [x, y] pair. */
 export const Vec2_fromArray = (arr: [number, number]) => {
     return new Vec2(arr[0], arr[1]);
 };
@@ -45,6 +50,7 @@ export const Vec2_clone = (v: Vec2): Vec2 => {
     return new Vec2(v.x, v.y);
 };
 
+/** Copies v into out, mutating out; returns out. */
 export const Vec2_copy = (v: Vec2, out: Vec2): Vec2 => {
     out.x = v.x;
     out.y = v.y;
@@ -56,10 +62,12 @@ export const Vec2_add = (a: Vec2, b: Vec2): Vec2 => {
     return new Vec2(a.x + b.x, a.y + b.y);
 };
 
+/** New Vec2: a + (x, y), componentwise. */
 export const Vec2_addC = (a: Vec2, x: number, y: number): Vec2 => {
     return new Vec2(a.x + x, a.y + y);
 };
 
+/** Writes v + other * s into out, mutating out; returns out. */
 export const Vec2_addScaled_m = (
     v: Vec2,
     other: Vec2,
@@ -110,6 +118,7 @@ export const Vec2_sub = (a: Vec2, b: Vec2): Vec2 => {
     return new Vec2(a.x - b.x, a.y - b.y);
 };
 
+/** New Vec2: a - (x, y), componentwise. */
 export const Vec2_subC = (a: Vec2, x: number, y: number): Vec2 => {
     return new Vec2(a.x - x, a.y - y);
 };
@@ -255,6 +264,10 @@ export const Vec2_unit = (v: Vec2): Vec2 => {
     return len === 0 ? new Vec2(0) : new Vec2(v.x / len, v.y / len);
 };
 
+/**
+ * Writes the unit vector of v into out, mutating out; a zero v writes (0, 0).
+ * Returns out.
+ */
 export const Vec2_unit_m = (v: Vec2, out: Vec2): Vec2 => {
     const len = Vec2_length(v);
     if (len === 0) {
@@ -267,6 +280,7 @@ export const Vec2_unit_m = (v: Vec2, out: Vec2): Vec2 => {
     return out;
 };
 
+/** Normalizes v in place to unit length (a zero vector stays zero); returns v. */
 export const Vec2_unit_i = (v: Vec2): Vec2 => {
     return Vec2_unit_m(v, v);
 };
@@ -276,6 +290,7 @@ export const Vec2_normal = (v: Vec2): Vec2 => {
     return new Vec2(v.y, -v.x);
 };
 
+/** Writes the perpendicular (v.y, -v.x) into out, mutating out; returns out. */
 export const Vec2_normal_m = (v: Vec2, out: Vec2): Vec2 => {
     out.x = v.y;
     out.y = -v.x;
@@ -297,6 +312,10 @@ export const Vec2_reject = (v: Vec2, on: Vec2) => {
     return Vec2_sub(v, Vec2_project(v, on));
 };
 
+/**
+ * New Vec2: v rotated by other, treating both as complex numbers (v * other);
+ * if other is a unit vector this rotates v by other's angle.
+ */
 export const Vec2_rotate_v = (v: Vec2, other: Vec2) => {
     return new Vec2(
         v.x * other.x - v.y * other.y,
@@ -344,10 +363,15 @@ export const Vec2_rotate_a_m = (v: Vec2, angle: number, out: Vec2): Vec2 => {
     return out;
 };
 
+/**
+ * New Vec2: v rotated by the conjugate of other (the inverse rotation when
+ * other is a unit vector).
+ */
 export const Vec2_invRotate_v = (v: Vec2, other: Vec2) => {
     return Vec2_rotate_v(v, new Vec2(other.x, -other.y));
 };
 
+/** New Vec2: v rotated by -degrees (angle in degrees). */
 export const Vec2_invRotate_a = (v: Vec2, degrees: number) => {
     return Vec2_rotate_a(v, -degrees);
 };
@@ -505,10 +529,14 @@ export const V2_UP = /* @__PURE__ */ freeze(new Vec2(0, -1));
 /** A 2D vector signaling down. (0, 1) */
 export const V2_DOWN = /* @__PURE__ */ freeze(new Vec2(0, 1));
 
+/** Frozen vector (-1, -1). */
 export const V2_TOP_LEFT = /* @__PURE__ */ freeze(new Vec2(-1, -1));
-export const V2_TOP = /* @__PURE__ */ freeze(new Vec2(0, -1));
+/** Frozen vector (0, -1), same value as V2_UP. */
+export const V2_TOP = /* @__PURE__ */ V2_UP;
+/** Frozen vector (1, -1). */
 export const V2_TOP_RIGHT = /* @__PURE__ */ freeze(new Vec2(1, -1));
 export const V2_CENTER = /* @__PURE__ */ V2_ZERO;
+/** Frozen vector (-1, 1). */
 export const V2_BOTTOM_LEFT = /* @__PURE__ */ freeze(new Vec2(-1, 1));
 export const V2_BOTTOM = /* @__PURE__ */ V2_DOWN;
 export const V2_BOTTOM_RIGHT = /* @__PURE__ */ V2_ONE;

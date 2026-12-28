@@ -9,12 +9,18 @@ export class LDR extends Resistor {
     constructor(
         a: NodeName,
         b: NodeName,
+        /** Resistance in the dark (light = 0), ohms. @default 1e6 */
         public darkResistance = 1e6,
+        /** Resistance at light = 1, ohms. @default 100 */
         public litResistance = 100,
         parasitics: Parasitics = {},
     ) {
         super(a, b, darkResistance, parasitics);
     }
+    /**
+     * Incident light, 0..1 (values above 1 extrapolate); setting it updates
+     * resistance by log interpolation between dark and lit.
+     */
     get light() {
         return this.#light;
     }

@@ -12,6 +12,6 @@ constructor(define: (row: ConstraintRow) => void): Motor
 **Properties:**
 - `value: number` — Target relative velocity (rad/s or px/s depending on the joint).
 - `maxImpulse: number` — Maximum impulse the motor may apply per step.
-- `enabled: boolean`
+- `enabled: boolean` — False makes the motor row inactive.
 - `row: ConstraintRow`
 - `prepare: (row: ConstraintRow) => void`

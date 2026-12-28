@@ -1,3 +1,8 @@
+/**
+ * Vectors, matrices and quaternions, with out-parameter variants for hot code.
+ *
+ * @module linear-algebra
+ */
 export * from "./Mat2";
 export * from "./Mat23";
 export * from "./Mat3";

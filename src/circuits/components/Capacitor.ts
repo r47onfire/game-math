@@ -7,12 +7,17 @@ import { TwoTerminal } from "./TwoTerminal";
  * it before stepping for a pre-charged capacitor.
  */
 export class Capacitor extends TwoTerminal {
+    /**
+     * Voltage across the ideal element, volts. Real state: preset it to
+     * pre-charge. @default 0
+     */
     voltageAcross = 0;
     #prevCurrent = 0;
     #g = 0;
     constructor(
         a: NodeName,
         b: NodeName,
+        /** Capacitance, farads. */
         public capacitance: number,
         parasitics: Parasitics = {},
     ) {

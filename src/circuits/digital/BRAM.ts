@@ -2,7 +2,9 @@ import { NodeName } from "../AnalogCircuit";
 import type { DigitalCircuit } from "../DigitalCircuit";
 import { DigitalComponent } from "./DigitalComponent";
 
+/** Options for BRAM: clock, address/data-in/write-enable nets, and word count. */
 export interface BRAMOptions {
+    /** Clock net; writes happen on its rising edge. */
     CK: NodeName;
     /** Address net bits, first entry = LSB. */
     A: readonly NodeName[];
@@ -21,7 +23,9 @@ export interface BRAMOptions {
  * numeric preload/inspection.
  */
 export class BRAM extends DigitalComponent {
+    /** Data-out net ids, LSB first; valid after attach. */
     DO: number[] = [];
+    /** Stored words, directly readable/writable (see also peek/poke). */
     values: Uint32Array;
     #opts: BRAMOptions;
     #clock = -1;
@@ -39,6 +43,7 @@ export class BRAM extends DigitalComponent {
         this.values = new Uint32Array(opts.length ?? 1 << opts.A.length);
     }
 
+    /** @internal Resolve nets and allocate data-out nets. */
     attach(cir: DigitalCircuit): void {
         this.#circuit = cir;
         const opts = this.#opts;
@@ -64,15 +69,24 @@ export class BRAM extends DigitalComponent {
         this.output = this.#dataOutIds[0] ?? -1;
     }
 
+    /** Read the word at an address (wraps modulo the word count). */
     peek(address: number): number {
         return this.values[address % this.values.length]!;
     }
 
+    /**
+     * Write a word at an address (wraps modulo the word count) and enqueue
+     * re-evaluation.
+     */
     poke(address: number, value: number): void {
         this.values[address % this.values.length] = value;
         this.#circuit?.enqueue(this);
     }
 
+    /**
+     * @internal Synchronous write on rising clock edge with WE, asynchronous
+     * read to DO.
+     */
     update(ctx: DigitalCircuit): void {
         const clock = ctx.read(this.#clock);
         const rising = this.#prevClock === 0 && clock === 1;

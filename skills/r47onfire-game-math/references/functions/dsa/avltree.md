@@ -16,22 +16,24 @@ AVLTree_updateByMapping<N, K, V>(root: N | null, key: K, mapper: (x: V) => V, ma
 **Returns:** `N | null` — The updated tree
 
 ### `AVLTree_height`
+Get the height of a tree.
 ```ts
 AVLTree_height(tree: AVLTree<any, any>): number
 ```
 **Parameters:**
-- `tree: AVLTree<any, any>`
-**Returns:** `number`
+- `tree: AVLTree<any, any>` — The tree.
+**Returns:** `number` — Its height; 0 for the empty tree, 1 for a single node, etc.
 
 ### `AVLTree_newLeaf`
+Create a single-node tree.
 ```ts
 AVLTree_newLeaf<N, V, K>(key: K, value: V, make: NodeMaker<K, V, N>): N
 ```
 **Parameters:**
-- `key: K`
-- `value: V`
-- `make: NodeMaker<K, V, N>`
-**Returns:** `N`
+- `key: K` — The node's key.
+- `value: V` — The node's value.
+- `make: NodeMaker<K, V, N>` — Constructor for the node type.
+**Returns:** `N` — The new leaf node.
 
 ### `AVLTree_set`
 Insert or update data into an existing tree
@@ -47,36 +49,44 @@ AVLTree_set<N, K, V>(root: N | null, key: K, value: V, make: NodeMaker<K, V, N>,
 **Returns:** `N` — The updated tree
 
 ### `AVLTree_leftmostLeaf`
+Find the leftmost node of a subtree, which holds its smallest key.
 ```ts
 AVLTree_leftmostLeaf<N>(n: N): N
 ```
 **Parameters:**
-- `n: N`
-**Returns:** `N`
+- `n: N` — The subtree root; must not be null.
+**Returns:** `N` — The leftmost node.
 
 ### `AVLTree_inOrderSuccessor`
+Find the in-order successor of a node within its own subtree: the leftmost
+node of its right child. Ancestors are not considered, so this is null when
+the node has no right child even if a successor exists higher in the tree.
 ```ts
 AVLTree_inOrderSuccessor<N>(n: N): N | null
 ```
 **Parameters:**
-- `n: N`
-**Returns:** `N | null`
+- `n: N` — The node.
+**Returns:** `N | null` — The successor node, or null if n has no right subtree.
 
 ### `AVLTree_rightmostLeaf`
+Find the rightmost node of a subtree, which holds its largest key.
 ```ts
 AVLTree_rightmostLeaf<N>(n: N): N
 ```
 **Parameters:**
-- `n: N`
-**Returns:** `N`
+- `n: N` — The subtree root; must not be null.
+**Returns:** `N` — The rightmost node.
 
 ### `AVLTree_inOrderPredecessor`
+Find the in-order predecessor of a node within its own subtree: the rightmost
+node of its left child. Ancestors are not considered, so this is null when
+the node has no left child even if a predecessor exists higher in the tree.
 ```ts
 AVLTree_inOrderPredecessor<N>(n: N): N | null
 ```
 **Parameters:**
-- `n: N`
-**Returns:** `N | null`
+- `n: N` — The node.
+**Returns:** `N | null` — The predecessor node, or null if n has no left subtree.
 
 ### `AVLTree_delete`
 Remove the data stored at a particular key
@@ -113,7 +123,7 @@ AVLTree_walk<T>(root: T | null, fn: (data: T) => void, order: AVLTreeWalkOrder):
   order)
 
 ### `AVLTree_getAllInRange`
-Collects the data of all of the items within the range specified
+Calls the callback once for all nodes within the range specified
 ```ts
 AVLTree_getAllInRange<T, K>(root: T | null, start: K, end: K, fn: (node: T) => void, comparator: Comparator<K>): void
 ```
@@ -138,22 +148,24 @@ AVLTree_getBookends<T, K>(tree: T | null, key: K, comparator: Comparator<K>): [b
   end of the tree
 
 ### `AVLTree_fromMap`
+Build a tree from a Map's entries, inserted in iteration order.
 ```ts
 AVLTree_fromMap<K, V>(map: Map<K, V>, comparator: Comparator<K>): AVLTree<K, V>
 ```
 **Parameters:**
-- `map: Map<K, V>`
-- `comparator: Comparator<K>`
-**Returns:** `AVLTree<K, V>`
+- `map: Map<K, V>` — The key/value pairs to insert.
+- `comparator: Comparator<K>` — The key ordering.
+**Returns:** `AVLTree<K, V>` — The tree (null if the map is empty).
 
 ### `AVLTree_fromObject`
+Build a tree from a record's own enumerable string-keyed entries.
 ```ts
 AVLTree_fromObject<K, V>(map: Record<K, V>, comparator: Comparator<K>): AVLTree<K, V>
 ```
 **Parameters:**
-- `map: Record<K, V>`
-- `comparator: Comparator<K>`
-**Returns:** `AVLTree<K, V>`
+- `map: Record<K, V>` — The key/value pairs to insert.
+- `comparator: Comparator<K>` — The key ordering.
+**Returns:** `AVLTree<K, V>` — The tree, or null for an empty record.
 
 ### `IntervalTree_get`
 Find all of the data that intersects with the range

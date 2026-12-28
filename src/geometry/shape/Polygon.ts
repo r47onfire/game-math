@@ -12,6 +12,13 @@ import { Line } from "./Line";
 import { ShapeType, TaggedWithShape } from "./Shape";
 import { Line_raycast } from "./ops";
 
+/**
+ * A polygon through `pts` in order; the closing edge from the last point back
+ * to the first is implicit. The constructor stores the array and its Vec2s as
+ * given (no clone). Throws if fewer than 3 points are given. Either winding is
+ * accepted; concave polygons are allowed, though some ops assume convexity (see
+ * their docs).
+ */
 export class Polygon implements TaggedWithShape {
     readonly type = ShapeType.POLYGON;
     pts: [Vec2, Vec2, Vec2, ...Vec2[]];
@@ -29,6 +36,24 @@ export class Polygon implements TaggedWithShape {
     }
 }
 
+/**
+ * Split `polygon` by the infinite line through `a` and `b` into the part on
+ * each side.
+ *
+ * @param polygon - Polygon to cut; not mutated, and its vertices are shared
+ *   (not cloned) into the results.
+ * @param a - A point on the cut line.
+ * @param b - A second point on the cut line; direction a -> b decides which
+ *   side is which: result[0] is the side where cross(b - a, p - a) > 0 (the
+ *   left side in math orientation, right side on a y-down screen), result[1] is
+ *   the other side, including points exactly on the line.
+ * @param srcUv - Optional per-vertex UVs parallel to polygon.pts.
+ * @param dstUv - Optional pair of arrays that receive the UVs for result[0] and
+ *   result[1], appended in vertex order, with cut intersections linearly
+ *   interpolated. Only used when `srcUv` is also given; not cleared first.
+ * @returns [side0, side1]; a side with no vertices is null. Both sides share
+ *   the same intersection Vec2 objects where the cut crosses an edge.
+ */
 export const Polygon_cut = (
     polygon: Polygon,
     a: Vec2,

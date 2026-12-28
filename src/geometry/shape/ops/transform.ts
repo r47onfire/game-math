@@ -26,6 +26,10 @@ type TransformDispatchTable = {
     ) => Shape;
 };
 
+/**
+ * Apply affine transform `tr` to `circle`. The result is always an Ellipse
+ * (even for a uniform scale).
+ */
 export const Circle_transform: TransformDispatchTable[ShapeType.CIRCLE] = (
     circle,
     tr,
@@ -37,6 +41,13 @@ export const Circle_transform: TransformDispatchTable[ShapeType.CIRCLE] = (
         out,
     );
 
+/**
+ * Apply affine transform `tr` to `ellipse`, accounting for rotation and
+ * non-uniform scale squeezing the axes. Always returns a new Ellipse; there is
+ * no out parameter. Assumes `tr` has no skew. In the rotated case radiusX is
+ * the semi-major axis; in the axis-aligned case the radii are scaled by
+ * tr.a/tr.d directly, so a negative tr.d gives a negative radiusY.
+ */
 export const Ellipse_transform: TransformDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
     tr,
@@ -70,6 +81,11 @@ export const Ellipse_transform: TransformDispatchTable[ShapeType.ELLIPSE] = (
     }
 };
 
+/**
+ * Apply affine transform `tr` to both endpoints of `line`. If `out` is a Line
+ * it is overwritten in place and returned; otherwise a new Line is allocated
+ * and `out` is left untouched.
+ */
 export const Line_transform: TransformDispatchTable[ShapeType.LINE] = (
     line,
     tr,
@@ -86,6 +102,11 @@ export const Line_transform: TransformDispatchTable[ShapeType.LINE] = (
     );
 };
 
+/**
+ * Apply affine transform `tr` to `point`. If `out` is a Point it is overwritten
+ * in place and returned; otherwise a new Point is allocated and `out` is left
+ * untouched.
+ */
 export const Point_transform: TransformDispatchTable[ShapeType.POINT] = (
     point,
     tr,
@@ -98,6 +119,12 @@ export const Point_transform: TransformDispatchTable[ShapeType.POINT] = (
     return new Point(Mat23_transformPointV_m(tr, point.pt, new Vec2()));
 };
 
+/**
+ * Apply affine transform `tr` to every vertex of `polygon`. If `out` is a
+ * Polygon it is overwritten in place and returned: its pts array is resized to
+ * match, existing Vec2s are reused, missing ones created. Otherwise a new
+ * Polygon is allocated and `out` is left untouched.
+ */
 export const Polygon_transform: TransformDispatchTable[ShapeType.POLYGON] = (
     polygon,
     tr,
@@ -119,6 +146,13 @@ export const Polygon_transform: TransformDispatchTable[ShapeType.POLYGON] = (
     );
 };
 
+/**
+ * Apply affine transform `tr` to `rect`. The result is always a Polygon of the
+ * four transformed corners (top-left, top-right, bottom-right, bottom-left),
+ * even when `tr` is axis-aligned. If `out` is a Polygon with exactly 4 points
+ * it is overwritten in place and returned; otherwise a new Polygon is allocated
+ * and `out` is left untouched.
+ */
 export const Rect_transform: TransformDispatchTable[ShapeType.RECTANGLE] = (
     rect,
     tr,
@@ -138,6 +172,13 @@ export const Rect_transform: TransformDispatchTable[ShapeType.RECTANGLE] = (
     return p;
 };
 
+/**
+ * Apply affine transform `tr` to `compound` by composing it with the compound's
+ * own transform; the parts stay in local coordinates and the parts array is
+ * shared with the input, not cloned. If `out` is a CompoundShape it is
+ * overwritten in place and returned; otherwise a new CompoundShape is allocated
+ * and `out` is left untouched.
+ */
 export const Compound_transform: TransformDispatchTable[ShapeType.COMPOUND] = (
     compound,
     tr,
@@ -163,6 +204,13 @@ const transformDispatchTable: TransformDispatchTable = {
     [ShapeType.COMPOUND]: Compound_transform,
 };
 
+/**
+ * Apply affine transform `tr` to any shape, dispatched on shape.type. The
+ * result's class can differ from the input's (Circle -> Ellipse, Rect ->
+ * Polygon). `out` is reused only when it has the class the variant writes into
+ * (never for Circle/Ellipse); otherwise a new shape is allocated. The input is
+ * not mutated unless it is also passed as `out`.
+ */
 export const Shape_transform = (
     shape: Shape,
     tr: Mat23,

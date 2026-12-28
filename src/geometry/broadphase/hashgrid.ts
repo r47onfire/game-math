@@ -15,6 +15,12 @@ class HashEntry<T> {
     constructor(public obj: T) {}
 }
 
+/**
+ * Spatial hash grid: each object is registered in every grid cell its bounding
+ * box covers, and candidates are objects sharing a cell. The grid auto-expands
+ * (rehashing everything) when an object's bbox escapes the current bounds, so
+ * bounds are a starting size, not a limit.
+ */
 export class HashGrid<T> implements BroadphaseAlgorithm<T> {
     #bounds: Rect;
     #cellSize: number;
@@ -25,6 +31,12 @@ export class HashGrid<T> implements BroadphaseAlgorithm<T> {
     #hashScratch: number[] = [];
     #stamp = 0;
 
+    /**
+     * @param bounds - Initial world bounds; cloned, and snapped to whole cells.
+     *   Later expansion only grows it.
+     * @param gridSize - Cell size in world units, square cells. Default 64.
+     *   Smaller cells mean fewer false candidates but more cells per object.
+     */
     constructor(bounds: Rect, gridSize = 64) {
         this.#bounds = Rect_clone(bounds);
         this.#cellSize = gridSize;

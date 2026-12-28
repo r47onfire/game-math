@@ -8,18 +8,28 @@ import {
     Motor,
 } from "./Joint";
 
+/**
+ * Options for PrismaticJoint: anchors, slide axis, translation limits, and
+ * motor.
+ */
 export interface PrismaticJointOptions<T> extends JointOptions<T> {
+    /** Anchor point in bodyA local coordinates, pixels. @default (0, 0) */
     anchorA?: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. @default (0, 0) */
     anchorB?: Vec2;
     /** Slide axis in body A's local frame. @default (1, 0) */
     axis?: Vec2;
     /** Translation limits along the axis, pixels. */
     lowerTranslation?: number;
+    /** Upper translation limit along the axis, pixels. @default 0 */
     upperTranslation?: number;
+    /** Enforce the translation limits. @default false */
     enableLimit?: boolean;
     /** Motor target speed along the axis, px/s. */
     motorSpeed?: number;
+    /** Maximum motor impulse per step. */
     maxMotorForce?: number;
+    /** Create a motor from motorSpeed/maxMotorForce. @default false */
     enableMotor?: boolean;
 }
 
@@ -29,11 +39,17 @@ export interface PrismaticJointOptions<T> extends JointOptions<T> {
  * along axis, active only at a limit).
  */
 export class PrismaticJoint<T> extends Joint<T> {
+    /** Anchor point in bodyA local coordinates, pixels. */
     anchorA: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. */
     anchorB: Vec2;
+    /** Slide axis in bodyA local coordinates, normalized at construction. */
     axis: Vec2;
+    /** Lower translation limit along the axis, pixels. @default 0 */
     lowerTranslation: number;
+    /** Upper translation limit along the axis, pixels. @default 0 */
     upperTranslation: number;
+    /** Enforce the translation limits. @default false */
     enableLimit: boolean;
     /** The motor from options, if enableMotor was set. */
     motor?: Motor;
@@ -90,6 +106,7 @@ export class PrismaticJoint<T> extends Joint<T> {
         });
     }
 
+    /** @internal Along-axis translation coordinate for coupled joints. */
     override coordinate(out: JointCoordinate): boolean {
         const a = this.bodyA;
         const b = this.bodyB;
@@ -114,6 +131,7 @@ export class PrismaticJoint<T> extends Joint<T> {
         return true;
     }
 
+    /** Current translation along the axis, pixels. */
     get jointTranslation() {
         const a = this.bodyA;
         this.worldAnchor(a, this.anchorA, this.#pA);

@@ -5,9 +5,8 @@
 | [BJT](bjt.md) | BJT, Ebers-Moll transport model. Terminals: collector, base, emitter. |
 | [Capacitor](capacitor.md) | Capacitor, trapezoidal companion model. voltageAcross is real state: preset
 it before stepping for a pre-charged capacitor. |
-| [CurrentSource](current-source.md) | Two-terminal base. The ideal element sits between internal nodes: a
---[ESL]--[ESR]-- ideal -- b, with EPC across the ideal element. Subclasses
-implement stampIdeal between the internal nodes. |
+| [CurrentSource](current-source.md) | Ideal current source pushing amps from node a to node b, with small default
+leakage/EPC parasitics. |
 | [Diode](diode.md) | Diode, Shockley model linearized each Newton iteration, junction on an
 internal node behind its series resistance. |
 | [Inductor](inductor.md) | Inductor, trapezoidal companion model. current is real state. No iron core,
@@ -31,17 +30,15 @@ models); state lives outside eval and updates in updateState. |
 Iout_Rout - Vsat_tanh(gain*(V+ - V-)/Vsat) = 0, where Iout is current into
 the output terminal (branch unknown j[0]). Inputs draw no current (add
 leakage resistors externally if wanted). Terminals: out, inPlus, inMinus. |
-| [Resistor](resistor.md) | Two-terminal base. The ideal element sits between internal nodes: a
---[ESL]--[ESR]-- ideal -- b, with EPC across the ideal element. Subclasses
-implement stampIdeal between the internal nodes. |
+| [Resistor](resistor.md) | Resistor between nodes a and b, with small default ESR/ESL/EPC parasitics. 0
+ohms is a micro-ohm wire, not infinite conductance. |
 | [TwoTerminal](two-terminal.md) | Two-terminal base. The ideal element sits between internal nodes: a
 --[ESL]--[ESR]-- ideal -- b, with EPC across the ideal element. Subclasses
 implement stampIdeal between the internal nodes. |
 | [VCCS](vccs.md) | Voltage-controlled current source: I(a->b) = gm * (V(ctrlB)-V(ctrlA)). |
 | [VCVS](vcvs.md) | Voltage-controlled voltage source: V(b)-V(a) = gain * (V(ctrlB)-V(ctrlA)). |
-| [VoltageSource](voltage-source.md) | Two-terminal base. The ideal element sits between internal nodes: a
---[ESL]--[ESR]-- ideal -- b, with EPC across the ideal element. Subclasses
-implement stampIdeal between the internal nodes. |
+| [VoltageSource](voltage-source.md) | Ideal voltage source holding V(b) - V(a) = volts, with small default ESR/ESL
+parasitics. |
 | [ZenerDiode](zener-diode.md) | Zener diode: forward Shockley plus reverse breakdown. |
 | [DCMotor](dc-motor.md) | DC motor on a joint (revolute for a wheel/hinge, the joint's relative angular
 velocity is the shaft speed; or prismatic for a voice coil): winding

@@ -9,7 +9,7 @@ instance per circuit, so stamping allocates no closures.
 constructor(): StampContext
 ```
 **Properties:**
-- `dt: number`
+- `dt: number` — Timestep of the current solve, seconds.
 - `theta: number` — Theta-method integration parameter: 0.5 trapezoidal, 1 backward Euler.
 - `matrix: SparseMatrix`
 - `rhs: Float64Array<ArrayBuffer>`
@@ -46,9 +46,10 @@ moving.
 constructor(options: CircuitOptions): AnalogCircuit
 ```
 **Methods:**
-- `add<T>(component: T): T`
-- `remove(component: AnalogComponent): void`
-- `voltage(node: PropertyKey): number`
+- `add<T>(component: T): T` — Add a component to the circuit and return it.
+- `remove(component: AnalogComponent): void` — Remove a component (no-op if absent) and call its onRemove().
+- `voltage(node: PropertyKey): number` — Node voltage in volts from the last solve (0 for ground or unknown
+nodes). An instance closure, passable as a value.
 - `step(dt: number): void` — Solve one timestep of length dt (seconds).
 
 ### `AnalogCircuitPlugin`
@@ -62,10 +63,28 @@ smaller than the physics dt.
 constructor<T>(circuit: AnalogCircuit, substeps: number): AnalogCircuitPlugin<T>
 ```
 **Properties:**
-- `circuit: AnalogCircuit`
-- `substeps: number`
+- `circuit: AnalogCircuit` — Circuit stepped by this plugin.
+- `substeps: number` — Circuit substeps per physics step (rounded, at least 1).
 **Methods:**
-- `preSolve(_world: World<T>, dt: number): void`
+- `preSolve(_world: World<T>, dt: number): void` — WorldPlugin hook: step the circuit in substeps of dt seconds
+and wake bodies of motors drawing current.
+
+### `AnalogComponent`
+Base class for analog components: terminal nodes, an MNA stamp, and
+post-solve state update.
+```ts
+constructor(): AnalogComponent
+```
+**Properties:**
+- `seriesResistance: number` — Parasitic series resistance (ohms). Regularizes loops/shorts.
+- `parallelConductance: number` — Parasitic parallel leakage conductance (mhos).
+- `current: number` — Current through the component from its first terminal, after a step.
+**Methods:**
+- `getSimNodes(): PropertyKey[]` — All nodes this component touches, including internal parasitic nodes.
+- `stamp(ctx: StampContext): void` — Stamp into the MNA matrix.
+- `updateState(_voltage: (node: PropertyKey) => number, _dt: number, _branchCurrent?: number): void` — Advance internal state after a successful solve.
+- `prepareIteration(_voltage: (node: PropertyKey) => number, _branchCurrent?: number): void` — Newton hook: current node voltages before re-stamping.
+- `onRemove(): void` — Called when removed from a circuit; unregister hooks.
 
 ### `DigitalCircuit`
 Digital logic as an analog component. Elements are DigitalComponent
@@ -104,32 +123,33 @@ input changes settle once.
 constructor(options: DigitalCircuitOptions): DigitalCircuit
 ```
 **Properties:**
-- `vdd: number`
-- `threshold: number`
-- `hysteresis: number`
-- `outputResistance: number`
-- `inputConductance: number`
+- `vdd: number` — Logic-high voltage driven by OBUF/IOBUF, volts.
+- `threshold: number` — IBUF switching threshold, volts.
+- `hysteresis: number` — IBUF hysteresis band, total width in volts.
+- `outputResistance: number` — OBUF/IOBUF output resistance, ohms.
+- `inputConductance: number` — IBUF input conductance to ground, mhos.
 - `combinationalLoopDetected: boolean` — True after a settle() that hit the iteration cap (oscillation).
-- `seriesResistance: number` — Parasitic series resistance (ohms). Regularizes loops/shorts.
-- `parallelConductance: number` — Parasitic parallel leakage conductance (mhos).
-- `current: number` — Current through the component from its first terminal, after a step.
+*Inherits 3 properties from `AnalogComponent` — see [`AnalogComponent`](../analogcomponent.md)*
 **Methods:**
-- `newDigitalNet(name?: PropertyKey): number`
+- `newDigitalNet(name?: PropertyKey): number` — Allocate a new digital net (initially 0), optionally named; returns its
+net id.
 - `resolve(name: PropertyKey): number` — Look upa named net (or create it if it doesn't exist yet). Returns its
 id.
 - `addNet(initial: number): number` — Create an unnamed net with an initial value.
-- `read(net: number): 0 | 1`
-- `getNet(net: PropertyKey): 0 | 1`
-- `write(net: number, value: number): void`
+- `read(net: number): 0 | 1` — Current value (0 or 1) of a net id.
+- `getNet(net: PropertyKey): 0 | 1` — Current value (0 or 1) of a named net (created if absent) or net id.
+- `write(net: number, value: number): void` — Set a net id to 0/1, enqueueing fanout if it changed. Component-facing;
+does not settle (see setNet).
 - `setNet(net: PropertyKey, value: number): void` — Drive a net from outside (input pin, test stimulus). Enqueues fanout;
 call settle() to propagate. Constants 0/1 ignore writes.
 - `add<T>(component: T): T` — Add a component: attach it (resolve nets, allocate outputs), register its
 watched inputs in the fanout lists, and enqueue it for evaluation.
 Returns the component, so output nets can be read off it.
-- `enqueue(component: DigitalComponent): void`
-- `getSimNodes(): PropertyKey[]`
-- `stamp(ctx: StampContext): void` — Stamp into the MNA matrix.
-- `updateState(voltage: (node: PropertyKey) => number): void` — Advance internal state after a successful solve.
+- `enqueue(component: DigitalComponent): void` — Enqueue a component for re-evaluation on the next settle().
+- `getSimNodes(): PropertyKey[]` — Analog nodes touched by boundary cells.
+- `stamp(ctx: StampContext): void` — Stamp boundary cells into the analog MNA matrix.
+- `updateState(voltage: (node: PropertyKey) => number): void` — Sample boundary inputs from the solved analog voltages, then
+settle the digital side.
 - `settle(): boolean` — Propagate all pending net changes until stable. Returns false if the
 iteration cap was hit (oscillating logic). Delayed gates tick once per
 settle() call.
@@ -146,5 +166,5 @@ Jacobian di/dv -- no CAS, no finite differences, no hand-derived stamps.
 constructor(val: number, grad: Float64Array): Dual
 ```
 **Properties:**
-- `val: number`
-- `grad: Float64Array`
+- `val: number` — The value.
+- `grad: Float64Array` — Gradient with respect to the seeded inputs.

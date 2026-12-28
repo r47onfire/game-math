@@ -34,7 +34,9 @@ export class Diode extends TwoTerminal {
     constructor(
         a: NodeName,
         b: NodeName,
+        /** Saturation current Is at 300K, amps. @default 1e-14 */
         public saturationCurrent = 1e-14,
+        /** Thermal voltage Vt at 300K, volts. @default 0.02585 */
         public thermalVoltage = 0.02585,
         parasitics: Parasitics = {},
     ) {
@@ -73,6 +75,7 @@ export class Diode extends TwoTerminal {
         ctx.conductance(a, b, g);
         ctx.currentSource(a, b, i - g * v);
     }
+    /** @internal SPICE pn-junction voltage limiting for the Newton iteration. */
     prepareIteration(voltage: (n: NodeName) => number) {
         // SPICE pn-junction voltage limiting.
         const v = this.#internalA

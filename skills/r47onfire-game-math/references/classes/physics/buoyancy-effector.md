@@ -18,16 +18,18 @@ constructor<T>(host: Body<T>, options: { density?: number; drag?: number; angula
 ```
 **Properties:**
 - `density: number` — Fluid density (mass per area, same units as Body density).
-- `drag: number`
-- `angularDrag: number`
+- `drag: number` — Exponential drag rate toward host velocity plus flow, 1/s, scaled by
+displaced/body mass.
+- `angularDrag: number` — Exponential angular drag rate toward the host's omega, 1/s, scaled by
+submerged fraction.
 - `flow: Vec2` — Local flow velocity drag pulls toward (plus host velocity).
-- `affectSensors: boolean`
-- `body: Body<T>`
+- `affectSensors: boolean` — Also apply to sensor bodies.
+- `body: Body<T>` — Host body the effector is attached to.
 **Methods:**
-- `preSolve(world: World<T>, dt: number): void`
-- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Veto a contact pair before it enters the solver (one-way platforms).
-Return false to skip the pair entirely this step. Called with the
-manifold, normal pointing a -&gt; b.
+- `preSolve(world: World<T>, dt: number): void` — Apply buoyancy at the submerged centroid, plus drag, to
+overlapping bodies.
+- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Optional WorldPlugin hook; subclasses that veto contacts
+implement it.
 - `attach(world: World<T>): this` — Add host body and this plugin to the world.
 - `candidates(world: World<T>): Body<T>[]` — Other bodies near the attached body. Includes the attached body itself
 and static bodies; callers filter with isTarget (or their own rule, such

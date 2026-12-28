@@ -16,27 +16,33 @@ export class Mat4 {
     constructor(public m: array16<number>) {}
 }
 
+/** New Mat4 embedding the 2D affine transform m, with z left as identity. */
 export const Mat4_from_Mat23 = (m: Mat23): Mat4 => {
     const { a, b, c, d, e, f } = m;
     return new Mat4([a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1]);
 };
 
+/** New Mat4: translation by (p.x, p.y, 0). */
 export const Mat4_translateXY = (p: Vec2): Mat4 => {
     return new Mat4([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p.x, p.y, 0, 1]);
 };
 
+/** New Mat4: translation by (p.x, p.y, p.z). */
 export const Mat4_translateXYZ = (p: Vec3) => {
     return new Mat4([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p.x, p.y, p.z, 1]);
 };
 
+/** New Mat4: scale by (s.x, s.y, 1). */
 export const Mat4_scale = (s: Vec2): Mat4 => {
     return new Mat4([s.x, 0, 0, 0, 0, s.y, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 };
 
+/** New Mat4: scale by (s.x, s.y, s.z). */
 export const Mat4_scale3 = (s: Vec3): Mat4 => {
     return new Mat4([s.x, 0, 0, 0, 0, s.y, 0, 0, 0, 0, s.z, 0, 0, 0, 0, 1]);
 };
 
+/** New Mat4: rotation about the x axis by a degrees. */
 export const Mat4_rotateX = (a: number): Mat4 => {
     a = deg2rad(-a);
     const c = cos(a);
@@ -44,6 +50,7 @@ export const Mat4_rotateX = (a: number): Mat4 => {
     return new Mat4([1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1]);
 };
 
+/** New Mat4: rotation about the y axis by a degrees. */
 export const Mat4_rotateY = (a: number): Mat4 => {
     a = deg2rad(-a);
     const c = cos(a);
@@ -51,6 +58,7 @@ export const Mat4_rotateY = (a: number): Mat4 => {
     return new Mat4([c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1]);
 };
 
+/** New Mat4: rotation about the z axis by a degrees. */
 export const Mat4_rotateZ = (a: number): Mat4 => {
     a = deg2rad(-a);
     const c = cos(a);
@@ -58,6 +66,11 @@ export const Mat4_rotateZ = (a: number): Mat4 => {
     return new Mat4([c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 };
 
+/**
+ * New Mat4: perspective projection for the frustum bounded by
+ * left/right/top/bottom at the near plane, with near/far clip distances and
+ * focus scaling the x/y projection.
+ */
 export const Mat4_perspective = (
     left: number,
     right: number,
@@ -76,6 +89,10 @@ export const Mat4_perspective = (
     return new Mat4([sx, 0, 0, 0, 0, sy, 0, 0, tx, ty, tz, -1, 0, 0, sz, 0]);
 };
 
+/**
+ * Translates m in place by (p.x, p.y, 0) in m's local coordinates: m = m *
+ * T(p). Returns m.
+ */
 export const Mat4_translate_i = (m: Mat4, p: Vec2): Mat4 => {
     m.m[12] += m.m[0] * p.x + m.m[4] * p.y;
     m.m[13] += m.m[1] * p.x + m.m[5] * p.y;
@@ -84,6 +101,10 @@ export const Mat4_translate_i = (m: Mat4, p: Vec2): Mat4 => {
     return m;
 };
 
+/**
+ * Scales m in place by (p.x, p.y, 1) in m's local coordinates: m = m * S(p).
+ * Returns m.
+ */
 export const Mat4_scale_i = (m: Mat4, p: Vec2): Mat4 => {
     m.m[0] *= p.x;
     m.m[4] *= p.y;
@@ -96,6 +117,10 @@ export const Mat4_scale_i = (m: Mat4, p: Vec2): Mat4 => {
     return m;
 };
 
+/**
+ * Rotates the x/y components of m's first two columns by a degrees in place (z
+ * components and translation are untouched); returns m.
+ */
 export const Mat4_rotateX_i = (m: Mat4, a: number): Mat4 => {
     a = deg2rad(-a);
     const c = cos(a);
@@ -112,6 +137,7 @@ export const Mat4_rotateX_i = (m: Mat4, a: number): Mat4 => {
 };
 
 // TODO: in-place variant
+/** New Mat4: the matrix product m * other (other applies to points first). */
 export const Mat4_mul_Mat4 = (m: Mat4, other: Mat4): Mat4 => {
     const out = [];
     for (let i = 0; i < 4; i++) {
@@ -126,6 +152,10 @@ export const Mat4_mul_Mat4 = (m: Mat4, other: Mat4): Mat4 => {
     return new Mat4(out as array16<number>);
 };
 
+/**
+ * New Vec2: point p transformed by m's x/y rows, including translation; z and w
+ * are ignored.
+ */
 export const Mat4_mul_Vec2 = (m: Mat4, p: Vec2): Vec2 => {
     return new Vec2(
         p.x * m.m[0] + p.y * m.m[4] + m.m[12],
@@ -133,10 +163,15 @@ export const Mat4_mul_Vec2 = (m: Mat4, p: Vec2): Vec2 => {
     );
 };
 
+/** New Vec2: m's x/y translation. */
 export const Mat4_getTranslation = (m: Mat4) => {
     return new Vec2(m.m[12], m.m[13]);
 };
 
+/**
+ * New Vec2: the 2D scale extracted from m's upper-left 2x2 block (the y scale
+ * carries the sign of its determinant); (0, 0) if that block is zero.
+ */
 export const Mat4_getScale = (m: Mat4) => {
     if (m.m[0] != 0 || m.m[1] != 0) {
         const det = m.m[0] * m.m[5] - m.m[1] * m.m[4];
@@ -166,6 +201,10 @@ export const Mat4_getRotation = (m: Mat4) => {
     return 0;
 };
 
+/**
+ * New Vec2: the skew extracted from m's upper-left 2x2 block, reported on one
+ * axis with the other 0; (0, 0) if that block is zero.
+ */
 export const Mat4_getSkew = (m: Mat4) => {
     if (m.m[0] != 0 || m.m[1] != 0) {
         const r = sqrt(m.m[0] * m.m[0] + m.m[1] * m.m[1]);
@@ -178,6 +217,7 @@ export const Mat4_getSkew = (m: Mat4) => {
     }
 };
 
+/** New Mat4: the inverse of m (a singular m gives Infinity/NaN entries). */
 export const Mat4_invert = (m: Mat4): Mat4 => {
     const out = [];
 
@@ -231,10 +271,12 @@ export const Mat4_invert = (m: Mat4): Mat4 => {
     return new Mat4(out as array16<number>);
 };
 
+/** New Mat4 with a copy of m's entries. */
 export const Mat4_clone = (m: Mat4): Mat4 => {
     return new Mat4(m.m.slice() as array16<number>);
 };
 
+/** The frozen identity Mat4. */
 export const M4_IDENTITY = /* @__PURE__ */ freeze(
     new Mat4(freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) as any),
 );

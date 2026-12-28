@@ -16,6 +16,7 @@ export class LED extends Diode {
     constructor(
         a: NodeName,
         b: NodeName,
+        /** Forward voltage at about 10mA, volts. @default 2 */
         public forwardVoltage = 2,
         /** Photocurrent at light = 1, amps. */
         public maxPhotocurrent = 1e-3,

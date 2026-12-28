@@ -29,6 +29,16 @@ class SapEdge<T> {
     }
 }
 
+/**
+ * A simple sweep and prune along one axis: objects are candidates when their
+ * bounding-box intervals overlap on that axis (the other axis is not checked,
+ * so expect more false candidates than a 2D structure, in exchange for a
+ * nearly-sorted insertion sort per update).
+ *
+ * This is an ideal broadphase for games that are very long in one direction
+ * such as a running game like Sonic or Super Mario (vertical=false) or like
+ * Star Force or Doodle Jump (vertical=true).
+ */
 export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
     #edges: SapEdge<T>[] = [];
     #entries = new Map<T, SapEntry<T>>();
@@ -36,6 +46,10 @@ export class SweepAndPrune<T> implements BroadphaseAlgorithm<T> {
     #stamp = 0;
 
     #isVertical: boolean;
+    /**
+     * @param vertical - Sweep along y (top/bottom edges) instead of the default
+     *   x (left/right edges).
+     */
     constructor(vertical = false) {
         this.#isVertical = vertical;
     }

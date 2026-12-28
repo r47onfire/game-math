@@ -4,10 +4,20 @@ import { RandomSource } from "../random";
 import { Random_floatBelow } from "../random/ops";
 type Predicate = (value: any) => boolean;
 
+/**
+ * One node of a decision tree, testing the named attribute. Children are added
+ * by value, by predicate, or by weight (weighted children are picked at random
+ * in proportion to their weights and cannot be mixed with the other kinds); a
+ * node with no children is a leaf whose attribute is the evaluation result.
+ */
 export class DecisionNode {
     #attribute: string;
     #children: DecisionNode[] = [];
     #totalWeight = 0;
+    /**
+     * @param attribute - The attribute this node tests, or the result string if
+     *   the node is a leaf.
+     */
     constructor(attribute: string) {
         this.#attribute = attribute;
     }
@@ -148,9 +158,15 @@ const gain = (values_: any[], outcomes: boolean[]) => {
     );
 };
 
+/**
+ * A decision tree: evaluate(answers, random) walks from the root, at each node
+ * following the child matching answers[attribute] (or a weighted random child),
+ * and returns the leaf's attribute string.
+ */
 export class DecisionTree {
     root: DecisionNode;
 
+    /** @param attribute - The attribute the root node tests. */
     constructor(attribute: string) {
         this.root = new DecisionNode(attribute);
     }

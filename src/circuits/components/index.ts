@@ -1,3 +1,9 @@
+/**
+ * Analog circuit components: sources, resistors, capacitors, inductors, diodes,
+ * transistors and more.
+ *
+ * @module circuits/components
+ */
 export * from "./BJT";
 export * from "./Capacitor";
 export * from "./CurrentSource";

@@ -17,10 +17,14 @@ import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
  * leakage resistors externally if wanted). Terminals: out, inPlus, inMinus.
  */
 export class OpAmp extends NonlinearAnalogComponent {
+    /** @internal One branch row for the output constraint. */
     override branchCount = 1;
     constructor(
+        /** Output terminal node. */
         public out: NodeName,
+        /** Non-inverting input node (draws no current). */
         public inPlus: NodeName,
+        /** Inverting input node (draws no current). */
         public inMinus: NodeName,
         /** Open-loop gain */
         public gain = 1e5,
@@ -31,9 +35,11 @@ export class OpAmp extends NonlinearAnalogComponent {
     ) {
         super();
     }
+    /** Terminal nodes: out, inPlus, inMinus. */
     getSimNodes() {
         return [this.out, this.inPlus, this.inMinus];
     }
+    /** @internal Saturated output constraint; inputs draw no current. */
     eval(v: Dual[], j: Dual[], i: Dual[], f: Dual[], t: Dual[]) {
         // t0 = gain*(V+ - V-)/Vsat, tanh into t1
         Dual_sub_m(v[1]!, v[2]!, t[0]!);

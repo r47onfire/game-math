@@ -11,7 +11,27 @@
     // "favicon": "", // Add icon
     "useTsLinkResolution": true,
     "ignoredHighlightLanguages": [],
-    "intentionallyNotExported": [],
+    "intentionallyNotExported": [
+        "AreaDispatchTable",
+        "BboxDispatchTable",
+        "CloneDispatchTable",
+        "ClosestPointDispatchTable",
+        "CollisionDispatchTableT",
+        "CollisionDispatchTable",
+        "ContainsDispatchTable",
+        "GJKCenterDispatchTable",
+        "RandomDispatchTable",
+        "RaycastDispatchTable",
+        "SupportDispatchTable",
+        "TransformDispatchTable",
+        "CSS_COLOR_MAP",
+        "ResolvedFluidType",
+        "array16",
+        "QuadEntry",
+        "Predicate",
+        "EventCallback",
+        "Action"
+    ],
     "externalSymbolLinkMappings": {},
     "sort": [
         "documents-first",

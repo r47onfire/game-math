@@ -21,7 +21,9 @@ export abstract class TwoTerminal extends AnalogComponent {
     #epcCurrent = 0;
 
     constructor(
+        /** First terminal node. */
         public a: NodeName,
+        /** Second terminal node. */
         public b: NodeName,
         parasitics: Parasitics = {},
     ) {
@@ -51,6 +53,7 @@ export abstract class TwoTerminal extends AnalogComponent {
         return this.#nodeA();
     }
 
+    /** Terminal nodes, plus internal parasitic nodes when ESR/ESL are present. */
     getSimNodes() {
         const nodes = [this.a, this.b];
         const nodeA = this.#nodeA();
@@ -66,6 +69,10 @@ export abstract class TwoTerminal extends AnalogComponent {
         b: NodeName,
     ): void;
 
+    /**
+     * @internal Stamp the parasitics and the ideal element between its internal
+     * nodes.
+     */
     stamp(ctx: StampContext) {
         this.theta = ctx.theta;
         const nodeA = this.#nodeA();
@@ -103,6 +110,10 @@ export abstract class TwoTerminal extends AnalogComponent {
     #epcG = 0;
     protected theta = 0.6;
 
+    /**
+     * @internal Advance parasitic state, derive terminal current, and update
+     * the ideal element.
+     */
     updateState(
         voltage: (n: NodeName) => number,
         dt: number,

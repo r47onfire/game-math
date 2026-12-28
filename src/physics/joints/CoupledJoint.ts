@@ -2,21 +2,30 @@ import { Vec2, Vec2_addScaled_m, Vec2_set } from "../../linearAlgebra";
 import { Body } from "../Body";
 import { ConstraintRow, Joint, JointCoordinate } from "./Joint";
 
+/**
+ * Options for CoupledJoint: the joints to couple and coefficient rows over
+ * their coordinates.
+ */
 export interface CoupledJointOptions<T> {
     /** Joints whose scalar coordinates are coupled. */
     joints: Joint<T>[];
     /**
      * Constraint rows over the coordinates: each row's coefficients times the
      * coordinates stays constant. One row [1, 1, 1] over three prismatic joints
-     * is a hydraulic tee (2DOF: any two move, third compensates); two rows over
-     * three joints leaves 1DOF. Defaults to a single row of all 1s. Legacy
-     * two-joint form: jointA/jointB/ratio.
+     * is a hydraulic tee (2DOF: any two move, third compensates); two
+     * non-parallel rows over three joints leaves 1DOF. Defaults to a single row
+     * of all 1s.
      */
     coefficients: number[][];
     /** Constant per row; defaults to current coordinate combinations. */
     constants?: number[];
     /** Only pull (accumulated impulse <= 0), for pulley-style coupling. */
     oneSided?: boolean;
+    /**
+     * Whether the coupled joints' bodies still collide with each other.
+     *
+     * @default true
+     */
     collideConnected?: boolean;
 }
 
@@ -30,9 +39,22 @@ export interface CoupledJointOptions<T> {
  * the world.
  */
 export class CoupledJoint<T> extends Joint<T> {
+    /** Joints whose scalar coordinates are coupled. */
     readonly joints: Joint<T>[];
+    /**
+     * Constraint rows: each row's coefficients times the coordinates stays at
+     * its constant.
+     */
     coefficients: number[][];
+    /**
+     * Constant per coefficient row; defaults to the current coordinate
+     * combinations.
+     */
     constants: number[];
+    /**
+     * Only pull (accumulated impulse <= 0), for pulley-style coupling. @default
+     * false
+     */
     oneSided: boolean;
     #coords: JointCoordinate[] = [];
     #bodies: Body<T>[] = [];
@@ -85,19 +107,24 @@ export class CoupledJoint<T> extends Joint<T> {
         });
     }
 
+    /** First coupled joint. */
     get jointA() {
         return this.joints[0]!;
     }
+    /** Second coupled joint. */
     get jointB() {
         return this.joints[1]!;
     }
+    /** Coefficient of the second joint's coordinate in the first row. */
     get ratio() {
         return this.coefficients[0]![1]!;
     }
+    /** Constant of the first coefficient row. */
     get constant() {
         return this.constants[0]!;
     }
 
+    /** @internal True if the given joint is one of the coupled joints. */
     override referencesJoint(joint: Joint<T>): boolean {
         return this.joints.indexOf(joint) >= 0;
     }

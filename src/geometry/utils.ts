@@ -9,6 +9,12 @@ export const orient = (a: Vec2, b: Vec2, c: Vec2) => {
     return a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
 };
 
+/**
+ * True if the polygon `pts` (closing edge implicit) turns the same way at every
+ * corner; collinear corners do not break convexity. Fewer than 3 points is
+ * false. Either winding counts as convex. (If the last corner is collinear the
+ * reference winding is 0 and the result is always true.)
+ */
 export const isConvex = (pts: Vec2[]) => {
     const len = pts.length;
 

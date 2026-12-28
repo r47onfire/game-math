@@ -19,6 +19,10 @@ type BboxDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>, out?: Rect) => Rect;
 };
 
+/**
+ * Axis-aligned bounding box of `circle`. If `out` is given it is overwritten in
+ * place and returned; otherwise a new Rect is allocated.
+ */
 export const Circle_bbox: BboxDispatchTable[ShapeType.CIRCLE] = (circle, r) => {
     const { center, radius } = circle;
     if (r) {
@@ -33,6 +37,11 @@ export const Circle_bbox: BboxDispatchTable[ShapeType.CIRCLE] = (circle, r) => {
     }
 };
 
+/**
+ * Axis-aligned bounding box of the (possibly rotated) `ellipse`. If `out` is
+ * given it is overwritten in place and returned; otherwise a new Rect is
+ * allocated.
+ */
 export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
     r,
@@ -79,6 +88,11 @@ export const Ellipse_bbox: BboxDispatchTable[ShapeType.ELLIPSE] = (
     }
 };
 
+/**
+ * Axis-aligned bounding box of segment `line` (zero width or height for a
+ * vertical/horizontal segment). If `out` is given it is overwritten in place
+ * and returned; otherwise a new Rect is allocated.
+ */
 export const Line_bbox: BboxDispatchTable[ShapeType.LINE] = (line, r) => {
     if (r) {
         r.pos.x = min(line.p1.x, line.p2.x);
@@ -91,6 +105,10 @@ export const Line_bbox: BboxDispatchTable[ShapeType.LINE] = (line, r) => {
     }
 };
 
+/**
+ * Zero-size bounding box at `point`. If `out` is given it is overwritten in
+ * place and returned; otherwise a new Rect is allocated.
+ */
 export const Point_bbox: BboxDispatchTable[ShapeType.POINT] = (point, r) => {
     if (r) {
         Vec2_copy(point.pt, r.pos);
@@ -101,6 +119,11 @@ export const Point_bbox: BboxDispatchTable[ShapeType.POINT] = (point, r) => {
     return new Rect(Vec2_clone(point.pt), new Vec2());
 };
 
+/**
+ * Axis-aligned bounding box of the point list `pts`. If `out` is given it is
+ * overwritten in place and returned; otherwise a new Rect is allocated. An
+ * empty list yields an infinite-size box at (+Infinity, +Infinity).
+ */
 export const Points_bbox = (pts: Vec2[], out?: Rect) => {
     if (!out) out = new Rect(new Vec2(), new Vec2());
     let x0 = Infinity,
@@ -115,16 +138,23 @@ export const Points_bbox = (pts: Vec2[], out?: Rect) => {
         if (p.y > y1) y1 = p.y;
     }
     Vec2_set(out.pos, x0, y0);
-    out.width = x1 - x0;
-    out.height = y1 - y0;
+    Vec2_set(out.size, x1 - x0, y1 - y0);
     return out;
 };
 
+/**
+ * Axis-aligned bounding box of `polygon`'s vertices. If `out` is given it is
+ * overwritten in place and returned; otherwise a new Rect is allocated.
+ */
 export const Polygon_bbox: BboxDispatchTable[ShapeType.POLYGON] = (
     polygon,
     r,
 ) => Points_bbox(polygon.pts, r);
 
+/**
+ * Bounding box of `rect` itself: a copy, never `rect` itself. If `out` is given
+ * it is overwritten in place and returned; otherwise a new Rect is allocated.
+ */
 export const Rect_bbox: BboxDispatchTable[ShapeType.RECTANGLE] = (rect, r) => {
     if (r) {
         Vec2_copy(rect.pos, r.pos);
@@ -136,6 +166,12 @@ export const Rect_bbox: BboxDispatchTable[ShapeType.RECTANGLE] = (rect, r) => {
     }
 };
 
+/**
+ * Axis-aligned bounding box of `compound`'s parts in world space (its transform
+ * applied). If `out` is given it is overwritten in place and returned;
+ * otherwise a new Rect is allocated. An empty compound yields a zero-size box
+ * at the transform origin.
+ */
 export const Compound_bbox: BboxDispatchTable[ShapeType.COMPOUND] = (
     compound,
     r,
@@ -182,6 +218,11 @@ const bboxDispatchTable: BboxDispatchTable = {
     [ShapeType.COMPOUND]: Compound_bbox,
 };
 
+/**
+ * Axis-aligned bounding box of any shape, dispatched on shape.type. If `out` is
+ * given it is overwritten in place and returned; otherwise a new Rect is
+ * allocated.
+ */
 export const Shape_bbox = (shape: Shape, out?: Rect): Rect => {
     return bboxDispatchTable[shape.type](shape as any, out);
 };

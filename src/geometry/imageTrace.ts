@@ -11,11 +11,26 @@ import {
     V2_TOP_RIGHT,
     Vec2,
     Vec2_clone,
-    Vec2_distance,
+    Vec2_distance_squared,
     Vec2_equals,
     Vec2_set,
 } from "../linearAlgebra";
 
+/**
+ * Trace the boundary of one connected region of a pixel grid by
+ * Moore-neighborhood walking (8-connected, so diagonal contact connects).
+ *
+ * @param width - Grid width in pixels; x ranges over [0, width).
+ * @param height - Grid height in pixels; y ranges over [0, height), y-down.
+ * @param isInRegion - Membership test for pixel (x, y). Only called with
+ *   in-bounds coordinates.
+ * @returns The boundary pixels of the region containing the first in-region
+ *   pixel in row-major scan order, as new Vec2s of integer pixel coordinates in
+ *   walk order; other disconnected regions are ignored. The start pixel is not
+ *   repeated at the end (an isolated single pixel is returned twice). Empty if
+ *   no pixel is in the region. The result is a pixel staircase, not a smoothed
+ *   outline; see simplifyClosed.
+ */
 export const traceRegion = (
     width: number,
     height: number,
@@ -78,9 +93,22 @@ export const traceRegion = (
     return outline;
 };
 
+/**
+ * Simplify a closed polygon outline with the Ramer-Douglas-Peucker algorithm:
+ * points whose perpendicular distance from the simplified outline stays within
+ * `epsilon` are dropped.
+ *
+ * @param points - Outline vertices, with or without a repeated closing point (a
+ *   last point within 1e-3 of the first is treated as the closing duplicate and
+ *   stripped). Not mutated.
+ * @param epsilon - Maximum allowed deviation, in the same units as the points.
+ * @returns A new array reusing the input Vec2 objects (not clones), always
+ *   closed by appending the first point again at the end (the same Vec2
+ *   object). Expects a non-empty outline.
+ */
 export const simplifyClosed = (points: Vec2[], epsilon: number): Vec2[] => {
     const open = points.slice();
-    if (open.length > 1 && Vec2_distance(open[0]!, last(open)) < 1e-3) {
+    if (open.length > 1 && Vec2_distance_squared(open[0]!, last(open)) < 1e-6) {
         open.pop();
     }
     const simplified = RDP(open, epsilon);

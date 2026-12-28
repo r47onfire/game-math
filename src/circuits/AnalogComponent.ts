@@ -1,5 +1,9 @@
 import { NodeName, StampContext } from "./AnalogCircuit";
 
+/**
+ * Base class for analog components: terminal nodes, an MNA stamp, and
+ * post-solve state update.
+ */
 export abstract class AnalogComponent {
     /** Parasitic series resistance (ohms). Regularizes loops/shorts. */
     seriesResistance = 0;
@@ -7,6 +11,7 @@ export abstract class AnalogComponent {
     parallelConductance = 0;
     /** Current through the component from its first terminal, after a step. */
     current = 0;
+    /** All nodes this component touches, including internal parasitic nodes. */
     abstract getSimNodes(): NodeName[];
     /** @internal Stamp into the MNA matrix. */
     abstract stamp(ctx: StampContext): void;

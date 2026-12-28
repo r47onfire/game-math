@@ -23,13 +23,13 @@ constructor<T>(host: Body<T>, options: { speed: number; direction?: Vec2; rate?:
 - `direction: Vec2` — Belt direction, host-local.
 - `speed: number` — Surface speed along direction, px/s. Negative reverses.
 - `rate: number` — Drive rate toward surface velocity, 1/s.
-- `affectSensors: boolean`
-- `body: Body<T>`
+- `affectSensors: boolean` — Also apply to sensor bodies.
+- `body: Body<T>` — Host body the effector is attached to.
 **Methods:**
-- `preSolve(world: World<T>, dt: number): void`
-- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Veto a contact pair before it enters the solver (one-way platforms).
-Return false to skip the pair entirely this step. Called with the
-manifold, normal pointing a -&gt; b.
+- `preSolve(world: World<T>, dt: number): void` — Drive contacting bodies toward the belt surface velocity at the
+contact points.
+- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Optional WorldPlugin hook; subclasses that veto contacts
+implement it.
 - `attach(world: World<T>): this` — Add host body and this plugin to the world.
 - `candidates(world: World<T>): Body<T>[]` — Other bodies near the attached body. Includes the attached body itself
 and static bodies; callers filter with isTarget (or their own rule, such

@@ -13,15 +13,15 @@ constructor<T>(host: Body<T>, options: { force: Vec2; flow?: Vec2; drag?: number
 **Properties:**
 - `force: Vec2` — Force in body-local coordinates.
 - `flow: Vec2` — Local flow velocity drag pulls toward (plus self velocity).
-- `drag: number`
-- `angularDrag: number`
-- `affectSensors: boolean`
-- `body: Body<T>`
+- `drag: number` — Exponential drag rate toward host velocity plus flow, 1/s.
+- `angularDrag: number` — Exponential angular drag rate toward the host's omega, 1/s.
+- `affectSensors: boolean` — Also apply to sensor bodies.
+- `body: Body<T>` — Host body the effector is attached to.
 **Methods:**
-- `preSolve(world: World<T>, dt: number): void`
-- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Veto a contact pair before it enters the solver (one-way platforms).
-Return false to skip the pair entirely this step. Called with the
-manifold, normal pointing a -&gt; b.
+- `preSolve(world: World<T>, dt: number): void` — Apply force and drag to target bodies overlapping the host
+region.
+- `filterContact(world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Optional WorldPlugin hook; subclasses that veto contacts
+implement it.
 - `attach(world: World<T>): this` — Add host body and this plugin to the world.
 - `candidates(world: World<T>): Body<T>[]` — Other bodies near the attached body. Includes the attached body itself
 and static bodies; callers filter with isTarget (or their own rule, such

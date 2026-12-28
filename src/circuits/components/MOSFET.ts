@@ -13,19 +13,28 @@ import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 /** MOSFET, level-1 square law. Terminals: drain, gate, source. */
 export class MOSFET extends NonlinearAnalogComponent {
     constructor(
+        /** Drain terminal node. */
         public drain: NodeName,
+        /** Gate terminal node (draws no current). */
         public gate: NodeName,
+        /** Source terminal node. */
         public source: NodeName,
+        /** Threshold voltage magnitude, volts. @default 1 */
         public thresholdVoltage = 1,
+        /** Square-law coefficient Kp, amps per volt squared. @default 1e-4 */
         public transconductance = 1e-4,
+        /** Channel-length modulation lambda, per volt. @default 0.02 */
         public lambda = 0.02,
+        /** True for PMOS (all signs flipped); false is NMOS. @default false */
         public pmos = false,
     ) {
         super();
     }
+    /** Terminal nodes: drain, gate, source. */
     getSimNodes() {
         return [this.drain, this.gate, this.source];
     }
+    /** @internal Level-1 square-law drain current; gate current is zero. */
     eval(v: Dual[], _j: Dual[], out: Dual[], _f: Dual[], t: Dual[]) {
         const s = this.pmos ? -1 : 1;
         // t0 = vgs, t1 = vds, t2 = overdrive

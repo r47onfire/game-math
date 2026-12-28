@@ -1,10 +1,20 @@
+/**
+ * Color representation, conversion and named colors.
+ *
+ * @module color
+ */
 import { max, min, round } from "lib0/math";
 import { freeze } from "lib0/object";
 import { clamp, lerpNumber } from "../misc";
 import { CSS_COLOR_MAP } from "./namedColors";
 
+/** Names of the CSS colors in CSS_COLOR_MAP. */
 export type CSSColorKeywords = keyof typeof CSS_COLOR_MAP;
 
+/**
+ * An RGB color. Channels are clamped to 0-255 by the constructor but are not
+ * rounded.
+ */
 export class Color {
     /** Red (0-255). */
     r: number = 255;
@@ -13,6 +23,11 @@ export class Color {
     /** Blue (0-255). */
     b: number = 255;
 
+    /**
+     * @param r - Red channel.
+     * @param g - Green channel.
+     * @param b - Blue channel.
+     */
     constructor(r: number, g: number, b: number) {
         this.r = clamp(r, 0, 255);
         this.g = clamp(g, 0, 255);
@@ -20,6 +35,13 @@ export class Color {
     }
 }
 
+/**
+ * Create a color from an [r, g, b] array.
+ *
+ * @param arr - The red, green and blue channels, in that order (each clamped to
+ *   0-255).
+ * @returns The new color.
+ */
 export const Color_fromArray = (arr: [number, number, number]) => {
     return new Color(arr[0], arr[1], arr[2]);
 };
@@ -39,6 +61,8 @@ export const Color_fromHexN = (hex: number) => {
  * @example
  *     Color_fromHexStr("#5ba675");
  *     Color_fromHexStr("d46eb3");
+ *
+ * @throws If the format is not recognized
  */
 export const Color_fromHexStr = (hex: string) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -53,6 +77,15 @@ export const Color_fromHexStr = (hex: string) => {
 };
 
 // TODO: use range of [0, 360] [0, 100] [0, 100]?
+/**
+ * Create a color from HSL values, each in the range 0-1 (hue is a fraction of a
+ * full turn, so 0 and 1 are both red).
+ *
+ * @param h - Hue, 0-1.
+ * @param s - Saturation, 0-1.
+ * @param l - Lightness, 0-1.
+ * @returns The new color, with channels rounded to integers.
+ */
 export const Color_fromHSL = (h: number, s: number, l: number) => {
     if (s == 0) {
         return new Color(255 * l, 255 * l, 255 * l);
@@ -89,15 +122,29 @@ export const Color_fromCSS = (cssColor: CSSColorKeywords) => {
     return Color_fromHexN(color);
 };
 
+/** Frozen red (255, 0, 0). */
 export const COLOR_RED = /* @__PURE__ */ freeze(new Color(255, 0, 0));
+/** Frozen green (0, 255, 0). */
 export const COLOR_GREEN = /* @__PURE__ */ freeze(new Color(0, 255, 0));
+/** Frozen blue (0, 0, 255). */
 export const COLOR_BLUE = /* @__PURE__ */ freeze(new Color(0, 0, 255));
+/** Frozen yellow (255, 255, 0). */
 export const COLOR_YELLOW = /* @__PURE__ */ freeze(new Color(255, 255, 0));
+/** Frozen magenta (255, 0, 255). */
 export const COLOR_MAGENTA = /* @__PURE__ */ freeze(new Color(255, 0, 255));
+/** Frozen cyan (0, 255, 255). */
 export const COLOR_CYAN = /* @__PURE__ */ freeze(new Color(0, 255, 255));
+/** Frozen white (255, 255, 255). */
 export const COLOR_WHITE = /* @__PURE__ */ freeze(new Color(255, 255, 255));
+/** Frozen black (0, 0, 0). */
 export const COLOR_BLACK = /* @__PURE__ */ freeze(new Color(0, 0, 0));
 
+/**
+ * Copy a color.
+ *
+ * @param c - The color to copy.
+ * @returns A new object with the same channels.
+ */
 export const Color_clone = (c: Color): Color => {
     return new Color(c.r, c.g, c.b);
 };
@@ -112,10 +159,24 @@ export const Color_darken = (c: Color, a: number): Color => {
     return Color_lighten(c, -a);
 };
 
+/**
+ * Invert a color (each channel becomes 255 minus itself).
+ *
+ * @param c - The color to invert.
+ * @returns The inverted color.
+ */
 export const Color_inverse = (c: Color): Color => {
     return new Color(255 - c.r, 255 - c.g, 255 - c.b);
 };
 
+/**
+ * Multiply two colors channel by channel, scaling each product by 1/255 (so
+ * white is the identity).
+ *
+ * @param c - The first color.
+ * @param other - The second color.
+ * @returns The multiplied color.
+ */
 export const Color_mul = (c: Color, other: Color): Color => {
     return new Color(
         (c.r * other.r) / 255,
@@ -124,11 +185,7 @@ export const Color_mul = (c: Color, other: Color): Color => {
     );
 };
 
-/**
- * Linear interpolate to a destination color.
- *
- * @since V3000.0
- */
+/** Linear interpolate to a destination color in RGB space. */
 export const Color_lerp = (from: Color, to: Color, t: number): Color => {
     return new Color(
         lerpNumber(from.r, to.r, t),
@@ -137,11 +194,7 @@ export const Color_lerp = (from: Color, to: Color, t: number): Color => {
     );
 };
 
-/**
- * Convert color into HSL format.
- *
- * @since V3001.0
- */
+/** Convert color into HSL format. */
 export const Color_toHSL = (c: Color): [h: number, s: number, l: number] => {
     const r = c.r / 255;
     const g = c.g / 255;
@@ -172,6 +225,13 @@ export const Color_toHSL = (c: Color): [h: number, s: number, l: number] => {
     return [h, s, l];
 };
 
+/**
+ * Check whether two colors have exactly equal channels.
+ *
+ * @param c - The first color.
+ * @param other - The second color.
+ * @returns True if all three channels are equal.
+ */
 export const Color_eq = (c: Color, other: Color): boolean => {
     return c.r === other.r && c.g === other.g && c.b === other.b;
 };
@@ -229,11 +289,19 @@ export const Color_fromWavelengthNm = (w: number, out?: Color): Color => {
     return out;
 };
 
+/** Frozen black (0, 0, 0). */
 export const BLACK = /* @__PURE__ */ freeze(new Color(0, 0, 0));
+/** Frozen white (255, 255, 255). */
 export const WHITE = /* @__PURE__ */ freeze(new Color(255, 255, 255));
+/** Frozen red (255, 0, 0). */
 export const RED = /* @__PURE__ */ freeze(new Color(255, 0, 0));
+/** Frozen green (0, 255, 0). */
 export const GREEN = /* @__PURE__ */ freeze(new Color(0, 255, 0));
+/** Frozen blue (0, 0, 255). */
 export const BLUE = /* @__PURE__ */ freeze(new Color(0, 0, 255));
+/** Frozen cyan (0, 255, 255). */
 export const CYAN = /* @__PURE__ */ freeze(new Color(0, 255, 255));
+/** Frozen magenta (255, 0, 255). */
 export const MAGENTA = /* @__PURE__ */ freeze(new Color(255, 0, 255));
+/** Frozen yellow (255, 255, 0). */
 export const YELLOW = /* @__PURE__ */ freeze(new Color(255, 255, 0));

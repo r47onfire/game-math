@@ -15,16 +15,18 @@ double-registering. Removing this component unregisters the coupling.
 constructor(inductor1: Inductor, inductor2: Inductor, coupling: number): CoupledInductors
 ```
 **Properties:**
-- `inductor1: Inductor`
-- `inductor2: Inductor`
-- `coupling: number`
+- `inductor1: Inductor` — First coupled inductor.
+- `inductor2: Inductor` — Second coupled inductor.
+- `coupling: number` — Coupling coefficient k in -1..1 (clamped inside); negative reverses
+the dot.
 - `seriesResistance: number` — Parasitic series resistance (ohms). Regularizes loops/shorts.
 - `parallelConductance: number` — Parasitic parallel leakage conductance (mhos).
 - `current: number` — Current through the component from its first terminal, after a step.
 **Methods:**
-- `onRemove(): void` — Called when removed from a circuit; unregister hooks.
-- `other(inductor: Inductor): Inductor`
-- `getSimNodes(): PropertyKey[]`
-- `stamp(ctx: StampContext): void` — Stamp into the MNA matrix.
-- `updateState(voltage: (n: PropertyKey) => number): void` — Advance internal state after a successful solve.
+- `onRemove(): void` — Unregister this coupling from both inductors.
+- `other(inductor: Inductor): Inductor` — The inductor at the other end of this coupling.
+- `getSimNodes(): PropertyKey[]` — Ideal-element nodes of both coupled inductors.
+- `stamp(ctx: StampContext): void` — Stamp the whole connected inductor group, once, from its first
+coupling.
+- `updateState(voltage: (n: PropertyKey) => number): void` — Advance the coupled group's inductor currents after a solve.
 - `prepareIteration(_voltage: (node: PropertyKey) => number, _branchCurrent?: number): void` — Newton hook: current node voltages before re-stamping.

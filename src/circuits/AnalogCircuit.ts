@@ -2,7 +2,12 @@ import { abs, max } from "lib0/math";
 import { SparseMatrix } from "../linearAlgebra";
 import { AnalogComponent } from "./AnalogComponent";
 
+/**
+ * Name identifying a circuit node (string, number, or symbol); equal names
+ * anywhere are the same node.
+ */
 export type NodeName = PropertyKey;
+/** Ground node name, held at 0 volts. Node 0 by convention. */
 export const GROUND = 0;
 
 /**
@@ -10,6 +15,7 @@ export const GROUND = 0;
  * instance per circuit, so stamping allocates no closures.
  */
 export class StampContext {
+    /** Timestep of the current solve, seconds. */
     dt = 0;
     /** Theta-method integration parameter: 0.5 trapezoidal, 1 backward Euler. */
     theta = 0.6;
@@ -88,6 +94,7 @@ export class StampContext {
     }
 }
 
+/** Options for AnalogCircuit. */
 export interface CircuitOptions {
     /** Leakage conductance from every node to ground. @default 1e-12 */
     gmin?: number;
@@ -143,11 +150,13 @@ export class AnalogCircuit {
         return this.#components;
     }
 
+    /** Add a component to the circuit and return it. */
     add<T extends AnalogComponent>(component: T): T {
         this.#components.push(component);
         return component;
     }
 
+    /** Remove a component (no-op if absent) and call its onRemove(). */
     remove(component: AnalogComponent): void {
         const i = this.#components.indexOf(component);
         if (i >= 0) {
@@ -157,6 +166,10 @@ export class AnalogCircuit {
     }
 
     // instance closure so it can be passed as a value
+    /**
+     * Node voltage in volts from the last solve (0 for ground or unknown
+     * nodes). An instance closure, passable as a value.
+     */
     voltage = (node: NodeName): number => {
         if (node === GROUND) return 0;
         return this.#voltages.get(node) ?? 0;

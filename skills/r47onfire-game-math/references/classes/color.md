@@ -3,6 +3,8 @@
 ## color
 
 ### `Color`
+An RGB color. Channels are clamped to 0-255 by the constructor but are not
+rounded.
 ```ts
 constructor(r: number, g: number, b: number): Color
 ```

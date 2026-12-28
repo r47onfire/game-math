@@ -9,6 +9,12 @@ import {
 } from "../../linearAlgebra";
 import { Polygon, Rect_points, Shape, Shape_bbox, ShapeType } from "../shape";
 
+/**
+ * Result of a SAT intersection test. `normal` is a unit vector and `distance`
+ * the penetration depth: translating the first polygon by normal * distance is
+ * the smallest move that separates it from the second (the opposite sign
+ * convention from Manifold, whose normal points from A to B).
+ */
 export type SatResult = {
     normal: Vec2;
     distance: number;
@@ -20,10 +26,28 @@ const ensurePolygon = (shape: Shape): Polygon => {
         : new Polygon(Rect_points(Shape_bbox(shape)));
 };
 
-export const satShapeIntersection = (shape1: Shape, shape2: Shape) => {
-    return sat(ensurePolygon(shape1), ensurePolygon(shape2));
-};
+/**
+ * SAT intersection test for arbitrary shapes. Polygons are used as-is; every
+ * other shape (including Rect, exactly) is replaced by its axis-aligned
+ * bounding box, so circles/ellipses/lines/compounds are tested as their AABB,
+ * not their true outline.
+ *
+ * @returns The SatResult for the (possibly approximated) polygons, or null if
+ *   they do not overlap. See sat.
+ */
+export const satShapeIntersection = (shape1: Shape, shape2: Shape) =>
+    sat(ensurePolygon(shape1), ensurePolygon(shape2));
 
+/**
+ * Separating-axis test for two convex polygons (concave input can report false
+ * intersections, since only edge axes of the given vertices are tested).
+ *
+ * @param p1 - First polygon.
+ * @param p2 - Second polygon.
+ * @returns Null if a separating axis exists, including when the polygons merely
+ *   touch (zero overlap). Otherwise the minimum translation that separates p1
+ *   from p2, as a SatResult.
+ */
 export const sat = (p1: Polygon, p2: Polygon): SatResult | null => {
     let overlap = Infinity;
     let result: SatResult | null = null;

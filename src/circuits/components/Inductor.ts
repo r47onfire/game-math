@@ -16,6 +16,7 @@ export class Inductor extends TwoTerminal {
     constructor(
         a: NodeName,
         b: NodeName,
+        /** Inductance, henries. */
         public inductance: number,
         parasitics: Parasitics = {},
     ) {

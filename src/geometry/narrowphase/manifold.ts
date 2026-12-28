@@ -69,6 +69,11 @@ export type ManifoldPoint = {
     tangentImpulse?: number;
 };
 
+/**
+ * A contact manifold between shape A and shape B: the shared unit normal (A ->
+ * B) plus the contact points. See ManifoldPoint for the per-point conventions
+ * (separation sign, feature ids, carried impulses).
+ */
 export type Manifold = {
     /** A -> B. For merges, the deepest point's normal. */
     normal: Vec2;

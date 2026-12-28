@@ -3,6 +3,10 @@
 ## ai
 
 ### `DecisionNode`
+One node of a decision tree, testing the named attribute. Children are added
+by value, by predicate, or by weight (weighted children are picked at random
+in proportion to their weights and cannot be mixed with the other kinds); a
+node with no children is a leaf whose attribute is the evaluation result.
 ```ts
 constructor(attribute: string): DecisionNode
 ```
@@ -14,6 +18,9 @@ constructor(attribute: string): DecisionNode
 - `assert(_value: any): boolean`
 
 ### `DecisionTree`
+A decision tree: evaluate(answers, random) walks from the root, at each node
+following the child matching answers[attribute] (or a weighted random child),
+and returns the leaf's attribute string.
 ```ts
 constructor(attribute: string): DecisionTree
 ```
@@ -23,16 +30,23 @@ constructor(attribute: string): DecisionTree
 - `evaluate(answers: any, random: RandomSource): string`
 
 ### `Rule`
+A rule of a RuleSystem: when its predicate holds for the system, its do()
+runs. Rules execute in ascending salience order (sv), so lower salience runs
+first.
 ```ts
 constructor(predicate: Predicate, salience: number): Rule
 ```
 **Properties:**
 - `sv: number`
+- `predicate: Predicate` — Decides, from the system, whether the rule fires.
 **Methods:**
-- `check(system: RuleSystem): boolean`
 - `do(system: RuleSystem): void`
 
 ### `RuleSystem`
+A forward-chaining rule system over graded facts. Facts are asserted and
+retracted by grade, clamped to [0, 1]; execute() runs every rule whose
+predicate holds, in ascending salience order, and rules may assert or retract
+facts that later rules then see.
 ```ts
 constructor(): RuleSystem
 ```

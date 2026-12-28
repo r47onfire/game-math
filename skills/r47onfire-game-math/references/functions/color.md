@@ -3,12 +3,14 @@
 ## color
 
 ### `Color_fromArray`
+Create a color from an [r, g, b] array.
 ```ts
 Color_fromArray(arr: [number, number, number]): Color
 ```
 **Parameters:**
-- `arr: [number, number, number]`
-**Returns:** `Color`
+- `arr: [number, number, number]` — The red, green and blue channels, in that order (each clamped to
+  0-255).
+**Returns:** `Color` — The new color.
 
 ### `Color_fromHexN`
 Create color from hex literal.
@@ -30,20 +32,23 @@ Color_fromHexStr(hex: string): Color
 **Parameters:**
 - `hex: string`
 **Returns:** `Color`
+**Throws:** If the format is not recognized
 ```ts
 Color_fromHexStr("#5ba675");
     Color_fromHexStr("d46eb3");
 ```
 
 ### `Color_fromHSL`
+Create a color from HSL values, each in the range 0-1 (hue is a fraction of a
+full turn, so 0 and 1 are both red).
 ```ts
 Color_fromHSL(h: number, s: number, l: number): Color
 ```
 **Parameters:**
-- `h: number`
-- `s: number`
-- `l: number`
-**Returns:** `Color`
+- `h: number` — Hue, 0-1.
+- `s: number` — Saturation, 0-1.
+- `l: number` — Lightness, 0-1.
+**Returns:** `Color` — The new color, with channels rounded to integers.
 
 ### `Color_fromCSS`
 Create a color from a CSS color name
@@ -55,12 +60,13 @@ Color_fromCSS(cssColor: "black" | "silver" | "gray" | "white" | "maroon" | "red"
 **Returns:** `Color` — The color.
 
 ### `Color_clone`
+Copy a color.
 ```ts
 Color_clone(c: Color): Color
 ```
 **Parameters:**
-- `c: Color`
-**Returns:** `Color`
+- `c: Color` — The color to copy.
+**Returns:** `Color` — A new object with the same channels.
 
 ### `Color_lighten`
 Lighten the color (adds RGB by n).
@@ -83,24 +89,27 @@ Color_darken(c: Color, a: number): Color
 **Returns:** `Color`
 
 ### `Color_inverse`
+Invert a color (each channel becomes 255 minus itself).
 ```ts
 Color_inverse(c: Color): Color
 ```
 **Parameters:**
-- `c: Color`
-**Returns:** `Color`
+- `c: Color` — The color to invert.
+**Returns:** `Color` — The inverted color.
 
 ### `Color_mul`
+Multiply two colors channel by channel, scaling each product by 1/255 (so
+white is the identity).
 ```ts
 Color_mul(c: Color, other: Color): Color
 ```
 **Parameters:**
-- `c: Color`
-- `other: Color`
-**Returns:** `Color`
+- `c: Color` — The first color.
+- `other: Color` — The second color.
+**Returns:** `Color` — The multiplied color.
 
 ### `Color_lerp`
-Linear interpolate to a destination color.
+Linear interpolate to a destination color in RGB space.
 ```ts
 Color_lerp(from: Color, to: Color, t: number): Color
 ```
@@ -109,7 +118,6 @@ Color_lerp(from: Color, to: Color, t: number): Color
 - `to: Color`
 - `t: number`
 **Returns:** `Color`
-**Since:** `V3000.0`
 
 ### `Color_toHSL`
 Convert color into HSL format.
@@ -119,16 +127,16 @@ Color_toHSL(c: Color): [h: number, s: number, l: number]
 **Parameters:**
 - `c: Color`
 **Returns:** `[h: number, s: number, l: number]`
-**Since:** `V3001.0`
 
 ### `Color_eq`
+Check whether two colors have exactly equal channels.
 ```ts
 Color_eq(c: Color, other: Color): boolean
 ```
 **Parameters:**
-- `c: Color`
-- `other: Color`
-**Returns:** `boolean`
+- `c: Color` — The first color.
+- `other: Color` — The second color.
+**Returns:** `boolean` — True if all three channels are equal.
 
 ### `Color_toHex`
 Return the hex string of color.

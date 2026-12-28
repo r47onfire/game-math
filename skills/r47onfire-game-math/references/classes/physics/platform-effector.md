@@ -15,13 +15,12 @@ constructor<T>(host: Body<T>, options: { solidNormal?: Vec2 } & EffectorOptions)
 ```
 **Properties:**
 - `solidNormal: Vec2` — Host-local direction from the solid side into the platform.
-- `affectSensors: boolean`
-- `body: Body<T>`
+- `affectSensors: boolean` — Also apply to sensor bodies.
+- `body: Body<T>` — Host body the effector is attached to.
 **Methods:**
-- `filterContact(_world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Veto a contact pair before it enters the solver (one-way platforms).
-Return false to skip the pair entirely this step. Called with the
-manifold, normal pointing a -&gt; b.
-- `preSolve(world: World<T>, dt: number): void`
+- `filterContact(_world: World<T>, a: Body<T>, b: Body<T>, manifold: Manifold): boolean` — Veto contacts that do not approach from the solid side.
+- `preSolve(world: World<T>, dt: number): void` — Optional WorldPlugin hook; subclasses that push bodies
+implement it.
 - `attach(world: World<T>): this` — Add host body and this plugin to the world.
 - `candidates(world: World<T>): Body<T>[]` — Other bodies near the attached body. Includes the attached body itself
 and static bodies; callers filter with isTarget (or their own rule, such

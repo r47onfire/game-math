@@ -28,10 +28,15 @@ declare module "../World" {
          * plugin.
          */
         fluidenter: [body: Body<T>, fluid: Fluid<T>];
+        /** Body stopped touching fluid particles; fluid is the Fluid plugin. */
         fluidexit: [body: Body<T>, fluid: Fluid<T>];
     }
 }
 
+/**
+ * Per-type fluid parameters for Fluid.registerType; unset fields take the
+ * documented defaults.
+ */
 export interface FluidType {
     /** Rest density rho0 in Clavet units. @default 0.7 */
     restDensity?: number;
@@ -39,8 +44,9 @@ export interface FluidType {
     stiffness?: number;
     /** Near-pressure stiffness kNear. @default 12500 */
     nearStiffness?: number;
-    /** Viscosity sigma (linear) and beta (quadratic). */
+    /** Viscosity sigma (linear). @default 0.05 */
     viscosity?: number;
+    /** Quadratic viscosity beta. @default 0.1 */
     viscosityQuadratic?: number;
     /** Mass per particle for body coupling impulses. @default 1 */
     particleMass?: number;
@@ -55,7 +61,10 @@ export interface FluidType {
     plasticity?: number;
     /** Stretch ratio beyond which plasticity/breaking engages. @default 0.1 */
     yieldRatio?: number;
-    /** Stretch ratio at which springs snap (splintering). @default Infinity */
+    /**
+     * Stretch ratio at which springs snap (splintering/crumbling). @default
+     * Infinity
+     */
     breakStretch?: number;
     /**
      * Grain direction (radians) for anisotropic breaking: springs aligned with
@@ -93,13 +102,17 @@ export interface FluidType {
     wetFriction?: number;
 }
 
+/** Last step's fluid interaction state for one body (see Fluid.bodyState). */
 export interface FluidBodyState {
+    /** True while the body is touching fluid particles. */
     inLiquid: boolean;
     /** Estimate 0..1: contacting particle area over body area. */
     submerged: number;
     /** Impulse the fluid applied to the body last step. */
     impulseX: number;
+    /** Y component of the impulse the fluid applied to the body last step. */
     impulseY: number;
+    /** Particles that contacted the body last step. */
     particleCount: number;
 }
 
@@ -122,6 +135,7 @@ interface ResolvedFluidType {
     wetFriction: number;
 }
 
+/** Options for Fluid: interaction radius and attribute channel count. */
 export interface FluidOptions {
     /** Interaction radius h, pixels. @default 20 */
     radius?: number;
@@ -143,7 +157,12 @@ export interface FluidOptions {
  * within a type. All headless; rendering reads the arrays.
  */
 export class Fluid<T> implements WorldPlugin<T> {
+    /** Particle interaction radius h, pixels. @default 20 */
     radius: number;
+    /**
+     * Resolved type table; index is the type id (0 is default water). Add types
+     * via registerType so pair combinations rebuild.
+     */
     types: ResolvedFluidType[] = [];
     // Precomputed type-pair combinations, flattened [a * typeCount + b].
     #pairStiffness = new Float64Array(0);
@@ -153,18 +172,25 @@ export class Fluid<T> implements WorldPlugin<T> {
     #pairMixing = new Float64Array(0);
     #pairCohesion = new Float64Array(0);
 
+    /** Live particle count; the SoA arrays are valid below this index. */
     count = 0;
     #capacity = 0;
+    /** Particle x positions, pixels (SoA, indexed by particle). */
     posX = new Float64Array(0);
+    /** Particle y positions, pixels (SoA, indexed by particle). */
     posY = new Float64Array(0);
+    /** Particle x velocities, px/s (SoA, indexed by particle). */
     velX = new Float64Array(0);
+    /** Particle y velocities, px/s (SoA, indexed by particle). */
     velY = new Float64Array(0);
+    /** Particle type ids into types (SoA, indexed by particle). */
     typeId = new Uint16Array(0);
     /**
      * Attribute channels (e.g. dye concentrations), one SoA array per channel,
      * mixed between neighbors. `attribute` is channel 0.
      */
     attributes: Float64Array[] = [];
+    /** Attribute channel 0 array (see attributes). */
     get attribute() {
         return this.attributes[0]!;
     }
@@ -276,6 +302,10 @@ export class Fluid<T> implements WorldPlugin<T> {
         }
     }
 
+    /**
+     * Add a particle at (x, y) pixels with zero velocity; type is a registered
+     * type id and attribute sets channel values. Returns the particle index.
+     */
     addParticle(
         x: number,
         y: number,
@@ -620,6 +650,10 @@ export class Fluid<T> implements WorldPlugin<T> {
         }
     }
 
+    /**
+     * @internal WorldPlugin hook: step the fluid dt seconds and couple
+     * particles to bodies.
+     */
     preSolve(world: World<T>, dt: number) {
         // Live type mutation, like Material: pair combinations are
         // rebuilt each step (type count is tiny, buffers reused).

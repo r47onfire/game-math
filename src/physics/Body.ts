@@ -1,6 +1,7 @@
 import { Shape, Shape_area, Shape_bbox, Shape_clone } from "../geometry/shape";
 import { Rect } from "../geometry/shape/Rect";
 import {
+    V2_ZERO,
     Vec2,
     Vec2_add_m,
     Vec2_addScaled_m,
@@ -8,8 +9,13 @@ import {
     Vec2_copy,
     Vec2_isZero,
     Vec2_length_squared,
+    Vec2_set,
 } from "../linearAlgebra";
 
+/**
+ * Options for Body: placement, velocity, mass properties, material, and user
+ * data.
+ */
 export interface BodyOptions<T = unknown> {
     /**
      * Static bodies ignore gravity/forces and have infinite mass, but still
@@ -26,13 +32,21 @@ export interface BodyOptions<T = unknown> {
     angularVelocity?: number;
     /** If specified, overrides density. */
     mass?: number;
+    /** Moment of inertia; overrides the bounding-box approximation. */
     inertia?: number;
+    /** Mass per unit area (px^2); ignored when mass is given. @default 1 */
     density?: number;
+    /** Friction coefficient. @default 0.3 */
     friction?: number;
+    /** Restitution (bounciness). @default 0 */
     restitution?: number;
+    /** Linear velocity damping rate, 1/s. @default 0 */
     linearDamping?: number;
+    /** Angular velocity damping rate, 1/s. @default 0 */
     angularDamping?: number;
+    /** Multiplier on world gravity for this body. @default 1 */
     gravityScale?: number;
+    /** True gives infinite rotational inertia (invInertia is 0). @default false */
     fixedRotation?: boolean;
     /** Sensors report contacts but produce no response. */
     sensor?: boolean;
@@ -48,8 +62,13 @@ let nextBodyId = 1;
  * the usual Box2D state. Angles are radians.
  */
 export class Body<T> {
+    /** Unique body id, assigned at construction. */
     readonly id = nextBodyId++;
     #shape: Shape;
+    /**
+     * Static bodies have infinite mass and ignore gravity/forces, but still
+     * move at their set velocity.
+     */
     isStatic: boolean;
     /** Cached shape area; invalidated when the shape is reassigned. */
     #area: number | undefined = undefined;
@@ -61,6 +80,10 @@ export class Body<T> {
      */
     broadphaseKind: "dynamic" | "static" | undefined = undefined;
 
+    /**
+     * Local shape, centered on the center of mass (see the setter for
+     * reassignment semantics).
+     */
     get shape() {
         return this.#shape;
     }
@@ -88,8 +111,17 @@ export class Body<T> {
      * properties are separate bodies on a weld joint.
      */
     friction: number;
+    /** Restitution (bounciness) of contacts involving this body. */
     restitution: number;
+    /**
+     * Mass; defaults to density times shape area. Static bodies keep this value
+     * but act as infinite mass.
+     */
     mass: number;
+    /**
+     * Moment of inertia; defaults to a bounding-box approximation from mass and
+     * shape size.
+     */
     inertia: number;
     /** Computed from mass and area; setting it rescales mass and inertia. */
     get density() {
@@ -108,6 +140,7 @@ export class Body<T> {
         // close for circles/ellipses/polygons).
         return (this.mass * Vec2_length_squared(size)) / 12;
     }
+    /** Shape area in px^2 (cached; refreshed when shape is reassigned). */
     get area() {
         return (this.#area ??= Shape_area(this.#shape));
     }
@@ -123,13 +156,33 @@ export class Body<T> {
     isMoving() {
         return !Vec2_isZero(this.vel) || this.omega !== 0;
     }
+    /**
+     * Accumulated force (mass*px/s^2), integrated next step and cleared after
+     * it.
+     */
     force = new Vec2();
+    /** Accumulated torque, integrated next step and cleared after it. */
     torque = 0;
+    /**
+     * Linear velocity damping rate, 1/s: velocity scales by 1/(1 +
+     * h*linearDamping) per substep.
+     */
     linearDamping: number;
+    /**
+     * Angular velocity damping rate, 1/s: omega scales by 1/(1 +
+     * h*angularDamping) per substep.
+     */
     angularDamping: number;
+    /** Multiplier on world gravity for this body. */
     gravityScale: number;
+    /**
+     * True gives infinite rotational inertia (invInertia is 0); theta does not
+     * change from torques/impulses.
+     */
     fixedRotation: boolean;
+    /** Sensors report contacts but produce no collision response. */
     sensor: boolean;
+    /** Arbitrary user data (e.g. the Nova GameObj). */
     userData?: T;
     /**
      * Sleeping bodies are skipped by integration and the solver until woken
@@ -220,6 +273,7 @@ export class Body<T> {
         this.userData = options.userData;
     }
 
+    /** Accumulate a force (mass*px/s^2) for the next step and wake the body. */
     applyForce(force: Vec2) {
         this.wake();
         Vec2_add_m(this.force, force, this.force);
@@ -252,12 +306,8 @@ export class Body<T> {
      * deliberately does not clear velocity; call this for that.
      */
     stop() {
-        this.vel.x = 0;
-        this.vel.y = 0;
-        this.omega = 0;
-        this.force.x = 0;
-        this.force.y = 0;
-        this.torque = 0;
+        Vec2_copy(Vec2_copy(V2_ZERO, this.vel), this.force);
+        this.omega = this.torque = 0;
     }
 
     /**

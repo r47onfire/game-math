@@ -20,8 +20,9 @@ import { Joint } from "./joints/Joint";
 const pairKey = (a: Body<unknown>, b: Body<unknown>) =>
     szudzikPair(min(a.id, b.id), max(a.id, b.id));
 
+/** Options for World: gravity, broadphases, solver tuning, and sleeping. */
 export interface WorldOptions<T> {
-    /** @default new Vec2(0, 980) // 100 pixels per meter, y-down */
+    /** @default new Vec2(0, 981) // Earth gravity at 100 pixels per meter, y-down */
     gravity?: Vec2;
     /**
      * Broadphase for dynamic bodies. {@link BVHTree} is recommended for most
@@ -109,7 +110,12 @@ export interface WorldOptions<T> {
  * position solving.
  */
 export interface WorldPlugin<T> {
+    /**
+     * Called once per step before contacts are built and solved; dt is seconds.
+     * Apply impulses here.
+     */
     preSolve?(world: World<T>, dt: number): void;
+    /** Called at the end of a step, after position solving; dt is seconds. */
     postStep?(world: World<T>, dt: number): void;
     /**
      * Veto a contact pair before it enters the solver (one-way platforms).
@@ -124,8 +130,14 @@ export interface WorldPlugin<T> {
     ): boolean;
 }
 
+/** Events emitted by World (subscribe via the EventDispatcher interface). */
 export interface WorldEvents<T> {
+    /**
+     * A pair started touching: the two bodies and their manifold (normal points
+     * a -> b).
+     */
     contactbegin: [a: Body<T>, b: Body<T>, manifold: Manifold];
+    /** A touching pair separated, or one of its bodies was removed. */
     contactend: [a: Body<T>, b: Body<T>];
 }
 
@@ -181,8 +193,15 @@ const Body_getVersion = (body: Body<any>) => body.version;
  * positions.
  */
 export class World<T> extends EventDispatcher<WorldEvents<T>> {
+    /**
+     * Gravity acceleration, px/s^2.
+     *
+     * @default new Vec2(0, 981) // Earth gravity at 100 pixels per meter, y-down
+     */
     gravity: Vec2;
+    /** Broadphase holding dynamic bodies (see WorldOptions). */
     dynamicBroadphase: BroadphaseAlgorithm<Body<T>>;
+    /** Broadphase holding static bodies (see WorldOptions). */
     staticBroadphase: BroadphaseAlgorithm<Body<T>>;
     /**
      * Global collision filtering; return false to veto the pair. Called during
@@ -190,14 +209,23 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
      * collides.
      */
     shouldCollide?: (a: Body<T>, b: Body<T>) => boolean;
+    /** Solver substeps per step. @default 8 */
     substeps: number;
+    /** Contact stiffness, hertz. @default 45 */
     contactHertz: number;
+    /** Contact damping ratio. @default 10 */
     contactDampingRatio: number;
+    /** Penetration in pixels allowed before correction kicks in. @default 0.5 */
     slop: number;
+    /** Scale for velocity-scaled speculative contacts; 0 disables. @default 1 */
     speculativeMargin: number;
+    /** Whether slow bodies may sleep. @default true */
     allowSleep: boolean;
+    /** Seconds below the sleep thresholds before a body sleeps. @default 0.5 */
     sleepTime: number;
+    /** Linear sleep threshold, px/s. @default 5 */
     sleepLinearThreshold: number;
+    /** Angular sleep threshold, rad/s. @default 0.1 */
     sleepAngularThreshold: number;
 
     #bodies: Body<T>[] = [];
@@ -240,7 +268,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
 
     constructor(options: WorldOptions<T>) {
         super();
-        this.gravity = options.gravity ?? new Vec2(0, 980);
+        this.gravity = options.gravity ?? new Vec2(0, 981);
         this.dynamicBroadphase = options.dynamicBroadphase;
         this.staticBroadphase = options.staticBroadphase;
         this.shouldCollide = options.shouldCollide;
@@ -269,6 +297,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         return plugin;
     }
 
+    /**
+     * Remove a plugin (no-op if absent); deferred until the step ends when
+     * called during a step.
+     */
     removePlugin(plugin: WorldPlugin<T>) {
         if (this.#stepping) {
             this.#pendingPluginMutations.push([false, plugin]);
@@ -381,6 +413,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.#pendingMutations.length = 0;
     }
 
+    /** Bodies currently in the world (read-only view). */
     get bodies(): readonly Body<T>[] {
         return this.#bodies;
     }
@@ -400,10 +433,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         return out;
     }
 
+    /** Joints currently in the world (read-only view). */
     get joints(): readonly Joint<T>[] {
         return this.#joints;
     }
 
+    /** Add a joint and return it (no-op if already present); wakes both bodies. */
     addJoint<J extends Joint<T>>(joint: J): J {
         if (this.#joints.indexOf(joint) >= 0) return joint;
         joint.bodyA.wake();
@@ -419,6 +454,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         return joint;
     }
 
+    /**
+     * Remove a joint (no-op if absent), cascading to coupled joints built on
+     * it; wakes both bodies.
+     */
     removeJoint(joint: Joint<T>) {
         const index = this.#joints.indexOf(joint);
         if (index < 0) return;
@@ -459,6 +498,10 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         Shape_bbox(body.worldShape, body.bbox);
     }
 
+    /**
+     * Advance the world by dt seconds. dt <= 0 is a no-op; calling step
+     * recursively throws.
+     */
     step(dt: number) {
         if (dt <= 0) return;
         if (this.#stepping) {

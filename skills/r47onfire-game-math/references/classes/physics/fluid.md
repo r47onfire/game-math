@@ -19,19 +19,21 @@ within a type. All headless; rendering reads the arrays.
 constructor<T>(options: FluidOptions): Fluid<T>
 ```
 **Properties:**
-- `radius: number`
-- `types: ResolvedFluidType[]`
-- `count: number`
-- `posX: Float64Array<ArrayBuffer>`
-- `posY: Float64Array<ArrayBuffer>`
-- `velX: Float64Array<ArrayBuffer>`
-- `velY: Float64Array<ArrayBuffer>`
-- `typeId: Uint16Array<ArrayBuffer>`
+- `radius: number` — Particle interaction radius h, pixels.
+- `types: ResolvedFluidType[]` — Resolved type table; index is the type id (0 is default water). Add types
+via registerType so pair combinations rebuild.
+- `count: number` — Live particle count; the SoA arrays are valid below this index.
+- `posX: Float64Array<ArrayBuffer>` — Particle x positions, pixels (SoA, indexed by particle).
+- `posY: Float64Array<ArrayBuffer>` — Particle y positions, pixels (SoA, indexed by particle).
+- `velX: Float64Array<ArrayBuffer>` — Particle x velocities, px/s (SoA, indexed by particle).
+- `velY: Float64Array<ArrayBuffer>` — Particle y velocities, px/s (SoA, indexed by particle).
+- `typeId: Uint16Array<ArrayBuffer>` — Particle type ids into types (SoA, indexed by particle).
 - `attributes: Float64Array<ArrayBufferLike>[]` — Attribute channels (e.g. dye concentrations), one SoA array per channel,
 mixed between neighbors. `attribute` is channel 0.
 **Methods:**
 - `registerType(type: FluidType): number` — Register a fluid type; returns its id. Type 0 is default water.
-- `addParticle(x: number, y: number, type: number, attribute: number | number[]): number`
+- `addParticle(x: number, y: number, type: number, attribute: number | number[]): number` — Add a particle at (x, y) pixels with zero velocity; type is a registered
+type id and attribute sets channel values. Returns the particle index.
 - `removeParticle(i: number): void` — Remove particle i by swapping the last particle into its slot. Indices
 are not stable across removal.
 - `removeAll(indices: number[]): void` — Remove all particles at the given indices (e.g. a queryParticles result).
@@ -46,7 +48,8 @@ out (cleared first if given).
 - `amountInBox(x: number, y: number, width: number, height: number, type: number): number` — Particle count (optionally one type) inside a rectangle.
 - `accelerateBox(x: number, y: number, width: number, height: number, dvx: number, dvy: number, type: number): void` — Push region: add velocity to particles in a rectangle (wind/current).
 - `blendVelocityBox(x: number, y: number, width: number, height: number, vx: number, vy: number, blend: number, type: number): void` — Push region: blend particle velocity toward a target (fan/current).
-- `preSolve(world: World<T>, dt: number): void`
+- `preSolve(world: World<T>, dt: number): void` — WorldPlugin hook: step the fluid dt seconds and couple
+particles to bodies.
 
 ### `FluidSurface`
 Marching-squares surface over a metaball field (Blinn 1982), after fluidfun's
@@ -69,7 +72,7 @@ constructor(): FluidSurface
 ```
 **Properties:**
 - `triangles: Float64Array<ArrayBuffer>` — Triangle vertices, 6 numbers per triangle (x,y pairs).
-- `triangleCount: number`
+- `triangleCount: number` — Live triangles in the triangles buffer from the last build.
 - `triangleAttributes: Float64Array<ArrayBuffer>` — Per-vertex attribute values, attributeChannels per vertex, in the same
 vertex order as triangles (3 vertices per triangle).
 - `attributeChannels: number` — Channels per vertex in the attribute buffers (fluid attributeCount).
@@ -77,6 +80,8 @@ vertex order as triangles (3 vertices per triangle).
 - `outlineAttributes: Float64Array<ArrayBuffer>` — Per-point attribute values, attributeChannels per outline point.
 - `outlinePointCount: number` — Live points in outlinePoints (loops duplicate closing point).
 - `outlineLoopStarts: Uint32Array<ArrayBuffer>` — Start point-index of each outline loop; loop is closed implicitly.
-- `outlineLoopCount: number`
+- `outlineLoopCount: number` — Live outline loops in the outline buffers from the last build.
 **Methods:**
-- `build<T>(fluid: Fluid<T>, type: number, cellSize: number, threshold: number): this`
+- `build<T>(fluid: Fluid<T>, type: number, cellSize: number, threshold: number): this` — Rebuild triangles/outline for one fluid type. cellSize is grid pitch in
+pixels (default fluid.radius / 2); threshold is the field level counted
+as liquid (default 0.5). Returns this.

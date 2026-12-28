@@ -151,6 +151,14 @@ export const triangulate = (pts: Vec2[], out: number[] = []): number[] => {
     return triangles;
 };
 
+/**
+ * Fix triangle winding in place: `indices` is a flat triangle list (three
+ * indices into `pts` per triangle, as triangulate returns), and for each
+ * triangle that is not counterclockwise in math orientation (orient > 0, which
+ * appears clockwise on a y-down screen) the second and third indices are
+ * swapped. `pts` is only read; `indices` is mutated and nothing is returned. A
+ * trailing partial triple is not handled.
+ */
 export const ensureCounterclockwiseWindingIndicesInplace = (
     pts: Vec2[],
     indices: number[],

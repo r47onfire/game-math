@@ -13,10 +13,8 @@ positions integrate per substep.
 Step order: integrate forces -> broadphase + manifolds -> plugins -> per
 substep: prepare constraints, solve velocity constraints, integrate
 positions. |
-| [BodyEffector](body-effector.md) | Hookable plugin addition to the world step (fluids, electronics, ...).
-preSolve runs after forces are integrated and before the velocity solver, so
-plugins can apply impulses bodies then solve with; postStep runs after
-position solving. |
+| [BodyEffector](body-effector.md) | Base class for effectors attached to a host body; subclasses act on nearby
+bodies in preSolve and/or veto contacts in filterContact. |
 | [SurfaceEffector](surface-effector.md) | Conveyor belt / tank tread: the host is solid, and bodies contacting it are
 driven toward the belt surface velocity at the contact point.
 

@@ -15,18 +15,26 @@ import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 /** Zener diode: forward Shockley plus reverse breakdown. */
 export class ZenerDiode extends NonlinearAnalogComponent {
     constructor(
+        /** Anode terminal node. */
         public anode: NodeName,
+        /** Cathode terminal node. */
         public cathode: NodeName,
+        /** Reverse breakdown voltage magnitude, volts. @default 5.1 */
         public breakdownVoltage = 5.1,
+        /** Reverse current step at breakdown, amps. @default 1e-3 */
         public breakdownCurrent = 1e-3,
+        /** Dynamic resistance in breakdown, ohms. @default 10 */
         public zenerResistance = 10,
+        /** Forward saturation current Is, amps. @default 1e-14 */
         public saturationCurrent = 1e-14,
     ) {
         super();
     }
+    /** Terminal nodes: anode, cathode. */
     getSimNodes() {
         return [this.anode, this.cathode];
     }
+    /** @internal Forward Shockley current plus reverse breakdown current. */
     eval(v: Dual[], _j: Dual[], out: Dual[], _f: Dual[], t: Dual[]) {
         const vt = 0.02585;
         Dual_sub_m(v[0]!, v[1]!, t[0]!);

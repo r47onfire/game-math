@@ -12,9 +12,15 @@ import { DCMotor } from "./components/DCMotor";
  */
 export class AnalogCircuitPlugin<T> implements WorldPlugin<T> {
     constructor(
+        /** Circuit stepped by this plugin. */
         public circuit: AnalogCircuit,
+        /** Circuit substeps per physics step (rounded, at least 1). @default 1 */
         public substeps = 1,
     ) {}
+    /**
+     * @internal WorldPlugin hook: step the circuit in substeps of dt seconds
+     * and wake bodies of motors drawing current.
+     */
     preSolve(_world: World<T>, dt: number) {
         const steps = max(1, round(this.substeps));
         const sub = dt / steps;

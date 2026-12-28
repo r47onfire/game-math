@@ -49,27 +49,29 @@ One scalar constraint row. J is (ax, ay, aAngular, bx, by, bAngular).
 constructor(group: number): ConstraintRow
 ```
 **Properties:**
-- `a: Vec2`
-- `aAngular: number`
-- `b: Vec2`
-- `bAngular: number`
+- `a: Vec2` — Jacobian linear coefficients for bodyA.
+- `aAngular: number` — Jacobian angular coefficient for bodyA.
+- `b: Vec2` — Jacobian linear coefficients for bodyB.
+- `bAngular: number` — Jacobian angular coefficient for bodyB.
 - `extra: Vec2[]` — Extra bodies beyond bodyA/bodyB (coupled joints), parallel to
 Joint.extraBodies.
-- `extraAngular: number[]`
-- `bias: number`
+- `extraAngular: number[]` — Jacobian angular coefficients for extra bodies, parallel to extra.
+- `bias: number` — Velocity bias term: the row drives J.v + bias to 0.
 - `hertz: number` — Soft-constraint stiffness (Box2D v3 style): the row is a spring-damper
 with this frequency/damping, solved in substeps. 0 hertz is a rigid row
 (motors). Rigid joints default to 60Hz, damping ratio 2: stiff enough
 that anchor error is sub-pixel under load, soft enough to stay stable at
 4 substeps.
-- `dampingRatio: number`
+- `dampingRatio: number` — Soft-constraint damping ratio.
 - `massCoeff: number` — Soft coefficients derived in prepare from hertz/dampingRatio/substep.
-- `impulseCoeff: number`
-- `biasCoeff: number`
+- `impulseCoeff: number` — Soft coefficient derived in prepare from hertz/dampingRatio/substep
+length.
+- `biasCoeff: number` — Soft coefficient derived in prepare from hertz/dampingRatio/substep
+length.
 - `minImpulse: number` — Clamp range for the accumulated impulse.
-- `maxImpulse: number`
-- `impulse: number`
+- `maxImpulse: number` — Upper clamp for the accumulated impulse (minImpulse is the lower clamp).
+- `impulse: number` — Accumulated impulse, warm-started from the previous step.
 - `error: number` — Position error C, refreshed by j for the position solver.
-- `active: boolean`
+- `active: boolean` — Whether the row participates in the current substep.
 - `mass: number` — Effective mass, computed by the solver in prepare.
 - `group: number`

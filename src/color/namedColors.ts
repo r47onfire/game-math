@@ -1,4 +1,5 @@
 // For using color("gray"), color("red")
+/** CSS color keywords mapped to their 0xRRGGBB values. */
 export const CSS_COLOR_MAP = {
     black: 0x000000,
     silver: 0xc0c0c0,

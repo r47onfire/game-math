@@ -27,6 +27,14 @@ import { Line } from "../Line";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
 import { Shape_transform } from "./transform";
 
+/**
+ * A raycast hit. `fraction` is the parameter t where the hit point is origin +
+ * t * direction (so 0 at the origin, 1 at origin + direction; the direction
+ * need not be normalized; though if it is, then `fraction` is simply the
+ * distance). `point` is that hit point and `normal` the unit surface normal
+ * there, facing against the ray. `gridPos` is only set by raycastGrid: the grid
+ * cell that was hit.
+ */
 export type RaycastHit = {
     fraction: number;
     normal: Vec2;
@@ -34,6 +42,7 @@ export type RaycastHit = {
     gridPos?: Vec2;
 };
 
+/** A raycast hit, or null for no hit within the ray segment. */
 export type RaycastResult = RaycastHit | null;
 
 type RaycastDispatchTable = {
@@ -44,6 +53,14 @@ type RaycastDispatchTable = {
     ) => RaycastResult;
 };
 
+/**
+ * Cast the ray segment origin -> origin + direction against the filled
+ * `circle`.
+ *
+ * @returns The nearest hit with fraction in [0, 1] (endpoints included), or
+ *   null. If the origin is inside, the exit point is reported with the normal
+ *   flipped to face against the ray. A zero direction never hits.
+ */
 export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (
     circle,
     origin,
@@ -97,6 +114,14 @@ export const Circle_raycast: RaycastDispatchTable[ShapeType.CIRCLE] = (
     return null;
 };
 
+/**
+ * Cast the ray segment origin -> origin + direction against the filled,
+ * possibly rotated `ellipse` (via unit-circle space).
+ *
+ * @returns The nearest hit with fraction in [0, 1], or null. If the origin is
+ *   inside, the exit point is reported with the normal flipped to face against
+ *   the ray.
+ */
 export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
     origin,
@@ -141,6 +166,13 @@ export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (
     };
 };
 
+/**
+ * Cast the ray segment origin -> origin + direction against segment `line`.
+ *
+ * @returns The crossing hit, with the normal facing against the ray, or null.
+ *   Both parameters must lie strictly between 0 and 1, so touching an endpoint
+ *   of either segment, and parallel/collinear overlap, never hit.
+ */
 export const Line_raycast: RaycastDispatchTable[ShapeType.LINE] = (
     line,
     origin,
@@ -180,6 +212,10 @@ export const Line_raycast: RaycastDispatchTable[ShapeType.LINE] = (
     };
 };
 
+/**
+ * Cast against a point shape: always null, even for a direct hit (a point has
+ * no surface normal).
+ */
 export const Point_raycast: RaycastDispatchTable[ShapeType.POINT] = (
     _point,
     _origin,
@@ -190,6 +226,13 @@ export const Point_raycast: RaycastDispatchTable[ShapeType.POINT] = (
     return null;
 };
 
+/**
+ * Cast the ray segment origin -> origin + direction against `polygon`'s
+ * outline, edge by edge via Line_raycast.
+ *
+ * @returns The nearest edge hit, or null. Because Line_raycast is strict, hits
+ *   exactly at a vertex are missed; an origin inside reports the exit edge.
+ */
 export const Polygon_raycast: RaycastDispatchTable[ShapeType.POLYGON] = (
     polygon,
     origin,
@@ -210,6 +253,15 @@ export const Polygon_raycast: RaycastDispatchTable[ShapeType.POLYGON] = (
     return minHit;
 };
 
+/**
+ * Cast the ray segment origin -> origin + direction against the filled
+ * axis-aligned `rect` (slab test).
+ *
+ * @returns The entry hit with fraction in [0, 1], or null. If the origin is
+ *   inside, the exit face is reported (when within the segment) with the normal
+ *   still facing against the ray; a segment lying entirely inside the rect
+ *   therefore reports null.
+ */
 export const Rect_raycast: RaycastDispatchTable[ShapeType.RECTANGLE] = (
     rect,
     origin,
@@ -273,6 +325,13 @@ export const Rect_raycast: RaycastDispatchTable[ShapeType.RECTANGLE] = (
     return null;
 };
 
+/**
+ * Cast the ray segment origin -> origin + direction against every part of
+ * `compound` in world space (its transform applied).
+ *
+ * @returns The nearest part hit (ties keep the earlier part), or null; an empty
+ *   compound never hits.
+ */
 export const Compound_raycast: RaycastDispatchTable[ShapeType.COMPOUND] = (
     compound,
     origin,
@@ -302,10 +361,36 @@ const raycastDispatchTable: RaycastDispatchTable = {
     [ShapeType.COMPOUND]: Compound_raycast,
 };
 
+/**
+ * Cast the ray segment origin -> origin + direction against any shape,
+ * dispatched on shape.type. Endpoint/border inclusion follows the per-shape
+ * variant.
+ *
+ * @returns The hit, or null.
+ */
 export const Shape_raycast = (shape: Shape, origin: Vec2, direction: Vec2) => {
     return raycastDispatchTable[shape.type](shape as any, origin, direction);
 };
 
+/**
+ * Walk the ray through a unit grid (cell size 1, cells addressed by integer
+ * floor coordinates) with a DDA, testing each entered cell.
+ *
+ * @param origin - Ray start, in grid/world coordinates.
+ * @param direction - Ray direction; need not be normalized, and its length sets
+ *   the fraction scale.
+ * @param gridPosHit - Called once per entered cell, starting with the origin's
+ *   cell, with a reused Vec2 holding the cell coordinates (copy it to keep it;
+ *   it is mutated as the walk proceeds). Return true to report a hit on that
+ *   cell, a RaycastResult to return it as-is, or a falsy value to keep
+ *   walking.
+ * @param maxDistance - How far along the ray to walk, in world units (not
+ *   fraction). Default 64.
+ * @returns For a `true` callback: the cell entry point, the entry face normal
+ *   (the zero vector for the origin's own cell), fraction = distance /
+ *   |direction| (which can exceed 1), and gridPos set to the hit cell (the same
+ *   reused Vec2). Null if no cell hits within maxDistance.
+ */
 export const raycastGrid = (
     origin: Vec2,
     direction: Vec2,

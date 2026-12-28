@@ -3,6 +3,7 @@
 ## linearAlgebra
 
 ### `Matrix_isScalar`
+Whether m is 1x1.
 ```ts
 Matrix_isScalar(m: Matrix): boolean
 ```

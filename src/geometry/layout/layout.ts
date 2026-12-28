@@ -9,35 +9,87 @@
 import { ceil, floor, max, min } from "lib0/math";
 import { clamp } from "../../misc";
 
+/**
+ * How a container arranges its children: "flex" in a row or column, or "grid"
+ * in row-major cells. Default "flex" when style.display is unset.
+ */
 export type LayoutDisplay = "flex" | "grid";
+/**
+ * Main axis of a flex container: "row" lays children left to right, "column"
+ * top to bottom (y-down). Default "column" when style.direction is unset.
+ */
 export type FlexDirection = "row" | "column";
+/**
+ * Distribution of leftover main-axis space in a flex container: packed at
+ * "start" (default), "center" or "end", or spread with "space-between" (extra
+ * space only between children) or "space-around" (half-size spaces at the
+ * ends). Only applies when there is leftover space and no flexGrow child
+ * absorbs it.
+ */
 export type JustifyContent =
     "start" | "center" | "end" | "space-between" | "space-around";
+/**
+ * Cross-axis placement of flex children: "start", "center", "end", or "stretch"
+ * (default; fills the cross axis unless the child has an explicit cross size).
+ */
 export type AlignItems = "start" | "center" | "end" | "stretch";
 
+/**
+ * Per-node layout style, all sizes in pixels (y-down). Every field is optional;
+ * unset fields take the defaults noted on the field types.
+ * display/direction/justify/align/flexGrow apply to flex containers and their
+ * children, gridColumns/gridRows to grid containers; gap, padding, width/height
+ * and the min/max clamps apply everywhere.
+ */
 export interface LayoutStyle {
+    /** Container kind. Default "flex". */
     display?: LayoutDisplay;
+    /** Flex main axis. Default "column". */
     direction?: FlexDirection;
+    /** Space between children (and grid tracks), in px. Negative values clamp to 0. */
     gap?: number;
+    /**
+     * Space inside the container's edges, in px, on all four sides. Negative
+     * values clamp to 0.
+     */
     padding?: number;
+    /** Leftover main-axis distribution (flex). Default "start". */
     justify?: JustifyContent;
+    /** Cross-axis placement of children (flex). Default "stretch". */
     align?: AlignItems;
     /** Share of leftover main-axis space (flex) this child absorbs. */
     flexGrow?: number;
     /** Fixed size, or undefined for intrinsic/flex sizing. */
     width?: number;
     height?: number;
+    /** Lower clamp on the laid-out width, in px. */
     minWidth?: number;
+    /** Lower clamp on the laid-out height, in px. */
     minHeight?: number;
+    /** Upper clamp on the laid-out width, in px. Also caps flexGrow growth. */
     maxWidth?: number;
+    /** Upper clamp on the laid-out height, in px. Also caps flexGrow growth. */
     maxHeight?: number;
-    /** Grid track sizes: numbers are px, strings like "1fr" share leftover. */
+    /**
+     * Grid track sizes: numbers are px, strings like "1fr" share leftover. (It
+     * technically doesn't have to be "fr"; any suffix that `parseInt()` can't
+     * parse will be interpreted this way.)
+     */
     gridColumns?: (number | string)[];
     gridRows?: (number | string)[];
 }
 
+/**
+ * Host callbacks connecting the layout algorithms to a concrete node tree of
+ * type T. children() gives a node's children in layout order, style() its
+ * LayoutStyle, measure() the intrinsic size of a leaf (or shrink-to-fit
+ * container) given the available space, and setRect() receives each node's
+ * computed rect (x, y is the top-left corner, y-down) during layoutTree.
+ */
 export interface LayoutAdapter<T> {
+    /** Children of `node` in layout order; empty for a leaf. */
     children(node: T): T[];
+    /** Layout style of `node`. */
     style(node: T): LayoutStyle;
     /** Intrinsic size of a leaf (or shrink-to-fit container). */
     measure(
@@ -45,6 +97,10 @@ export interface LayoutAdapter<T> {
         availableWidth: number,
         availableHeight: number,
     ): { width: number; height: number };
+    /**
+     * Receive the computed rect of `node` (top-left x, y; y-down). Called for
+     * the root and every descendant by layoutTree.
+     */
     setRect(node: T, x: number, y: number, width: number, height: number): void;
 }
 
@@ -52,16 +108,16 @@ const clampSize = (v: number, min?: number, max?: number) =>
     clamp(v, min ?? 0, max ?? Infinity);
 
 /** Fr weight of a track, or undefined for a fixed px track. */
-function trackFr(track: number | string): number | undefined {
+const trackFr = (track: number | string): number | undefined => {
     if (typeof track === "number") return undefined;
     const fr = parseFloat(track);
     return Number.isNaN(fr) ? 1 : max(0, fr);
-}
+};
 
-function gridTracks(
+const gridTracks = (
     style: LayoutStyle,
     childCount: number,
-): { cols: (number | string)[]; rows: (number | string)[] } {
+): { cols: (number | string)[]; rows: (number | string)[] } => {
     const cols =
         style.gridColumns && style.gridColumns.length > 0
             ? style.gridColumns
@@ -71,19 +127,19 @@ function gridTracks(
     // Implicit rows past the explicit list share leftover like "1fr".
     while (rows.length < rowCount) rows.push("1fr");
     return { cols, rows };
-}
+};
 
 /**
  * Intrinsic size along one grid axis: fixed tracks at their px size, fr tracks
  * scaled by a common unit big enough that every fr track fits the largest child
  * in it, so laying out at the measured size clips nothing.
  */
-function measureGridAxis(
+const measureGridAxis = (
     tracks: (number | string)[],
     content: number[],
     gap: number,
     padding: number,
-): number {
+): number => {
     let fixed = gap * (tracks.length - 1) + padding * 2;
     let frTotal = 0;
     let frUnit = 0;
@@ -97,15 +153,15 @@ function measureGridAxis(
         }
     }
     return fixed + frUnit * frTotal;
-}
+};
 
 /** Intrinsic size of a subtree, from children + style. */
-export function measureLayout<T>(
+export const measureLayout = <T>(
     adapter: LayoutAdapter<T>,
     node: T,
     availableWidth = Infinity,
     availableHeight = Infinity,
-): { width: number; height: number } {
+): { width: number; height: number } => {
     const style = adapter.style(node);
     const children = adapter.children(node);
     const padding = max(0, style.padding ?? 0);
@@ -153,17 +209,17 @@ export function measureLayout<T>(
             style.maxHeight,
         ),
     };
-}
+};
 
 /** Lay out the tree rooted at node inside the given rect. */
-export function layoutTree<T>(
+export const layoutTree = <T>(
     adapter: LayoutAdapter<T>,
     node: T,
     x: number,
     y: number,
     width: number,
     height: number,
-): void {
+) => {
     const style = adapter.style(node);
     width = clampSize(width, style.minWidth, style.maxWidth);
     height = clampSize(height, style.minHeight, style.maxHeight);
@@ -199,13 +255,13 @@ export function layoutTree<T>(
             gap,
         );
     }
-}
+};
 
-function trackSizes(
+const trackSizes = (
     tracks: (number | string)[],
     available: number,
     gap: number,
-): number[] {
+): number[] => {
     let fixed = gap * (tracks.length - 1);
     let frTotal = 0;
     for (let i = 0; i < tracks.length; i++) {
@@ -225,9 +281,9 @@ function trackSizes(
                   : 0;
     }
     return sizes;
-}
+};
 
-function layoutGrid<T>(
+const layoutGrid = <T>(
     adapter: LayoutAdapter<T>,
     children: T[],
     style: LayoutStyle,
@@ -236,7 +292,7 @@ function layoutGrid<T>(
     width: number,
     height: number,
     gap: number,
-) {
+) => {
     const { cols, rows } = gridTracks(style, children.length);
     const colSizes = trackSizes(cols, width, gap);
     const rowSizes = trackSizes(rows, height, gap);
@@ -267,9 +323,9 @@ function layoutGrid<T>(
         );
         layoutTree(adapter, child, colX[col]!, rowY[row]!, w, h);
     }
-}
+};
 
-function layoutFlex<T>(
+const layoutFlex = <T>(
     adapter: LayoutAdapter<T>,
     children: T[],
     style: LayoutStyle,
@@ -278,7 +334,7 @@ function layoutFlex<T>(
     width: number,
     height: number,
     gap: number,
-) {
+) => {
     const row = (style.direction ?? "column") === "row";
     const mainAvail = row ? width : height;
     const crossAvail = row ? height : width;
@@ -381,4 +437,4 @@ function layoutFlex<T>(
         }
         mainCursor += mainSizes[i]! + gap + extraGap;
     }
-}
+};

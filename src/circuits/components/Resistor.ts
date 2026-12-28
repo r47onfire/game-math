@@ -3,10 +3,15 @@ import { Parasitics } from "../AnalogComponent";
 import { TwoTerminal } from "./TwoTerminal";
 import { max } from "lib0/math";
 
+/**
+ * Resistor between nodes a and b, with small default ESR/ESL/EPC parasitics. 0
+ * ohms is a micro-ohm wire, not infinite conductance.
+ */
 export class Resistor extends TwoTerminal {
     constructor(
         a: NodeName,
         b: NodeName,
+        /** Resistance, ohms. */
         public resistance: number,
         parasitics: Parasitics = {},
     ) {

@@ -2,10 +2,15 @@ import { NodeName, StampContext } from "../AnalogCircuit";
 import { Parasitics } from "../AnalogComponent";
 import { TwoTerminal } from "./TwoTerminal";
 
+/**
+ * Ideal current source pushing amps from node a to node b, with small default
+ * leakage/EPC parasitics.
+ */
 export class CurrentSource extends TwoTerminal {
     constructor(
         a: NodeName,
         b: NodeName,
+        /** Current, amps, flowing from a to b. */
         public amps: number,
         parasitics: Parasitics = {},
     ) {

@@ -44,20 +44,42 @@ type CollisionDispatchTable = {
 };
 
 // MARK: Circle-X
+/**
+ * True if the filled circles overlap: center distance strictly less than the
+ * sum of the radii, so exactly touching circles do not collide.
+ */
 export const Circle_collides_Circle: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.CIRCLE] =
     (circle1, circle2) =>
         Vec2_distance_squared(circle1.center, circle2.center) <
         (circle1.radius + circle2.radius) ** 2;
 
+/**
+ * True if the filled circle and ellipse overlap (approximate test). Delegates
+ * to Ellipse_collides_Circle with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Circle_collides_Ellipse: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.ELLIPSE] =
     (circle, ellipse) => Ellipse_collides_Circle(ellipse, circle);
 
+/**
+ * True if segment `line` crosses the filled `circle`. Delegates to
+ * Line_collides_Circle with the arguments swapped, so its border rules apply.
+ */
 export const Circle_collides_Line: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.LINE] =
     (circle, line) => Line_collides_Circle(line, circle);
 
+/**
+ * True if `point` is in `circle`, per Circle_contains with its default border
+ * rule.
+ */
 export const Circle_collides_Point: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.POINT] =
     (circle, point) => Circle_contains(circle, point.pt);
 
+/**
+ * True if the filled `circle` and filled `polygon` overlap: any polygon edge
+ * crosses the circle, the polygon lies inside the circle, or the circle center
+ * lies inside the polygon.
+ */
 export const Circle_collides_Polygon: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.POLYGON] =
     (circle, polygon) => {
         // For each edge check for intersection
@@ -78,9 +100,18 @@ export const Circle_collides_Polygon: CollisionDispatchTableT<ShapeType.CIRCLE>[
         return Polygon_contains(polygon, circle.center);
     };
 
+/**
+ * True if the filled circle and rect overlap. Delegates to Rect_collides_Circle
+ * with the arguments swapped, so its border rules apply.
+ */
 export const Circle_collides_Rect: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.RECTANGLE] =
     (circle, rect) => Rect_collides_Circle(rect, circle);
 
+/**
+ * True if the filled circle collides with any part of `compound`. Delegates to
+ * Compound_collides_Shape with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Circle_collides_Compound: CollisionDispatchTableT<ShapeType.CIRCLE>[ShapeType.COMPOUND] =
     (circle, compound) => Compound_collides_Shape(compound, circle);
 
@@ -95,6 +126,10 @@ const Circle_collidesDispatchTable: CollisionDispatchTableT<ShapeType.CIRCLE> =
         [ShapeType.COMPOUND]: Circle_collides_Compound,
     };
 
+/**
+ * True if `circle` collides with `shape`, dispatched on shape.type. Border
+ * rules follow the per-pair variant.
+ */
 export const Circle_collides_Shape: CollisionDispatchTable[ShapeType.CIRCLE] = (
     circle,
     shape,
@@ -103,6 +138,11 @@ export const Circle_collides_Shape: CollisionDispatchTable[ShapeType.CIRCLE] = (
 };
 
 // MARK: Ellipse-X
+/**
+ * Approximate test: true if the circle center lies in the ellipse grown by the
+ * circle radius on both semi-axes (an approximate Minkowski sum; the true
+ * offset curve of an ellipse is not an ellipse). Border counts.
+ */
 export const Ellipse_collides_Circle: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.CIRCLE] =
     (ellipse, circle) => {
         // This is an approximation, because the parallel curve of an ellipse is an octic algebraic curve, not just a larger ellipse.
@@ -126,6 +166,11 @@ export const Ellipse_collides_Circle: CollisionDispatchTableT<ShapeType.ELLIPSE>
     };
 
 // HOLY COW THIS IS A LONG FUNCTION
+/**
+ * True if the filled ellipses overlap, by an algebraic relative-position test.
+ * An ellipse with equal radii is treated as a circle and goes through the
+ * approximate Ellipse_collides_Circle instead.
+ */
 export const Ellipse_collides_Ellipse: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.ELLIPSE] =
     (ellipse1, ellipse2) => {
         // First check if one of the ellipses isn't secretly a circle
@@ -288,6 +333,11 @@ export const Ellipse_collides_Ellipse: CollisionDispatchTableT<ShapeType.ELLIPSE
         }
     };
 
+/**
+ * True if segment `line` crosses the filled `ellipse`, tested by mapping the
+ * segment into unit-circle space. A segment lying entirely inside the ellipse
+ * does not collide (no crossing), matching Line_collides_Circle.
+ */
 export const Ellipse_collides_Line: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.LINE] =
     (ellipse, line) => {
         // Transform the line to the coordinate system where the ellipse is a unit circle
@@ -299,9 +349,15 @@ export const Ellipse_collides_Line: CollisionDispatchTableT<ShapeType.ELLIPSE>[S
         return Line_collides_Circle(line, Circle_UNIT_DISC);
     };
 
+/** True if `point` is in `ellipse`, border included (Ellipse_contains). */
 export const Ellipse_collides_Point: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.POINT] =
     (ellipse, point) => Ellipse_contains(ellipse, point.pt);
 
+/**
+ * True if the filled `ellipse` and filled `polygon` overlap, tested by mapping
+ * the polygon into unit-circle space and running Circle_collides_Polygon
+ * there.
+ */
 export const Ellipse_collides_Polygon: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.POLYGON] =
     (ellipse, polygon) => {
         // Transform the polygon to the coordinate system where the ellipse is a unit circle
@@ -314,10 +370,19 @@ export const Ellipse_collides_Polygon: CollisionDispatchTableT<ShapeType.ELLIPSE
         return Circle_collides_Polygon(Circle_UNIT_DISC, polygon);
     };
 
+/**
+ * True if the filled `ellipse` and filled `rect` overlap, via the rect's
+ * corners as a polygon (Ellipse_collides_Polygon).
+ */
 export const Ellipse_collides_Rect: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.RECTANGLE] =
     (ellipse, rect) =>
         Ellipse_collides_Polygon(ellipse, new Polygon(Rect_points(rect)));
 
+/**
+ * True if the filled ellipse collides with any part of `compound`. Delegates to
+ * Compound_collides_Shape with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Ellipse_collides_Compound: CollisionDispatchTableT<ShapeType.ELLIPSE>[ShapeType.COMPOUND] =
     (ellipse, compound) => Compound_collides_Shape(compound, ellipse);
 
@@ -332,19 +397,36 @@ const Ellipse_collidesDispatchTable: CollisionDispatchTableT<ShapeType.ELLIPSE> 
         [ShapeType.COMPOUND]: Ellipse_collides_Compound,
     };
 
+/**
+ * True if `ellipse` collides with `shape`, dispatched on shape.type. Border
+ * rules follow the per-pair variant.
+ */
 export const Ellipse_collides_Shape: CollisionDispatchTable[ShapeType.ELLIPSE] =
     (ellipse, shape) => {
         return Ellipse_collidesDispatchTable[shape.type](ellipse, shape as any);
     };
 
 // MARK: Line-X
+/**
+ * True if segment `line` crosses the filled `circle` (Circle_raycast along the
+ * segment, endpoints included). A segment lying entirely inside the circle does
+ * not collide, since it never crosses the boundary.
+ */
 export const Line_collides_Circle: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.CIRCLE] =
     (line, circle) =>
         Circle_raycast(circle, line.p1, Vec2_sub(line.p2, line.p1)) !== null;
 
+/**
+ * True if segment `line` crosses the filled `ellipse`. Delegates to
+ * Ellipse_collides_Line with the arguments swapped, so its border rules apply.
+ */
 export const Line_collides_Ellipse: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.ELLIPSE] =
     (line, ellipse) => Ellipse_collides_Line(ellipse, line);
 
+/**
+ * True if the segments cross at a point interior to both. Touching at endpoints
+ * and collinear overlap do not collide (Line_raycast is strict).
+ */
 export const Line_collides_Line: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.LINE] =
     (line1, line2) => {
         return (
@@ -352,9 +434,15 @@ export const Line_collides_Line: CollisionDispatchTableT<ShapeType.LINE>[ShapeTy
         );
     };
 
+/** True if `point` lies exactly on segment `line`, endpoints included. */
 export const Line_collides_Point: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.POINT] =
     (line, point) => Line_contains(line, point.pt);
 
+/**
+ * True if segment `line` overlaps the filled `polygon`: either endpoint inside,
+ * or the segment crosses a polygon edge. A touch exactly at a polygon vertex,
+ * with both endpoints outside, can be missed.
+ */
 export const Line_collides_Polygon: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.POLYGON] =
     (line, polygon) => {
         // test if line is inside
@@ -384,10 +472,20 @@ export const Line_collides_Polygon: CollisionDispatchTableT<ShapeType.LINE>[Shap
         return false;
     };
 
+/**
+ * True if segment `line` crosses the filled `rect` (Rect_raycast along the
+ * segment). A segment lying entirely inside the rect does not collide, since it
+ * never crosses the boundary.
+ */
 export const Line_collides_Rect: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.RECTANGLE] =
     (line, rect) =>
         Rect_raycast(rect, line.p1, Vec2_sub(line.p2, line.p1)) !== null;
 
+/**
+ * True if segment `line` collides with any part of `compound`. Delegates to
+ * Compound_collides_Shape with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Line_collides_Compound: CollisionDispatchTableT<ShapeType.LINE>[ShapeType.COMPOUND] =
     (line, compound) => Compound_collides_Shape(compound, line);
 
@@ -401,6 +499,10 @@ const Line_collidesDispatchTable: CollisionDispatchTableT<ShapeType.LINE> = {
     [ShapeType.COMPOUND]: Line_collides_Compound,
 };
 
+/**
+ * True if `line` collides with `shape`, dispatched on shape.type. Border rules
+ * follow the per-pair variant.
+ */
 export const Line_collides_Shape: CollisionDispatchTable[ShapeType.LINE] = (
     line,
     shape,
@@ -409,19 +511,36 @@ export const Line_collides_Shape: CollisionDispatchTable[ShapeType.LINE] = (
 };
 
 // MARK: Point-X
+/**
+ * True if `point` is in `circle`, per Circle_contains with its default border
+ * rule.
+ */
 export const Point_collides_Circle: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.CIRCLE] =
     (point, circle) => Circle_contains(circle, point.pt);
+/** True if `point` is in `ellipse`, border included (Ellipse_contains). */
 export const Point_collides_Ellipse: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.ELLIPSE] =
     (point, ellipse) => Ellipse_contains(ellipse, point.pt);
+/** True if `point` lies exactly on segment `line`, endpoints included. */
 export const Point_collides_Line: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.LINE] =
     (point, line) => Line_contains(line, point.pt);
+/** True if the two points are exactly equal. */
 export const Point_collides_Point: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.POINT] =
     (point1, point2) => Point_contains(point1, point2.pt);
+/**
+ * True if `point` is inside `polygon` (Polygon_contains; exactly on an edge may
+ * report either way).
+ */
 export const Point_collides_Polygon: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.POLYGON] =
     (point, polygon) => Polygon_contains(polygon, point.pt);
+/** True if `point` is inside `rect`, edges included (Rect_contains). */
 export const Point_collides_Rect: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.RECTANGLE] =
     (point, rect) => Rect_contains(rect, point.pt);
 
+/**
+ * True if `point` collides with any part of `compound`. Delegates to
+ * Compound_collides_Shape with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Point_collides_Compound: CollisionDispatchTableT<ShapeType.POINT>[ShapeType.COMPOUND] =
     (point, compound) => Compound_collides_Shape(compound, point);
 
@@ -435,6 +554,10 @@ const Point_collidesDispatchTable: CollisionDispatchTableT<ShapeType.POINT> = {
     [ShapeType.COMPOUND]: Point_collides_Compound,
 };
 
+/**
+ * True if `point` collides with `shape`, dispatched on shape.type. Border rules
+ * follow the per-pair variant.
+ */
 export const Point_collides_Shape: CollisionDispatchTable[ShapeType.POINT] = (
     point,
     shape,
@@ -443,14 +566,37 @@ export const Point_collides_Shape: CollisionDispatchTable[ShapeType.POINT] = (
 };
 
 // MARK: Polygon-X
+/**
+ * True if the filled polygon and circle overlap. Delegates to
+ * Circle_collides_Polygon with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Polygon_collides_Circle: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.CIRCLE] =
     (polygon, circle) => Circle_collides_Polygon(circle, polygon);
+/**
+ * True if the filled polygon and ellipse overlap. Delegates to
+ * Ellipse_collides_Polygon with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Polygon_collides_Ellipse: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.ELLIPSE] =
     (polygon, ellipse) => Ellipse_collides_Polygon(ellipse, polygon);
+/**
+ * True if segment `line` overlaps the filled `polygon`. Delegates to
+ * Line_collides_Polygon with the arguments swapped, so its border rules apply.
+ */
 export const Polygon_collides_Line: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.LINE] =
     (polygon, line) => Line_collides_Polygon(line, polygon);
+/**
+ * True if `point` is inside `polygon`. Delegates to Point_collides_Polygon with
+ * the arguments swapped, so its border rules apply.
+ */
 export const Polygon_collides_Point: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.POINT] =
     (polygon, point) => Point_collides_Polygon(point, polygon);
+/**
+ * True if the filled polygons overlap: any edge of the first overlaps the
+ * second (Line_collides_Polygon), or a vertex of either lies inside the other.
+ * A touch exactly at vertices, with no edge crossing, can be missed.
+ */
 export const Polygon_collides_Polygon: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.POLYGON] =
     (p1, p2) => {
         const pts = p1.pts,
@@ -466,9 +612,18 @@ export const Polygon_collides_Polygon: CollisionDispatchTableT<ShapeType.POLYGON
             p2.pts.some((p) => Polygon_contains(p1, p))
         );
     };
+/**
+ * True if the filled polygon and rect overlap. Delegates to
+ * Rect_collides_Polygon with the arguments swapped, so its border rules apply.
+ */
 export const Polygon_collides_Rect: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.RECTANGLE] =
     (polygon, rect) => Rect_collides_Polygon(rect, polygon);
 
+/**
+ * True if the filled polygon collides with any part of `compound`. Delegates to
+ * Compound_collides_Shape with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Polygon_collides_Compound: CollisionDispatchTableT<ShapeType.POLYGON>[ShapeType.COMPOUND] =
     (polygon, compound) => Compound_collides_Shape(compound, polygon);
 
@@ -483,12 +638,21 @@ const Polygon_collidesDispatchTable: CollisionDispatchTableT<ShapeType.POLYGON> 
         [ShapeType.COMPOUND]: Polygon_collides_Compound,
     };
 
+/**
+ * True if `polygon` collides with `shape`, dispatched on shape.type. Border
+ * rules follow the per-pair variant.
+ */
 export const Polygon_collides_Shape: CollisionDispatchTable[ShapeType.POLYGON] =
     (polygon, shape) => {
         return Polygon_collidesDispatchTable[shape.type](polygon, shape as any);
     };
 
 // MARK: Rect-X
+/**
+ * True if the filled `rect` and filled `circle` overlap: distance from the
+ * circle center to the closest rect point strictly less than the radius, so
+ * exactly touching does not collide. A center inside the rect collides.
+ */
 export const Rect_collides_Circle: CollisionDispatchTableT<ShapeType.RECTANGLE>[ShapeType.CIRCLE] =
     (rect, circle) => {
         return (
@@ -499,14 +663,34 @@ export const Rect_collides_Circle: CollisionDispatchTableT<ShapeType.RECTANGLE>[
             circle.radius ** 2
         );
     };
+/**
+ * True if the filled rect and ellipse overlap. Delegates to
+ * Ellipse_collides_Rect with the arguments swapped, so its border rules apply.
+ */
 export const Rect_collides_Ellipse: CollisionDispatchTableT<ShapeType.RECTANGLE>[ShapeType.ELLIPSE] =
     (rect, ellipse) => Ellipse_collides_Rect(ellipse, rect);
+/**
+ * True if segment `line` crosses the filled `rect`. Delegates to
+ * Line_collides_Rect with the arguments swapped, so its border rules apply.
+ */
 export const Rect_collides_Line: CollisionDispatchTableT<ShapeType.RECTANGLE>[ShapeType.LINE] =
     (rect, line) => Line_collides_Rect(line, rect);
+/**
+ * True if `point` is inside `rect`. Delegates to Point_collides_Rect with the
+ * arguments swapped, so its border rules apply.
+ */
 export const Rect_collides_Point: CollisionDispatchTableT<ShapeType.RECTANGLE>[ShapeType.POINT] =
     (rect, point) => Point_collides_Rect(point, rect);
+/**
+ * True if the filled rect and polygon overlap. Delegates to
+ * Polygon_collides_Rect with the arguments swapped, so its border rules apply.
+ */
 export const Rect_collides_Polygon: CollisionDispatchTableT<ShapeType.RECTANGLE>[ShapeType.POLYGON] =
     (rect, polygon) => Polygon_collides_Rect(polygon, rect);
+/**
+ * True if the filled rects overlap. Edges count as colliding when `includeEdge`
+ * is true (the default); when false the overlap must be strict on both axes.
+ */
 export const Rect_collides_Rect = (r1: Rect, r2: Rect, includeEdge = true) => {
     return (
         lessThan(r2.pos.x, r1.pos.x + r1.width, includeEdge) &&
@@ -516,6 +700,11 @@ export const Rect_collides_Rect = (r1: Rect, r2: Rect, includeEdge = true) => {
     );
 };
 
+/**
+ * True if the filled rect collides with any part of `compound`. Delegates to
+ * Compound_collides_Shape with the arguments swapped, so its border rules
+ * apply.
+ */
 export const Rect_collides_Compound: CollisionDispatchTableT<ShapeType.RECTANGLE>[ShapeType.COMPOUND] =
     (rect, compound) => Compound_collides_Shape(compound, rect);
 
@@ -530,12 +719,22 @@ const Rect_collidesDispatchTable: CollisionDispatchTableT<ShapeType.RECTANGLE> =
         [ShapeType.COMPOUND]: Rect_collides_Compound,
     };
 
+/**
+ * True if `rect` collides with `shape`, dispatched on shape.type. Border rules
+ * follow the per-pair variant.
+ */
 export const Rect_collides_Shape: CollisionDispatchTable[ShapeType.RECTANGLE] =
     (rect, shape) => {
         return Rect_collidesDispatchTable[shape.type](rect, shape as any);
     };
 
 // MARK: Compound-X
+/**
+ * True if any part of `compound`, in world space (its transform applied),
+ * collides with `shape`, by Shape_collides_Shape. An empty compound collides
+ * with nothing. This is also the compound-vs-compound path: the other compound
+ * is tested part by part from the other side.
+ */
 export const Compound_collides_Shape: CollisionDispatchTable[ShapeType.COMPOUND] =
     (compound, shape) => {
         let temp: Shape | undefined;
@@ -563,6 +762,11 @@ const Shape_collidesDispatchTable: CollisionDispatchTable = {
     [ShapeType.COMPOUND]: Compound_collides_Shape,
 };
 
+/**
+ * True if shapes `a` and `b` collide, dispatched on a.type then b.type.
+ * Border/touching rules and approximations follow the per-pair variant, so the
+ * result is not guaranteed symmetric for every pair.
+ */
 export const Shape_collides_Shape = (a: Shape, b: Shape) => {
     return Shape_collidesDispatchTable[a.type](a as any, b);
 };

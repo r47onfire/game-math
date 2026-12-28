@@ -3,6 +3,9 @@
 ## graph
 
 ### `BinaryHeap`
+A binary heap (priority queue). Items come out in the order given by the
+compare function: compareFn(a, b) returning true means a leaves before b, so
+the default (a &lt; b) is a min-heap.
 ```ts
 constructor<T>(compareFn: (a: T, b: T) => boolean): BinaryHeap<T>
 ```

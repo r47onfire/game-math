@@ -10,7 +10,7 @@ import {
     Vec2_unit,
 } from "../../linearAlgebra";
 
-class NavEdge {
+export class NavEdge {
     polygon: WeakRef<NavPolygon>;
 
     constructor(
@@ -26,7 +26,7 @@ const NavEdge_middle = (edge: NavEdge) => {
     return Vec2_scale_sv(Vec2_add(edge.a, edge.b), 0.5);
 };
 
-class NavPolygon {
+export class NavPolygon {
     // I don't know if set a default affects how the code is did
     // TODO: Remove non-null assertion
     #edges!: NavEdge[];
@@ -88,6 +88,7 @@ class NavPolygon {
     }*/
 
     contains(p: Vec2) {
+        // TODO: this looks like the same as Polygon_contains
         let c = false;
 
         for (const e of this.edges) {
@@ -104,6 +105,13 @@ class NavPolygon {
     }
 }
 
+/**
+ * A navigation mesh: a graph whose nodes are polygons, numbered in the order
+ * they were added. Two polygons are neighbors when one has an edge that is the
+ * exact reverse of an edge of the other, so shared borders must use identical
+ * endpoint coordinates. Edge travel cost is a flat 1; the goal heuristic is the
+ * distance between polygon centroids.
+ */
 export class NavMesh implements Graph {
     #polygons: NavPolygon[];
     #pointCache: { [key: string]: Vec2 };
@@ -223,7 +231,7 @@ export class NavMesh implements Graph {
             return [start, goal];
         }
 
-        return aStarSearch(this, start, goal);
+        return aStarSearch(this, start, goal)!;
     }
 
     /** @param edges True=edges, false=centroids */

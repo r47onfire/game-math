@@ -12,19 +12,28 @@ import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
 /** BJT, Ebers-Moll transport model. Terminals: collector, base, emitter. */
 export class BJT extends NonlinearAnalogComponent {
     constructor(
+        /** Collector terminal node. */
         public collector: NodeName,
+        /** Base terminal node. */
         public base: NodeName,
+        /** Emitter terminal node. */
         public emitter: NodeName,
+        /** Saturation current Is, amps. @default 1e-16 */
         public saturationCurrent = 1e-16,
+        /** Forward current gain. @default 100 */
         public betaForward = 100,
+        /** Reverse current gain. @default 1 */
         public betaReverse = 1,
+        /** True for PNP (all signs flipped); false is NPN. @default false */
         public pnp = false,
     ) {
         super();
     }
+    /** Terminal nodes: collector, base, emitter. */
     getSimNodes() {
         return [this.collector, this.base, this.emitter];
     }
+    /** @internal Ebers-Moll currents into collector, base, and emitter. */
     eval(v: Dual[], _j: Dual[], out: Dual[], _f: Dual[], t: Dual[]) {
         const s = this.pnp ? -1 : 1;
         const vt = 0.02585;

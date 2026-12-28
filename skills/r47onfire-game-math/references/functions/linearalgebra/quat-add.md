@@ -3,6 +3,7 @@
 ## linearAlgebra
 
 ### `Quat_add`
+New Quat: q + other, componentwise.
 ```ts
 Quat_add(q: Quat, other: Quat): Quat
 ```

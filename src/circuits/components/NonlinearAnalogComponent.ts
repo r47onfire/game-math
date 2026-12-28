@@ -25,6 +25,7 @@ export abstract class NonlinearAnalogComponent extends AnalogComponent {
      * multiplier output, wire). Each adds a branch-current unknown j.
      */
     branchCount = 0;
+    /** Terminal nodes, in the order eval() receives them. */
     abstract override getSimNodes(): NodeName[];
     /**
      * Write currents INTO each terminal into i and constraint residuals into f
@@ -41,10 +42,15 @@ export abstract class NonlinearAnalogComponent extends AnalogComponent {
         temps: Dual[],
     ): void;
 
+    /** @internal First branch row from the last stamp, or -1 if none. */
     get row() {
         return this.#firstBranchRow;
     }
 
+    /**
+     * @internal Clamp operating-point movement per Newton iteration and record
+     * the branch current.
+     */
     prepareIteration(voltage: (n: NodeName) => number, branchCurrent?: number) {
         const nodes = this.getSimNodes();
         if (this.#operatingVoltages.length !== nodes.length) {
@@ -63,6 +69,10 @@ export abstract class NonlinearAnalogComponent extends AnalogComponent {
         }
     }
 
+    /**
+     * @internal Evaluate eval() with dual numbers and stamp the linearized
+     * Jacobian plus offset currents.
+     */
     stamp(ctx: StampContext) {
         const nodes = this.getSimNodes();
         const n = nodes.length;

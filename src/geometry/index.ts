@@ -1,3 +1,9 @@
+/**
+ * 2D geometry: shapes, collision detection, broadphases, layout, triangulation
+ * and polygon utilities.
+ *
+ * @module geometry
+ */
 export * from "./broadphase";
 export * from "./convexHull";
 export * from "./decompose";

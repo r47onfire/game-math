@@ -2,6 +2,10 @@ import { NodeName, StampContext } from "./AnalogCircuit";
 import { AnalogComponent } from "./AnalogComponent";
 import { DigitalComponent } from "./digital/DigitalComponent";
 
+/**
+ * Options for DigitalCircuit: boundary-cell defaults and the settle iteration
+ * cap.
+ */
 export interface DigitalCircuitOptions {
     /** Logic-high voltage driven by OBUF/IOBUF. @default 5 */
     vdd?: number;
@@ -55,10 +59,15 @@ export interface DigitalCircuitOptions {
  * input changes settle once.
  */
 export class DigitalCircuit extends AnalogComponent {
+    /** Logic-high voltage driven by OBUF/IOBUF, volts. @default 5 */
     readonly vdd: number;
+    /** IBUF switching threshold, volts. @default vdd / 2 */
     threshold: number;
+    /** IBUF hysteresis band, total width in volts. @default 0.2 */
     hysteresis: number;
+    /** OBUF/IOBUF output resistance, ohms. @default 50 */
     outputResistance: number;
+    /** IBUF input conductance to ground, mhos. @default 1e-9 */
     inputConductance: number;
     #maxIterations: number;
 
@@ -96,6 +105,10 @@ export class DigitalCircuit extends AnalogComponent {
 
     // -- Nets ---------------------------------------------------------------
 
+    /**
+     * Allocate a new digital net (initially 0), optionally named; returns its
+     * net id.
+     */
     newDigitalNet(name?: NodeName): number {
         const id = this.#netCount++;
         if (id >= this.#values.length) {
@@ -127,14 +140,20 @@ export class DigitalCircuit extends AnalogComponent {
         return id;
     }
 
+    /** Current value (0 or 1) of a net id. */
     read(net: number): 0 | 1 {
         return this.#values[net]! as 0 | 1;
     }
 
+    /** Current value (0 or 1) of a named net (created if absent) or net id. */
     getNet(net: NodeName): 0 | 1 {
         return this.read(this.resolve(net));
     }
 
+    /**
+     * Set a net id to 0/1, enqueueing fanout if it changed. Component-facing;
+     * does not settle (see setNet).
+     */
     write(net: number, value: number): void {
         const v = value ? 1 : 0;
         if (this.#values[net] === v) return;
@@ -180,6 +199,7 @@ export class DigitalCircuit extends AnalogComponent {
         return component;
     }
 
+    /** Enqueue a component for re-evaluation on the next settle(). */
     enqueue(component: DigitalComponent): void {
         const index = this.#componentIndex.get(component);
         if (index !== undefined) this.#enqueueIndex(index);
@@ -187,6 +207,7 @@ export class DigitalCircuit extends AnalogComponent {
 
     // -- AnalogComponent interface ------------------------------------------
 
+    /** @internal Analog nodes touched by boundary cells. */
     getSimNodes(): NodeName[] {
         const nodes: NodeName[] = [];
         for (let i = 0; i < this.#components.length; i++) {
@@ -198,12 +219,17 @@ export class DigitalCircuit extends AnalogComponent {
         return nodes;
     }
 
+    /** @internal Stamp boundary cells into the analog MNA matrix. */
     stamp(ctx: StampContext): void {
         for (let i = 0; i < this.#components.length; i++) {
             this.#components[i]!.stamp(ctx, this);
         }
     }
 
+    /**
+     * @internal Sample boundary inputs from the solved analog voltages, then
+     * settle the digital side.
+     */
     updateState(voltage: (node: NodeName) => number): void {
         // Sample inputs from the just-solved analog voltages, then settle.
         for (let i = 0; i < this.#components.length; i++) {

@@ -1,3 +1,8 @@
+/**
+ * Navigation meshes and pathfinding.
+ *
+ * @module graph/navigation
+ */
 import { isArray } from "lib0/array";
 import { BinaryHeap } from "../BinaryHeap";
 import { Graph } from "../graph";
@@ -18,6 +23,16 @@ const buildPath = (
     return path.reverse();
 };
 
+/**
+ * Find a path from start to goal by exploring neighbors through a queue
+ * frontier.
+ *
+ * @param graph - The graph to search.
+ * @param start - The start node.
+ * @param goal - The goal node.
+ * @returns The node ids from start to goal inclusive, or null if the goal was
+ *   not reached.
+ */
 export const breadthFirstSearch = (
     graph: Graph,
     start: number,
@@ -30,7 +45,7 @@ export const breadthFirstSearch = (
     cameFrom.set(start, start);
 
     while (frontier.length) {
-        const current = frontier.pop();
+        const current = frontier.shift();
 
         if (current === goal) break;
 
@@ -46,6 +61,16 @@ export const breadthFirstSearch = (
     return buildPath(start, goal, cameFrom);
 };
 
+/**
+ * Find the lowest-cost path from start to goal with Dijkstra's algorithm, using
+ * the graph's travelCost for each edge.
+ *
+ * @param graph - The graph to search.
+ * @param start - The start node.
+ * @param goal - The goal node.
+ * @returns The node ids from start to goal inclusive, or null if the goal is
+ *   unreachable.
+ */
 export const dijkstraSearch = (graph: Graph, start: number, goal: number) => {
     interface CostNode {
         cost: number;
@@ -82,11 +107,17 @@ export const dijkstraSearch = (graph: Graph, start: number, goal: number) => {
     return buildPath(start, goal, cameFrom);
 };
 
-export const aStarSearch = (
-    graph: Graph,
-    start: number,
-    goal: number,
-): number[] => {
+/**
+ * Find a path from start to goal with A* search, ordering the frontier by the
+ * accumulated travelCost plus the graph's goalHeuristic estimate.
+ *
+ * @param graph - The graph to search.
+ * @param start - The start node.
+ * @param goal - The goal node.
+ * @returns The node ids from start to goal inclusive, or null if the goal is
+ *   unreachable.
+ */
+export const aStarSearch = (graph: Graph, start: number, goal: number) => {
     interface CostNode {
         cost: number;
         node: number;
@@ -118,10 +149,20 @@ export const aStarSearch = (
         }
     }
 
-    // TODO: Remove non-null assertion
-    return buildPath(start, goal, cameFrom)!;
+    return buildPath(start, goal, cameFrom);
 };
 
+/**
+ * Collect every node reachable from the start node(s) through nodes the
+ * predicate accepts; rejected nodes are neither collected nor traversed
+ * through.
+ *
+ * @param graph - The graph to fill.
+ * @param start - The start node, or several start nodes. An array passed here
+ *   is consumed (popped empty) by the fill.
+ * @param predicate - Which nodes may be filled; defaults to everything.
+ * @returns The filled node ids, in the order they were first reached.
+ */
 export const floodFill = (
     graph: Graph,
     start: number | number[],
@@ -145,6 +186,13 @@ export const floodFill = (
     return [...fill];
 };
 
+/**
+ * Label each node of a graph with the index of its connected component,
+ * numbering components in the order their first node appears in graph.nodes.
+ *
+ * @param graph - The graph to analyze.
+ * @returns A map from node id to component index.
+ */
 export const buildConnectivityMap = (graph: Graph) => {
     const map: Map<number, number> = new Map();
     let index = 0;

@@ -15,6 +15,10 @@ export class InductorGroup {
     #group: Inductor[] = [];
     #g = new Float64Array(0);
     #hist = 0;
+    /**
+     * @internal Stamp the theta-method companion model for a group of coupled
+     * inductors.
+     */
     stamp(ctx: StampContext, group: Inductor[]) {
         const n = group.length;
         const a = new Float64Array(n * 2 * n);
@@ -90,6 +94,10 @@ export class InductorGroup {
             ctx.currentSource(indI.idealNodeA, indI.b, history);
         }
     }
+    /**
+     * @internal Advance the group's inductor currents from the solved node
+     * voltages.
+     */
     update(voltage: (n: NodeName) => number) {
         const group = this.#group;
         const n = group.length;
@@ -126,8 +134,14 @@ export class InductorGroup {
 export class CoupledInductors extends AnalogComponent {
     #model = new InductorGroup();
     constructor(
+        /** First coupled inductor. */
         public inductor1: Inductor,
+        /** Second coupled inductor. */
         public inductor2: Inductor,
+        /**
+         * Coupling coefficient k in -1..1 (clamped inside); negative reverses
+         * the dot. @default 0.999
+         */
         public coupling = 0.999,
     ) {
         super();
@@ -143,15 +157,18 @@ export class CoupledInductors extends AnalogComponent {
         inductor1.couplings.push(this);
         inductor2.couplings.push(this);
     }
+    /** @internal Unregister this coupling from both inductors. */
     onRemove() {
         for (const ind of [this.inductor1, this.inductor2]) {
             const i = ind.couplings.indexOf(this);
             if (i >= 0) ind.couplings.splice(i, 1);
         }
     }
+    /** The inductor at the other end of this coupling. */
     other(inductor: Inductor) {
         return inductor === this.inductor1 ? this.inductor2 : this.inductor1;
     }
+    /** Ideal-element nodes of both coupled inductors. */
     getSimNodes() {
         return [
             this.inductor1.idealNodeA,
@@ -173,11 +190,16 @@ export class CoupledInductors extends AnalogComponent {
         }
         return group;
     }
+    /**
+     * @internal Stamp the whole connected inductor group, once, from its first
+     * coupling.
+     */
     stamp(ctx: StampContext) {
         const group = this.#group();
         if (group[0]!.couplings[0] !== this) return;
         this.#model.stamp(ctx, group);
     }
+    /** @internal Advance the coupled group's inductor currents after a solve. */
     updateState(voltage: (n: NodeName) => number) {
         this.#model.update(voltage);
     }

@@ -3,6 +3,7 @@
 ## linearAlgebra
 
 ### `Quat_sub`
+New Quat: q - other, componentwise.
 ```ts
 Quat_sub(q: Quat, other: Quat): Quat
 ```

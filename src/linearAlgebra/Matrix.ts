@@ -1,41 +1,58 @@
 import { max } from "lib0/math";
 
+/**
+ * A dense rows x cols matrix, zero-filled on creation; rows and cols both
+ * default to 1.
+ */
 export class Matrix {
     /**
      * Zero-indexed and stored in row-major order, the element at row `i` and
      * column `j` is at index `i * cols + j`
      */
-    data: Float32Array;
+    data: Float64Array;
     constructor(
         public rows = 1,
         public cols = 1,
     ) {
-        this.data = new Float32Array(rows * cols);
+        this.data = new Float64Array(rows * cols);
     }
 }
+/** Whether m is 1x1. */
 export const Matrix_isScalar = (m: Matrix) => {
     return m.rows == 1 && m.cols == 1;
 };
+/** The single entry of a 1x1 matrix; throws if m is not 1x1. */
 export const Matrix_toScalar = (m: Matrix): number => {
     if (!Matrix_isScalar(m))
         throw new Error(`Cannot convert ${m.rows}x${m.cols} matrix to scalar`);
     return m.data[0]!;
 };
+/**
+ * M as a column vector: a row vector is transposed in place and a column vector
+ * is returned as-is (either way the same object); throws for a matrix that is
+ * neither.
+ */
 export const Matrix_asColumn = (m: Matrix): Matrix => {
-    if (m.rows == 1) return Matrix_transpose(m);
+    if (m.rows == 1) return Matrix_transpose_i(m);
     if (m.cols != 1)
         throw new Error("expected a column vector, but got a matrix");
     return m;
 };
+/** Whether m and other have the same dimensions and equal entries. */
 export const Matrix_equals = (m: Matrix, other: Matrix) => {
-    if (other.rows != m.rows || other.cols != m.cols) return false;
     const r = other.rows,
         c = other.cols;
+    if (r != m.rows || c != m.cols) return false;
     for (let i = 0; i < r; i++)
         for (let j = 0; j < c; j++)
             if (Matrix_get(m, i, j) != Matrix_get(other, i, j)) return false;
     return true;
 };
+/**
+ * Resizes m to rows x cols in place, entries keep their flat row-major
+ * positions and the backing array only ever grows (freshly allocated space is
+ * zero). Throws if either dimension is below 1. Returns m.
+ */
 export const Matrix_resize_i = (
     m: Matrix,
     rows: number,
@@ -45,7 +62,7 @@ export const Matrix_resize_i = (
         throw new Error(`invalid dimensions: ${rows}x${cols}`);
     const newLen = rows * cols;
     if (m.data.length < newLen) {
-        const newData = new Float32Array(newLen);
+        const newData = new Float64Array(newLen);
         newData.set(m.data);
         m.data = newData;
     }
@@ -53,10 +70,15 @@ export const Matrix_resize_i = (
     m.cols = cols;
     return m;
 };
+/** Sets every entry of m to value, in place; returns m. */
 export const Matrix_fill_i = (m: Matrix, value: number): Matrix => {
     m.data.fill(value, 0, m.rows * m.cols);
     return m;
 };
+/**
+ * Resizes m in place to rows x cols (null keeps the current dimension), filling
+ * entries past the old end with m's previous last entry; returns m.
+ */
 export const Matrix_smear_i = (
     m: Matrix,
     rows: number | null,
@@ -70,21 +92,28 @@ export const Matrix_smear_i = (
     m.data.fill(last, lastIndex, rows * cols);
     return m;
 };
+/** Resizes m to 1x1 in place and sets its entry to value; returns m. */
 export const Matrix_setScalar_i = (m: Matrix, value: number): Matrix => {
     Matrix_resize_i(m, 1, 1);
     m.data[0] = value;
     return m;
 };
+/** New 1x1 Matrix holding x. */
 export const Matrix_fromScalar = (x: number): Matrix => {
     const m = new Matrix(1, 1);
     m.data[0] = x;
     return m;
 };
+/** New column Matrix (x.length x 1) holding the entries of x. */
 export const Matrix_fromVector = (x: number[]) => {
     const m = new Matrix(x.length, 1);
     m.data.set(x);
     return m;
 };
+/**
+ * New Matrix from a list of rows; short rows are zero-padded to the longest
+ * row's length.
+ */
 export const Matrix_from2DList = (xs: number[][]) => {
     const rows = xs.length;
     const cols = xs.reduce((m, r) => (r.length > m ? r.length : m), 0);
@@ -94,11 +123,13 @@ export const Matrix_from2DList = (xs: number[][]) => {
     }
     return m;
 };
+/** Copies from's dimensions and entries into m, mutating m; returns m. */
 export const Matrix_copyFrom = (m: Matrix, from: Matrix) => {
     Matrix_resize_i(m, from.rows, from.cols);
     m.data.set(from.data);
     return m;
 };
+/** Sets m[row][col] to data; throws if row or col is past the matrix bounds. */
 export const Matrix_put = (
     m: Matrix,
     row: number,
@@ -111,6 +142,7 @@ export const Matrix_put = (
         );
     m.data[row * m.cols + col] = data;
 };
+/** Returns m[row][col]; throws if row or col is past the matrix bounds. */
 export const Matrix_get = (m: Matrix, row: number, col: number) => {
     if (row >= m.rows || col >= m.cols)
         throw new Error(
@@ -118,6 +150,11 @@ export const Matrix_get = (m: Matrix, row: number, col: number) => {
         );
     return m.data[row * m.cols + col]!;
 };
+/**
+ * Copies the clipboard-sized block of source whose top-left corner is (top,
+ * left) into clipboard, mutating clipboard; throws if that block does not fit
+ * in source.
+ */
 export const Matrix_cut = (
     clipboard: Matrix,
     top: number,
@@ -148,6 +185,10 @@ export const Matrix_cut = (
                 Matrix_get(source, sourceRow, sourceCol),
             );
 };
+/**
+ * Copies clipboard into target with its top-left corner at (top, left),
+ * mutating target; throws if clipboard does not fit there.
+ */
 export const Matrix_paste = (
     clipboard: Matrix,
     top: number,
@@ -178,11 +219,10 @@ export const Matrix_paste = (
                 Matrix_get(clipboard, selfRow, selfCol),
             );
 };
-export const Matrix_clone = (m: Matrix) => {
-    const m2 = new Matrix();
-    Matrix_copyFrom(m2, m);
-    return m2;
-};
+/** New Matrix with the same dimensions and entries as m. */
+export const Matrix_clone = (m: Matrix) =>
+    Matrix_copyFrom(new Matrix(m.rows, m.cols), m);
+/** Replaces each entry of m with op(entry, row, col), in place; returns m. */
 export const Matrix_applyUnary = (
     m: Matrix,
     op: (x: number, row: number, col: number) => number,
@@ -192,6 +232,10 @@ export const Matrix_applyUnary = (
             Matrix_put(m, i, j, op(Matrix_get(m, i, j), i, j));
     return m;
 };
+/**
+ * Replaces each entry of m with op(m entry, right entry, row, col), in place; a
+ * 1x1 operand is first smeared to the other's size (mutating it). Returns m.
+ */
 export const Matrix_applyBinary = (
     m: Matrix,
     op: (x: number, y: number, row: number, col: number) => number,
@@ -210,6 +254,12 @@ export const Matrix_applyBinary = (
             );
     return m;
 };
+/**
+ * Replaces each entry of m with op(m entry, args, row, col), where args holds
+ * the matching entries of rest, in place; 1x1 operands are first smeared to the
+ * common size (mutating them), and argArray, if given, is reused as the args
+ * scratch. Returns m.
+ */
 export const Matrix_applyMulti = <A extends number[]>(
     m: Matrix,
     op: (first: number, args: A, row: number, col: number) => number,
@@ -228,21 +278,22 @@ export const Matrix_applyMulti = <A extends number[]>(
     }
     return m;
 };
-export const Matrix_mul_Matrix = (m: Matrix, right: Matrix): Matrix => {
-    if (m.cols != right.rows) {
+/** New Matrix: the matrix product left * right; throws on a dimension mismatch. */
+export const Matrix_mul_Matrix = (left: Matrix, right: Matrix): Matrix => {
+    if (left.cols != right.rows) {
         throw new Error(
-            `dimension mismatch for matrix multiply (${m.rows}x${m.cols} and ${right.rows}x${right.cols})`,
+            `dimension mismatch for matrix multiply (${left.rows}x${left.cols} and ${right.rows}x${right.cols})`,
         );
     }
-    const aNumRows = m.rows,
-        aNumCols = m.cols,
+    const aNumRows = left.rows,
+        aNumCols = left.cols,
         bNumCols = right.cols,
         out = new Matrix(aNumRows, bNumCols);
     for (let r = 0; r < aNumRows; r++) {
         for (let c = 0; c < bNumCols; c++) {
             let sum = 0;
             for (let i = 0; i < aNumCols; i++)
-                sum += Matrix_get(m, r, i) * Matrix_get(right, i, c);
+                sum += Matrix_get(left, r, i) * Matrix_get(right, i, c);
             Matrix_put(out, r, c, sum);
         }
     }
@@ -253,23 +304,18 @@ const _transposePermutationCache: Map<
     number,
     Map<number, number[]>
 > = new Map();
-const _getPermuter = (r: number, c: number): number[] => {
-    let colcache = _transposePermutationCache.get(r);
-    if (colcache) {
-        const cached = colcache.get(c);
-        if (cached) return cached;
-    } else {
-        colcache = new Map();
-        _transposePermutationCache.set(r, colcache);
-    }
-    const n = r * c;
-    const map = new Array(n);
-    for (let ri = 0; ri < r; ri++)
-        for (let ci = 0; ci < c; ci++) map[ci * r + ri] = ri * c + ci;
-    colcache.set(c, map);
-    return map;
-};
-export const Matrix_transpose = (m: Matrix): Matrix => {
+const _getPermuter = (r: number, c: number): number[] =>
+    _transposePermutationCache
+        .getOrInsertComputed(r, () => new Map())
+        .getOrInsertComputed(c, () => {
+            const n = r * c;
+            const map = new Array(n);
+            for (let ri = 0; ri < r; ri++)
+                for (let ci = 0; ci < c; ci++) map[ci * r + ri] = ri * c + ci;
+            return map;
+        });
+/** Transposes m in place and returns the same object. */
+export const Matrix_transpose_i = (m: Matrix): Matrix => {
     const r = m.rows;
     const c = m.cols;
     const data = m.data;
@@ -288,7 +334,7 @@ export const Matrix_transpose = (m: Matrix): Matrix => {
         }
     } else {
         const order = _getPermuter(r, c);
-        const temp = new Float32Array(m.data);
+        const temp = new Float64Array(m.data);
         for (let i = 0; i < order.length; i++) {
             m.data[i] = temp[order[i]!]!;
         }
@@ -298,6 +344,7 @@ export const Matrix_transpose = (m: Matrix): Matrix => {
     return m;
 };
 // For debugging
+/** M as tab-separated rows joined by newlines, for debugging. */
 export const Matrix_dump = (m: Matrix): string => {
     let out = "";
     for (let row = 0; row < m.rows; row++) {

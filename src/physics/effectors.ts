@@ -39,6 +39,7 @@ directly rather than accumulating body.force for the next step. Sensor bodies
 are skipped as targets unless `affectSensors` is set.
 */
 
+/** Options shared by body effectors. */
 export interface EffectorOptions {
     /** Also apply to sensor bodies. @default false */
     affectSensors?: boolean;
@@ -48,11 +49,24 @@ export interface EffectorOptions {
 const impulse = new Vec2();
 const point = new Vec2();
 
+/**
+ * Base class for effectors attached to a host body; subclasses act on nearby
+ * bodies in preSolve and/or veto contacts in filterContact.
+ */
 export abstract class BodyEffector<T> implements WorldPlugin<T> {
+    /** Also apply to sensor bodies. @default false */
     affectSensors: boolean;
     #candidates: Body<T>[] = [];
     // Subclasses implement whichever hook they need.
+    /**
+     * @internal Optional WorldPlugin hook; subclasses that push bodies
+     * implement it.
+     */
     preSolve?(world: World<T>, dt: number): void;
+    /**
+     * @internal Optional WorldPlugin hook; subclasses that veto contacts
+     * implement it.
+     */
     filterContact?(
         world: World<T>,
         a: Body<T>,
@@ -60,6 +74,7 @@ export abstract class BodyEffector<T> implements WorldPlugin<T> {
         manifold: Manifold,
     ): boolean;
     constructor(
+        /** Host body the effector is attached to. */
         public body: Body<T>,
         options: EffectorOptions = {},
     ) {
@@ -175,6 +190,10 @@ export class SurfaceEffector<T> extends BodyEffector<T> {
         this.direction = options.direction ?? new Vec2(1, 0);
         this.rate = options.rate ?? 30;
     }
+    /**
+     * @internal Drive contacting bodies toward the belt surface velocity at the
+     * contact points.
+     */
     preSolve(world: World<T>, dt: number) {
         const body = this.body;
         const dir = Vec2_rotate_a_m(this.direction, body.theta, this.#dirWorld);
@@ -256,7 +275,9 @@ export class AreaEffector<T> extends BodyEffector<T> {
     force: Vec2;
     /** Local flow velocity drag pulls toward (plus self velocity). */
     flow: Vec2;
+    /** Exponential drag rate toward host velocity plus flow, 1/s. @default 0 */
     drag: number;
+    /** Exponential angular drag rate toward the host's omega, 1/s. @default 0 */
     angularDrag: number;
     #scratch = new Vec2();
     constructor(
@@ -274,6 +295,10 @@ export class AreaEffector<T> extends BodyEffector<T> {
         this.drag = options.drag ?? 0;
         this.angularDrag = options.angularDrag ?? 0;
     }
+    /**
+     * @internal Apply force and drag to target bodies overlapping the host
+     * region.
+     */
     preSolve(world: World<T>, dt: number) {
         const body = this.body;
         const force = Vec2_rotate_a_m(this.force, body.theta, this.#scratch);
@@ -295,6 +320,10 @@ export class AreaEffector<T> extends BodyEffector<T> {
     }
 }
 
+/**
+ * Distance falloff for PointEffector force: constant, 1/dist, or 1/dist^2 (with
+ * distanceScale).
+ */
 export type PointForceMode = "constant" | "inverseLinear" | "inverseSquared";
 
 /**
@@ -307,13 +336,23 @@ export type PointForceMode = "constant" | "inverseLinear" | "inverseSquared";
  * magnitude itself), so they cannot blow up at the center.
  */
 export class PointEffector<T> extends BodyEffector<T> {
+    /** Force magnitude; positive attracts toward the point, negative repels. */
     forceMagnitude: number;
+    /** Scales distance in the inverse falloff modes. @default 1 */
     distanceScale: number;
+    /** Distance falloff mode. @default "inverseLinear" */
     forceMode: PointForceMode;
+    /**
+     * Cap on force magnitude, so inverse modes cannot blow up at the center.
+     *
+     * @default |forceMagnitude|
+     */
     maxForce: number;
     /** Host-local offset of the point from the host center. */
     offset: Vec2;
+    /** Exponential drag rate toward the host's velocity, 1/s. @default 0 */
     drag: number;
+    /** Exponential angular drag rate toward the host's omega, 1/s. @default 0 */
     angularDrag: number;
     #scratch = new Vec2();
     constructor(
@@ -337,6 +376,10 @@ export class PointEffector<T> extends BodyEffector<T> {
         this.drag = options.drag ?? 0;
         this.angularDrag = options.angularDrag ?? 0;
     }
+    /**
+     * @internal Apply point force and drag to target bodies overlapping the
+     * host region.
+     */
     preSolve(world: World<T>, dt: number) {
         const body = this.body;
         const offset = Vec2_rotate_a_m(this.offset, body.theta, this.#scratch);
@@ -388,6 +431,7 @@ export class PlatformEffector<T> extends BodyEffector<T> {
         super(host, options);
         this.solidNormal = options.solidNormal ?? V2_DOWN;
     }
+    /** @internal Veto contacts that do not approach from the solid side. */
     filterContact(
         _world: World<T>,
         a: Body<T>,
@@ -576,7 +620,15 @@ const accumulateSubmerged = (
 export class BuoyancyEffector<T> extends BodyEffector<T> {
     /** Fluid density (mass per area, same units as Body density). */
     density: number;
+    /**
+     * Exponential drag rate toward host velocity plus flow, 1/s, scaled by
+     * displaced/body mass. @default 1
+     */
     drag: number;
+    /**
+     * Exponential angular drag rate toward the host's omega, 1/s, scaled by
+     * submerged fraction. @default 0.2
+     */
     angularDrag: number;
     /** Local flow velocity drag pulls toward (plus host velocity). */
     flow: Vec2;
@@ -597,6 +649,10 @@ export class BuoyancyEffector<T> extends BodyEffector<T> {
         this.angularDrag = options.angularDrag ?? 0.2;
         this.flow = options.flow ?? new Vec2();
     }
+    /**
+     * @internal Apply buoyancy at the submerged centroid, plus drag, to
+     * overlapping bodies.
+     */
     preSolve(world: World<T>, dt: number) {
         const body = this.body;
         const level = body.bbox.pos.y;

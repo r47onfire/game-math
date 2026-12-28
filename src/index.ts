@@ -1,3 +1,8 @@
+/**
+ * Math, physics, circuits and data structures for games and simulations.
+ *
+ * @module game-math
+ */
 export * from "./ai";
 export * from "./circuits";
 export * from "./color";

@@ -3,6 +3,8 @@
 ## geometry/shape
 
 ### `Circle`
+A filled circle. The constructor stores `center` as given (no clone), so
+mutating that Vec2 moves the circle.
 *implements `TaggedWithShape`*
 ```ts
 constructor(center: Vec2, radius: number): Circle
@@ -27,6 +29,8 @@ constructor(parts: Shape[], transform: Mat23): CompoundShape
 - `transform: Mat23`
 
 ### `Ellipse`
+A filled, possibly rotated ellipse. The constructor stores `center` as given
+(no clone), so mutating that Vec2 moves the ellipse.
 *implements `TaggedWithShape`*
 ```ts
 constructor(center: Vec2, radiusX: number, radiusY: number, angle: number): Ellipse
@@ -39,6 +43,8 @@ constructor(center: Vec2, radiusX: number, radiusY: number, angle: number): Elli
 - `angle: number`
 
 ### `Line`
+A line segment from `p1` to `p2`. The constructor stores both endpoints as
+given (no clone), so mutating them moves the segment.
 *implements `TaggedWithShape`*
 ```ts
 constructor(p1: Vec2, p2: Vec2): Line
@@ -49,6 +55,8 @@ constructor(p1: Vec2, p2: Vec2): Line
 - `p2: Vec2`
 
 ### `Point`
+A single point shape. The constructor stores `pt` as given (no clone), so
+mutating that Vec2 moves the point.
 *implements `TaggedWithShape`*
 ```ts
 constructor(pt: Vec2): Point
@@ -58,6 +66,11 @@ constructor(pt: Vec2): Point
 - `pt: Vec2`
 
 ### `Polygon`
+A polygon through `pts` in order; the closing edge from the last point back
+to the first is implicit. The constructor stores the array and its Vec2s as
+given (no clone). Throws if fewer than 3 points are given. Either winding is
+accepted; concave polygons are allowed, though some ops assume convexity (see
+their docs).
 *implements `TaggedWithShape`*
 ```ts
 constructor(pts: Vec2[]): Polygon
@@ -67,6 +80,9 @@ constructor(pts: Vec2[]): Polygon
 - `pts: [Vec2, Vec2, Vec2, ...Vec2[]]`
 
 ### `Rect`
+An axis-aligned rectangle. `pos` is the top-left corner in y-down pixel space
+and `size` extends right and down from it; the constructor stores both Vec2s
+as given (no clone). `width`/`height` are accessors over size.x/size.y.
 *implements `TaggedWithShape`*
 ```ts
 constructor(pos: Vec2, size: Vec2): Rect

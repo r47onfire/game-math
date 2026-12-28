@@ -2,6 +2,19 @@ import { max, min } from "lib0/math";
 import { between, compareNumbers } from "../sort";
 import { AVLNode } from "./avl";
 
+/**
+ * One node of an interval tree: an AVL node keyed by an interval's start, with
+ * the value pairing the stored data with the interval's end (since
+ * {@link AVLNode} has no end field). Each node also caches the span of its whole
+ * subtree (leftStart is the smallest start, rightEnd the largest end) so
+ * searches can skip subtrees that lie wholly outside of the query range.
+ *
+ * @param start - The interval's start, used as the key.
+ * @param dataAndEnd - The stored data and the interval's end; the end must be >=
+ *   start.
+ * @param left - The subtree of smaller starts, or null.
+ * @param right - The subtree of larger starts, or null.
+ */
 export class IntervalNode<T> extends AVLNode<
     number,
     readonly [T, end: number]
@@ -28,6 +41,7 @@ export class IntervalNode<T> extends AVLNode<
     }
 }
 
+/** An interval tree: a root IntervalNode, or null for the empty tree. */
 export type IntervalTree<T> = IntervalNode<T> | null;
 
 /**

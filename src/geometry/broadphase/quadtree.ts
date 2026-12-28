@@ -51,7 +51,7 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
         this.#entries = entries ?? new Map();
     }
 
-    /** Shared entry map, for ResizingQuadtree root replacement. */
+    /** Shared entry map, for {@link ResizingQuadtree} root replacement. @private */
     get entriesMap() {
         return this.#entries;
     }
@@ -363,6 +363,17 @@ export class Quadtree<T> implements BroadphaseAlgorithm<T> {
     }
 }
 
+/**
+ * A wrapper for {@link Quadtree} that grows it to fit: when an object's bbox
+ * escapes the root bounds, the root doubles toward that side (the old root
+ * becomes the opposite quadrant) until the object fits, so bounds are a
+ * starting size, not a limit. `bounds` and `nodes` expose the current root's,
+ * for inspection.
+ *
+ * @param bounds - Initial root bounds; stored as given, not cloned.
+ * @param maxObjects - Objects per node before it subdivides. Default 8.
+ * @param maxLevels - Deepest subdivision level. Default 4.
+ */
 export class ResizingQuadtree<T> implements BroadphaseAlgorithm<T> {
     #root: Quadtree<T>;
     #pending: T[] = [];

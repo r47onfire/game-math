@@ -17,8 +17,12 @@ export class NavGrid implements Graph {
     #isConnected: (a: number, b: number) => boolean;
 
     /**
-     * @param data - Grid data
-     * @param options - Navigation options
+     * @param width - Grid width in tiles
+     * @param height - Grid height in tiles
+     * @param isConnected - Whether two tile indices are connected
+     * @param diagonals - Allow diagonal movement
+     * @param tileWidth - Tile width in world units
+     * @param tileHeight - Tile height in world units
      */
     constructor(
         width: number,
@@ -136,7 +140,7 @@ export class NavGrid implements Graph {
             return [start, goal];
         }
 
-        return [start, ...aStarSearch(this, start, goal), goal];
+        return [start, ...aStarSearch(this, start, goal)!, goal];
     }
 
     getWaypointPath(start: Vec2, goal: Vec2): Vec2[] {

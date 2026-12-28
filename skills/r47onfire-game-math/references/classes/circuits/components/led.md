@@ -13,27 +13,29 @@ constructor(a: PropertyKey, b: PropertyKey, forwardVoltage: number, maxPhotocurr
 ```
 **Properties:**
 - `light: number` — Incident light, 0..1 (game sets this; &gt;1 extrapolates).
-- `forwardVoltage: number`
+- `forwardVoltage: number` — Forward voltage at about 10mA, volts.
 - `maxPhotocurrent: number` — Photocurrent at light = 1, amps.
 - `bandgap: number` — Bandgap energy at 300K, eV (silicon 1.12; LEDs higher).
 - `bandgapTempco: number` — Bandgap temperature coefficient, eV/K (Varshni, linearized).
-- `saturationCurrent: number`
-- `thermalVoltage: number`
+- `saturationCurrent: number` — Saturation current Is at 300K, amps.
+- `thermalVoltage: number` — Thermal voltage Vt at 300K, volts.
 - `esr: number` — Equivalent series resistance, ohms.
 - `esl: number` — Equivalent series inductance, henries.
 - `epc: number` — Equivalent parallel capacitance, farads.
 - `leakage: number` — Parallel leakage conductance, mhos.
-- `a: PropertyKey`
-- `b: PropertyKey`
+- `a: PropertyKey` — First terminal node.
+- `b: PropertyKey` — Second terminal node.
 - `theta: number`
 - `seriesResistance: number` — Parasitic series resistance (ohms). Regularizes loops/shorts.
 - `parallelConductance: number` — Parasitic parallel leakage conductance (mhos).
 - `current: number` — Current through the component from its first terminal, after a step.
 **Methods:**
 - `stampIdeal(ctx: StampContext, a: PropertyKey, b: PropertyKey): void`
-- `prepareIteration(voltage: (n: PropertyKey) => number): void` — Newton hook: current node voltages before re-stamping.
+- `prepareIteration(voltage: (n: PropertyKey) => number): void` — SPICE pn-junction voltage limiting for the Newton iteration.
 - `updateIdealState(voltage: (n: PropertyKey) => number, _dt: number, a: PropertyKey, b: PropertyKey): void`
-- `getSimNodes(): PropertyKey[]`
-- `stamp(ctx: StampContext): void` — Stamp into the MNA matrix.
-- `updateState(voltage: (n: PropertyKey) => number, dt: number, branchCurrent?: number): void` — Advance internal state after a successful solve.
+- `getSimNodes(): PropertyKey[]` — Terminal nodes, plus internal parasitic nodes when ESR/ESL are present.
+- `stamp(ctx: StampContext): void` — Stamp the parasitics and the ideal element between its internal
+nodes.
+- `updateState(voltage: (n: PropertyKey) => number, dt: number, branchCurrent?: number): void` — Advance parasitic state, derive terminal current, and update
+the ideal element.
 - `onRemove(): void` — Called when removed from a circuit; unregister hooks.

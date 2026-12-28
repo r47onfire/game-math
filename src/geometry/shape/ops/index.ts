@@ -1,3 +1,9 @@
+/**
+ * Shape operations: area, bounding boxes, closest points, containment,
+ * raycasts, support points and transforms.
+ *
+ * @module geometry/shape/ops
+ */
 export * from "./area";
 export * from "./bbox";
 export * from "./clone";

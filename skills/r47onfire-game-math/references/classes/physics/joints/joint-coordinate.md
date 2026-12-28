@@ -10,8 +10,9 @@ combine two joints' coordinates.
 constructor(): JointCoordinate
 ```
 **Properties:**
-- `value: number`
-- `a: Vec2`
-- `aAngular: number`
-- `b: Vec2`
-- `bAngular: number`
+- `value: number` — Coordinate value: radians for hinge-like joints, pixels for
+slider/rope-like joints.
+- `a: Vec2` — Jacobian linear coefficients for bodyA (d(value)/d(velA)).
+- `aAngular: number` — Jacobian angular coefficient for bodyA (d(value)/d(omegaA)).
+- `b: Vec2` — Jacobian linear coefficients for bodyB (d(value)/d(velB)).
+- `bAngular: number` — Jacobian angular coefficient for bodyB (d(value)/d(omegaB)).

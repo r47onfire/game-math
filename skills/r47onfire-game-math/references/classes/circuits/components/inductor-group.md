@@ -10,5 +10,7 @@ current sources.
 constructor(): InductorGroup
 ```
 **Methods:**
-- `stamp(ctx: StampContext, group: Inductor[]): void`
-- `update(voltage: (n: PropertyKey) => number): void`
+- `stamp(ctx: StampContext, group: Inductor[]): void` — Stamp the theta-method companion model for a group of coupled
+inductors.
+- `update(voltage: (n: PropertyKey) => number): void` — Advance the group's inductor currents from the solved node
+voltages.

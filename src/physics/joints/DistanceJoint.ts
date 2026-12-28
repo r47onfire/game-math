@@ -1,8 +1,14 @@
 import { Vec2, Vec2_clone, Vec2_distance } from "../../linearAlgebra";
 import { ConstraintRow, Joint, JointCoordinate, JointOptions } from "./Joint";
 
+/**
+ * Options for DistanceJoint: anchors, rest length, and optional spring
+ * behavior.
+ */
 export interface DistanceJointOptions<T> extends JointOptions<T> {
+    /** Anchor point in bodyA local coordinates, pixels. @default (0, 0) */
     anchorA?: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. @default (0, 0) */
     anchorB?: Vec2;
     /** Rest length. Defaults to the current anchor distance. */
     length?: number;
@@ -14,10 +20,18 @@ export interface DistanceJointOptions<T> extends JointOptions<T> {
 
 /** Keeps two anchor points at a fixed distance (rigid rod or spring). */
 export class DistanceJoint<T> extends Joint<T> {
+    /** Anchor point in bodyA local coordinates, pixels. */
     anchorA: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. */
     anchorB: Vec2;
+    /**
+     * Rest length between anchors, pixels; defaults to the anchor distance at
+     * construction.
+     */
     length: number;
+    /** Spring frequency in Hz; 0 is a rigid rod. @default 0 */
     frequency: number;
+    /** Spring damping ratio. @default 0.7 */
     dampingRatio: number;
     #pA = new Vec2();
     #pB = new Vec2();
@@ -42,6 +56,7 @@ export class DistanceJoint<T> extends Joint<T> {
         return Vec2_distance(this.#pA, this.#pB);
     }
 
+    /** @internal Anchor-distance coordinate for coupled joints. */
     override coordinate(out: JointCoordinate): boolean {
         return this.anchorDistanceCoordinate(
             out,

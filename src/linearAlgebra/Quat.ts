@@ -4,6 +4,7 @@ import { deg2rad } from "../misc";
 import { Mat4 } from "./Mat4";
 import { Vec3, Vec3_unit } from "./Vec3";
 
+/** A quaternion with components (x, y, z, w), w being the scalar part. */
 export class Quat {
     constructor(
         public x: number,
@@ -13,6 +14,10 @@ export class Quat {
     ) {}
 }
 
+/**
+ * New Quat: rotation by angle degrees about axis (axis is normalized
+ * internally).
+ */
 export const Quat_fromAxisAngle = (axis: Vec3, angle: number) => {
     axis = Vec3_unit(axis);
     angle = deg2rad(angle);
@@ -20,6 +25,7 @@ export const Quat_fromAxisAngle = (axis: Vec3, angle: number) => {
     return new Quat(axis.x * s, axis.y * s, axis.z * s, cos(angle / 2));
 };
 
+/** New Mat4: the rotation matrix for q, assuming q is a unit quaternion. */
 export const Quat_toMat4 = (q: Quat): Mat4 => {
     const x = q.x;
     const y = q.y;
@@ -46,14 +52,20 @@ export const Quat_toMat4 = (q: Quat): Mat4 => {
     ]);
 };
 
+/** New Quat: q + other, componentwise. */
 export const Quat_add = (q: Quat, other: Quat) => {
     return new Quat(q.x + other.x, q.y + other.y, q.z + other.z, q.w + other.w);
 };
 
+/** New Quat: q - other, componentwise. */
 export const Quat_sub = (q: Quat, other: Quat) => {
     return new Quat(q.x - other.x, q.y - other.y, q.z - other.z, q.w - other.w);
 };
 
+/**
+ * New Quat: the Hamilton product q * other (composing rotations, other applies
+ * first).
+ */
 export const Quat_mul = (q: Quat, other: Quat) => {
     return new Quat(
         q.x * other.w + q.y * other.z - q.z * other.y + q.w * other.x,
@@ -63,44 +75,61 @@ export const Quat_mul = (q: Quat, other: Quat) => {
     );
 };
 
+/** New Quat: q * inverse(other). */
 export const Quat_div = (q: Quat, other: Quat) => {
     return Quat_mul(q, Quat_inverse(other));
 };
 
+/** New Quat: q scaled by scalar. */
 export const Quat_sMul = (q: Quat, scalar: number) => {
     return new Quat(q.x * scalar, q.y * scalar, q.z * scalar, q.w * scalar);
 };
 
+/** New Quat: q divided by scalar. */
 export const Quat_sDiv = (q: Quat, scalar: number) => {
     return new Quat(q.x / scalar, q.y / scalar, q.z / scalar, q.w / scalar);
 };
 
+/** Squared length of q. */
 export const Quat_length_squared = (q: Quat) => {
     return q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
 };
 
+/** Length (magnitude) of q. */
 export const Quat_length = (q: Quat) => {
     return sqrt(Quat_length_squared(q));
 };
 
+/**
+ * New Quat: q normalized to unit length (no zero guard, so the zero quaternion
+ * gives NaN components).
+ */
 export const Quat_unit = (q: Quat) => {
     return Quat_sDiv(q, Quat_length(q));
 };
 
+/** New Quat: the conjugate (-x, -y, -z, w) of q. */
 export const Quat_conjugate = (q: Quat) => {
     return new Quat(-q.x, -q.y, -q.z, q.w);
 };
 
+/** New Quat: the inverse of q, conjugate divided by squared length. */
 export const Quat_inverse = (q: Quat) => {
     return Quat_sDiv(Quat_conjugate(q), Quat_length_squared(q));
 };
 
+/** Whether q and other have exactly equal components. */
 export const Quat_equals = (q: Quat, other: Quat) => {
     return (
         q.x === other.x && q.y === other.y && q.z === other.z && q.w === other.w
     );
 };
 
+/**
+ * New Quat: spherical interpolation (slerp) from q to other by fraction t;
+ * near-parallel inputs fall back to their midpoint average, and identical or
+ * opposite inputs give a clone of q.
+ */
 export const Quat_sphericalLerp = (q: Quat, other: Quat, t: number) => {
     const cosHalfTheta =
         q.x * other.x + q.y * other.y + q.z * other.z + q.w * other.w;
@@ -127,6 +156,7 @@ export const Quat_sphericalLerp = (q: Quat, other: Quat, t: number) => {
     );
 };
 
+/** New Vec3: point p rotated by q, assuming q is a unit quaternion. */
 export const Quat_rotate = (q: Quat, p: Vec3) => {
     const { x, y, z, w } = q;
     return new Vec3(
@@ -159,6 +189,7 @@ export const Quat_rotate = (q: Quat, p: Vec3) => {
     );
 };
 
+/** New Quat with the same components as q. */
 export const Quat_clone = (q: Quat) => {
     return new Quat(q.x, q.y, q.z, q.w);
 };

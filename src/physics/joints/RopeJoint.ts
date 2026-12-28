@@ -1,8 +1,11 @@
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
 import { ConstraintRow, Joint, JointCoordinate, JointOptions } from "./Joint";
 
+/** Options for RopeJoint: anchors and maximum length. */
 export interface RopeJointOptions<T> extends JointOptions<T> {
+    /** Anchor point in bodyA local coordinates, pixels. @default (0, 0) */
     anchorA?: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. @default (0, 0) */
     anchorB?: Vec2;
     /** Maximum anchor distance. Defaults to the current distance. */
     maxLength?: number;
@@ -10,8 +13,14 @@ export interface RopeJointOptions<T> extends JointOptions<T> {
 
 /** Like a distance joint, but only pulls when stretched past maxLength. */
 export class RopeJoint<T> extends Joint<T> {
+    /** Anchor point in bodyA local coordinates, pixels. */
     anchorA: Vec2;
+    /** Anchor point in bodyB local coordinates, pixels. */
     anchorB: Vec2;
+    /**
+     * Maximum anchor distance, pixels; defaults to the anchor distance at
+     * construction.
+     */
     maxLength: number;
     #pA = new Vec2();
     #pB = new Vec2();
@@ -38,6 +47,7 @@ export class RopeJoint<T> extends Joint<T> {
         return Math.sqrt(dx * dx + dy * dy);
     }
 
+    /** @internal Anchor-distance coordinate for coupled joints. */
     override coordinate(out: JointCoordinate): boolean {
         return this.anchorDistanceCoordinate(
             out,

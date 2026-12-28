@@ -3,17 +3,22 @@ import { max, min } from "lib0/math";
 type Predicate = (system: RuleSystem) => boolean;
 type Action = (system: RuleSystem) => void;
 
+/**
+ * A rule of a RuleSystem: when its predicate holds for the system, its do()
+ * runs. Rules execute in ascending salience order (sv), so lower salience runs
+ * first.
+ */
 export abstract class Rule {
-    #predicate: Predicate;
     sv: number;
-    constructor(predicate: Predicate, salience: number) {
-        this.#predicate = predicate;
+    /**
+     * @param predicate - Decides, from the system, whether the rule fires.
+     * @param salience - Execution priority; lower runs earlier.
+     */
+    constructor(
+        public predicate: Predicate,
+        salience: number,
+    ) {
         this.sv = salience;
-    }
-
-    // TODO: this is a useless wrapper
-    check(system: RuleSystem): boolean {
-        return this.#predicate(system);
     }
 
     abstract do(system: RuleSystem): void;
@@ -69,6 +74,12 @@ class RetractRule extends Rule {
     }
 }
 
+/**
+ * A forward-chaining rule system over graded facts. Facts are asserted and
+ * retracted by grade, clamped to [0, 1]; execute() runs every rule whose
+ * predicate holds, in ascending salience order, and rules may assert or retract
+ * facts that later rules then see.
+ */
 export class RuleSystem {
     // Rules to evaluate and execute
     #rules: Rule[] = [];
@@ -146,7 +157,7 @@ export class RuleSystem {
     execute() {
         this.#rules.sort((a, b) => a.sv - b.sv);
         for (const rule of this.#rules) {
-            if (rule.check(this)) {
+            if (rule.predicate(this)) {
                 rule.do(this);
             }
         }

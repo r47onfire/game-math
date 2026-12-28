@@ -9,19 +9,35 @@ import {
     Motor,
 } from "./Joint";
 
+/** Options for RevoluteJoint: hinge anchor, angle limits, and motor. */
 export interface RevoluteJointOptions<T> extends JointOptions<T> {
     /** World-space hinge point; anchors are derived from it. */
     anchor?: Vec2;
+    /**
+     * Hinge anchor in bodyA local coordinates, pixels; derived from anchor when
+     * given, else @default (0, 0).
+     */
     anchorA?: Vec2;
+    /**
+     * Hinge anchor in bodyB local coordinates, pixels; derived from anchor when
+     * given, else @default (0, 0).
+     */
     anchorB?: Vec2;
     /** Angle limits in radians, relative to the initial angle difference. */
     lowerAngle?: number;
+    /**
+     * Upper angle limit, radians relative to the initial angle difference.
+     *
+     * @default 0
+     */
     upperAngle?: number;
+    /** Enforce the angle limits. @default false */
     enableLimit?: boolean;
     /** Motor target angular velocity, rad/s. */
     motorSpeed?: number;
     /** Maximum motor torque impulse per step. */
     maxMotorTorque?: number;
+    /** Create a motor from motorSpeed/maxMotorTorque. @default false */
     enableMotor?: boolean;
 }
 
@@ -30,10 +46,23 @@ export interface RevoluteJointOptions<T> extends JointOptions<T> {
  * motor (clamped angular), limit (one-sided angular, active only at a limit).
  */
 export class RevoluteJoint<T> extends Joint<T> {
+    /** Hinge anchor in bodyA local coordinates, pixels. */
     anchorA: Vec2;
+    /** Hinge anchor in bodyB local coordinates, pixels. */
     anchorB: Vec2;
+    /**
+     * Lower angle limit, radians relative to the initial angle difference.
+     *
+     * @default 0
+     */
     lowerAngle: number;
+    /**
+     * Upper angle limit, radians relative to the initial angle difference.
+     *
+     * @default 0
+     */
     upperAngle: number;
+    /** Enforce the angle limits. @default false */
     enableLimit: boolean;
     /** The motor from options, if enableMotor was set. */
     motor?: Motor;
@@ -78,6 +107,7 @@ export class RevoluteJoint<T> extends Joint<T> {
         });
     }
 
+    /** @internal Hinge-angle coordinate for coupled joints. */
     override coordinate(out: JointCoordinate): boolean {
         out.value = this.jointAngle;
         Vec2_set(out.a, 0, 0);
@@ -87,6 +117,7 @@ export class RevoluteJoint<T> extends Joint<T> {
         return true;
     }
 
+    /** Current hinge angle, radians, relative to the initial angle difference. */
     get jointAngle() {
         return this.bodyB.theta - this.bodyA.theta - this.#referenceAngle;
     }

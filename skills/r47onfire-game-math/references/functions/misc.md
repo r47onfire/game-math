@@ -3,6 +3,8 @@
 ## misc
 
 ### `clamp`
+Clamps val into the range between a and b; the bounds may be given in either
+order.
 ```ts
 clamp(val: number, a: number, b: number): number
 ```
@@ -13,7 +15,8 @@ clamp(val: number, a: number, b: number): number
 **Returns:** `number`
 
 ### `clampAngle`
-Assuming angle is in degrees
+Assuming angle is in degrees. Clamps angle to [-180, 180], wrapping properly
+when it crosses the boundary.
 ```ts
 clampAngle(degrees: number): number
 ```
@@ -22,6 +25,8 @@ clampAngle(degrees: number): number
 **Returns:** `number`
 
 ### `lerpNumber`
+Linear interpolation from a to b by fraction t (t outside [0, 1]
+extrapolates).
 ```ts
 lerpNumber(a: number, b: number, t: number): number
 ```
@@ -32,6 +37,8 @@ lerpNumber(a: number, b: number, t: number): number
 **Returns:** `number`
 
 ### `lerpAngle`
+Interpolates from angle a to angle b (both degrees) by fraction t along the
+shortest arc; result is in degrees, wrapped to [-180, 180].
 ```ts
 lerpAngle(a: number, b: number, t: number): number
 ```
@@ -42,6 +49,8 @@ lerpAngle(a: number, b: number, t: number): number
 **Returns:** `number`
 
 ### `map`
+Linearly remaps v from range [l1, h1] to [l2, h2], extrapolating outside the
+input range.
 ```ts
 map(v: number, l1: number, h1: number, l2: number, h2: number): number
 ```
@@ -54,6 +63,7 @@ map(v: number, l1: number, h1: number, l2: number, h2: number): number
 **Returns:** `number`
 
 ### `mapClamped`
+Like map, but the result is clamped into the range between l2 and h2.
 ```ts
 mapClamped(v: number, l1: number, h1: number, l2: number, h2: number): number
 ```
@@ -87,6 +97,9 @@ smoothstep(edge0: number, edge1: number, x: number): number
 **Returns:** `number`
 
 ### `wave`
+Oscillates between lo and hi as t advances: lerp(lo, hi, (periodicFunction(t) + 1)
+/ 2). periodicFunction defaults to -cos, so t is in radians and the result
+starts at lo; pass a custom lerp for non-number values.
 ```ts
 wave<V>(lo: V, hi: V, t: number, periodicFunction: (t: number) => number, lerp: (a: V, b: V, t: number) => V): V
 ```
@@ -99,6 +112,7 @@ wave<V>(lo: V, hi: V, t: number, periodicFunction: (t: number) => number, lerp: 
 **Returns:** `V`
 
 ### `deg2rad`
+Converts an angle from degrees to radians.
 ```ts
 deg2rad(deg: number): number
 ```
@@ -107,6 +121,7 @@ deg2rad(deg: number): number
 **Returns:** `number`
 
 ### `rad2deg`
+Converts an angle from radians to degrees.
 ```ts
 rad2deg(rad: number): number
 ```

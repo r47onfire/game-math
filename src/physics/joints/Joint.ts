@@ -9,8 +9,11 @@ import {
 } from "../../linearAlgebra";
 import { Body } from "../Body";
 
+/** Options shared by joints: the two bodies and whether they still collide. */
 export interface JointOptions<T> {
+    /** First body joined. */
     bodyA: Body<T>;
+    /** Second body joined. */
     bodyB: Body<T>;
     /** Whether the two bodies still collide with each other. @default false */
     collideConnected?: boolean;
@@ -61,16 +64,22 @@ export interface JointOptions<T> {
  * One scalar constraint row. J is (ax, ay, aAngular, bx, by, bAngular).
  */
 export class ConstraintRow {
+    /** Jacobian linear coefficients for bodyA. */
     a = new Vec2();
+    /** Jacobian angular coefficient for bodyA. */
     aAngular = 0;
+    /** Jacobian linear coefficients for bodyB. */
     b = new Vec2();
+    /** Jacobian angular coefficient for bodyB. */
     bAngular = 0;
     /**
      * Extra bodies beyond bodyA/bodyB (coupled joints), parallel to
      * Joint.extraBodies.
      */
     extra: Vec2[] = [];
+    /** Jacobian angular coefficients for extra bodies, parallel to extra. */
     extraAngular: number[] = [];
+    /** Velocity bias term: the row drives J.v + bias to 0. */
     bias = 0;
     /**
      * Soft-constraint stiffness (Box2D v3 style): the row is a spring-damper
@@ -80,17 +89,29 @@ export class ConstraintRow {
      * 4 substeps.
      */
     hertz = 60;
+    /** Soft-constraint damping ratio. @default 2 */
     dampingRatio = 2;
     /** Soft coefficients derived in prepare from hertz/dampingRatio/substep. */
     massCoeff = 1;
+    /**
+     * Soft coefficient derived in prepare from hertz/dampingRatio/substep
+     * length.
+     */
     impulseCoeff = 0;
+    /**
+     * Soft coefficient derived in prepare from hertz/dampingRatio/substep
+     * length.
+     */
     biasCoeff = 0;
     /** Clamp range for the accumulated impulse. */
     minImpulse = -Infinity;
+    /** Upper clamp for the accumulated impulse (minImpulse is the lower clamp). */
     maxImpulse = Infinity;
+    /** Accumulated impulse, warm-started from the previous step. */
     impulse = 0;
     /** Position error C, refreshed by j for the position solver. */
     error = 0;
+    /** Whether the row participates in the current substep. */
     active = true;
     /** Effective mass, computed by the solver in prepare. */
     mass = 0;
@@ -112,6 +133,7 @@ export class Motor {
     value = 0;
     /** Maximum impulse the motor may apply per step. */
     maxImpulse = Infinity;
+    /** False makes the motor row inactive. @default true */
     enabled = true;
     /** @internal */
     row: ConstraintRow;
@@ -131,10 +153,18 @@ export class Motor {
  * combine two joints' coordinates.
  */
 export class JointCoordinate {
+    /**
+     * Coordinate value: radians for hinge-like joints, pixels for
+     * slider/rope-like joints.
+     */
     value = 0;
+    /** Jacobian linear coefficients for bodyA (d(value)/d(velA)). */
     a = new Vec2();
+    /** Jacobian angular coefficient for bodyA (d(value)/d(omegaA)). */
     aAngular = 0;
+    /** Jacobian linear coefficients for bodyB (d(value)/d(velB)). */
     b = new Vec2();
+    /** Jacobian angular coefficient for bodyB (d(value)/d(omegaB)). */
     bAngular = 0;
 }
 
@@ -146,8 +176,17 @@ export class JointCoordinate {
 export abstract class Joint<T> {
     // Readonly: the world caches the non-colliding pair key from these at
     // addJoint time, so mutating them afterwards would desync that cache.
+    /**
+     * First body joined (readonly: the world caches the non-colliding pair from
+     * it).
+     */
     readonly bodyA: Body<T>;
+    /**
+     * Second body joined (readonly: the world caches the non-colliding pair
+     * from it).
+     */
     readonly bodyB: Body<T>;
+    /** Whether the two bodies still collide with each other. @default false */
     readonly collideConnected: boolean;
     /** Extra bodies a coupled joint's rows may act on. */
     extraBodies: Body<T>[] = [];
@@ -205,6 +244,10 @@ export abstract class Joint<T> {
         return (this.#motor ??= new Motor(define));
     }
 
+    /**
+     * @internal Refresh rows and motor for a substep of dt seconds and
+     * warm-start impulses (scaled by impulseScale).
+     */
     prepare(dt: number, impulseScale = 1) {
         this.j(dt);
         const motor = this.#motor;
@@ -274,6 +317,7 @@ export abstract class Joint<T> {
         }
     }
 
+    /** @internal Solve the motor row, then the constraint rows, once. */
     solve() {
         if (this.#motor) {
             this.#solveRow(this.#motor.row);

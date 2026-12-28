@@ -1,20 +1,20 @@
 ---
-description: library of math useful for games and apps
+description: "Math, physics, circuits and data structures for games and simulations."
 license: AGPL-3.0-only
 name: r47onfire-game-math
 ---
 
 # @r47onfire/game-math
 
-library of math useful for games and apps
+Math, physics, circuits and data structures for games and simulations.
 
 ## Configuration
 
-13 configuration interfaces — see references/config.md for details.
+16 configuration interfaces — see references/config.md for details.
 
 ## Quick Reference
 
-633 exports (350 functions, 84 classes, 32 types, 2 enums, 165 constants) — see references/ for full API.
+658 exports (350 functions, 103 classes, 38 types, 2 enums, 165 constants) — see references/ for full API.
 
 ## References
 

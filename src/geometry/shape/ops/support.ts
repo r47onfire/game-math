@@ -21,6 +21,10 @@ type GJKCenterDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>) => Vec2;
 };
 
+/**
+ * Support point of `circle` in `direction`: the boundary point farthest along
+ * it, as a new Vec2. `direction` need not be normalized and is not mutated.
+ */
 export const Circle_support: SupportDispatchTable[ShapeType.CIRCLE] = (
     circle,
     direction,
@@ -30,10 +34,19 @@ export const Circle_support: SupportDispatchTable[ShapeType.CIRCLE] = (
     Vec2_add_m(s, circle.center, s);
     return s;
 };
+/**
+ * GJK seed point for `circle`: its center, returned directly (aliased, not a
+ * copy).
+ */
 export const Circle_gjkCenter: GJKCenterDispatchTable[ShapeType.CIRCLE] = (
     circle,
 ) => circle.center;
 
+/**
+ * Support point of the (possibly rotated) `ellipse` in `direction`: the
+ * boundary point farthest along it, as a new Vec2. `direction` need not be
+ * normalized and is not mutated; a zero direction returns the center.
+ */
 export const Ellipse_support: SupportDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
     direction,
@@ -52,10 +65,18 @@ export const Ellipse_support: SupportDispatchTable[ShapeType.ELLIPSE] = (
     Vec2_add_m(d, center, d);
     return d;
 };
+/**
+ * GJK seed point for `ellipse`: its center, returned directly (aliased, not a
+ * copy).
+ */
 export const Ellipse_gjkCenter: GJKCenterDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
 ) => ellipse.center;
 
+/**
+ * Support point of segment `line` in `direction`: the farther endpoint,
+ * returned directly (aliased, not a copy); ties return p2.
+ */
 export const Line_support: SupportDispatchTable[ShapeType.LINE] = (
     line,
     direction,
@@ -63,13 +84,22 @@ export const Line_support: SupportDispatchTable[ShapeType.LINE] = (
     const { p1, p2 } = line;
     return Vec2_dot(p1, direction) > Vec2_dot(p2, direction) ? p1 : p2;
 };
+/** GJK seed point for `line`: its midpoint, as a new Vec2. */
 export const Line_gjkCenter: GJKCenterDispatchTable[ShapeType.LINE] = (
     line,
 ) => {
     return new Vec2((line.p1.x + line.p2.x) / 2, (line.p1.y + line.p2.y) / 2);
 };
 
+/**
+ * Support point of `p` in any direction: `p.pt` itself, returned directly
+ * (aliased, not a copy). The direction argument is ignored.
+ */
 export const Point_support = (p: Point) => p.pt;
+/**
+ * GJK seed point for a point: the point itself, aliased. Same function as
+ * Point_support.
+ */
 export const Point_gjkCenter = Point_support;
 
 const Polygon_support_helper = (pts: Vec2[], direction: Vec2) => {
@@ -85,26 +115,48 @@ const Polygon_support_helper = (pts: Vec2[], direction: Vec2) => {
     }
     return maxPoint;
 };
+/**
+ * Support point of `polygon` in `direction`: the farthest vertex, returned
+ * directly (aliased, not a copy); ties keep the earliest vertex. Correct for
+ * concave polygons too, since only vertices can be farthest.
+ */
 export const Polygon_support: SupportDispatchTable[ShapeType.POLYGON] = (
     polygon,
     direction,
 ) => {
     return Polygon_support_helper(polygon.pts, direction);
 };
+/**
+ * GJK seed point for `poly`: its first vertex, returned directly (aliased, not
+ * a copy). Not a centroid, and not necessarily inside a concave polygon.
+ */
 export const Polygon_gjkCenter: GJKCenterDispatchTable[ShapeType.POLYGON] = (
     poly,
 ) => poly.pts[0];
 
+/**
+ * Support point of `rect` in `direction`: the farthest corner, as a new Vec2;
+ * ties keep the earliest corner in Rect_points order.
+ */
 export const Rect_support: SupportDispatchTable[ShapeType.RECTANGLE] = (
     rect,
     direction,
 ) => {
     return Polygon_support_helper(Rect_points(rect), direction);
 };
+/**
+ * GJK seed point for `rect`: its pos (top-left corner), returned directly
+ * (aliased, not a copy). Not the center.
+ */
 export const Rect_gjkCenter: GJKCenterDispatchTable[ShapeType.RECTANGLE] = (
     rect,
 ) => rect.pos;
 
+/**
+ * Support point of `compound` in `direction`: the farthest part support point
+ * in world space (its transform applied), as a new Vec2. An empty compound
+ * returns the transform origin.
+ */
 export const Compound_support: SupportDispatchTable[ShapeType.COMPOUND] = (
     compound,
     direction,
@@ -134,6 +186,11 @@ export const Compound_support: SupportDispatchTable[ShapeType.COMPOUND] = (
     }
     return best;
 };
+/**
+ * GJK seed point for `compound`: the first part's seed point in world space
+ * (its transform applied). An empty compound returns the transform origin as a
+ * new Vec2.
+ */
 export const Compound_gjkCenter: GJKCenterDispatchTable[ShapeType.COMPOUND] = (
     compound,
 ) => {
@@ -162,10 +219,20 @@ const gjkCenterDispatchTable: GJKCenterDispatchTable = {
     [ShapeType.COMPOUND]: Compound_gjkCenter,
 };
 
+/**
+ * Support point of any shape in `direction` (the point of the shape farthest
+ * along it), dispatched on shape.type. Aliasing follows the per-shape variant:
+ * Line/Point/Polygon return an existing Vec2, the rest allocate.
+ */
 export const Shape_support = (shape: Shape, direction: Vec2) => {
     return supportDispatchTable[shape.type](shape as any, direction);
 };
 
+/**
+ * GJK seed point of any shape, dispatched on shape.type. This is an arbitrary
+ * reference point for seeding GJK's initial direction, not a centroid; aliasing
+ * follows the per-shape variant.
+ */
 export const Shape_gjkCenter = (shape: Shape) => {
     return gjkCenterDispatchTable[shape.type](shape as any);
 };

@@ -23,9 +23,18 @@ type ContainsDispatchTable = {
     ) => boolean;
 };
 
+/**
+ * `a < b`, or `a <= b` when `orEqualTo` is true. The shared border test for the
+ * contains variants.
+ */
 export const lessThan = (a: number, b: number, orEqualTo: boolean) =>
     orEqualTo ? a <= b : a < b;
 
+/**
+ * True if `point` is in `circle`, comparing the squared distance from the
+ * center against `circle.radius` (not radius squared): <= when `includeBorder`
+ * is true (the default), < when false.
+ */
 export const Circle_contains: ContainsDispatchTable[ShapeType.CIRCLE] = (
     circle,
     point,
@@ -37,6 +46,10 @@ export const Circle_contains: ContainsDispatchTable[ShapeType.CIRCLE] = (
         includeBorder,
     );
 
+/**
+ * True if `point` is inside the (possibly rotated) `ellipse`; the border counts
+ * when `includeBorder` is true (the default), and is excluded when false.
+ */
 export const Ellipse_contains: ContainsDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
     point,
@@ -60,6 +73,11 @@ export const Ellipse_contains: ContainsDispatchTable[ShapeType.ELLIPSE] = (
     );
 };
 
+/**
+ * True if `pt` lies exactly on segment `line`, endpoints included. The test is
+ * exact, so near-misses from floating point rounding do not count. There is no
+ * border flag, since the entire line is border.
+ */
 export const Line_contains = (line: Line, pt: Vec2) => {
     const v1 = Vec2_sub(pt, line.p1);
     const v2 = Vec2_sub(line.p2, line.p1);
@@ -77,12 +95,18 @@ export const Line_contains = (line: Line, pt: Vec2) => {
     return t >= 0 && t <= 1;
 };
 
+/** True if `pt` is exactly equal to `point.pt`. */
 export const Point_contains = (point: Point, pt: Vec2) =>
     Vec2_equals(point.pt, pt);
 
 // https://wrfranklin.org/Research/Short_Notes/pnpoly.html
+/**
+ * True if `pt` is inside `polygon` (even-odd ray cast, either winding, concave
+ * allowed). Points exactly on an edge may report either way; there is no border
+ * flag, and a dispatch-level includeBorder argument is ignored.
+ */
 export const Polygon_contains = (poly: Polygon, pt: Vec2) => {
-    let c = false;
+    let inside = false;
     const p = poly.pts,
         l = p.length;
     for (let i = 0, j = l - 1; i < l; j = i++) {
@@ -92,11 +116,15 @@ export const Polygon_contains = (poly: Polygon, pt: Vec2) => {
                 ((p[j]!.x - p[i]!.x) * (pt.y - p[i]!.y)) / (p[j]!.y - p[i]!.y) +
                     p[i]!.x
         )
-            c = !c;
+            inside = !inside;
     }
-    return c;
+    return inside;
 };
 
+/**
+ * True if `pt` is inside `rect`; all four edges count when `includeEdge` is
+ * true (the default), and are excluded when false.
+ */
 export const Rect_contains: ContainsDispatchTable[ShapeType.RECTANGLE] = (
     r,
     pt,
@@ -110,6 +138,11 @@ export const Rect_contains: ContainsDispatchTable[ShapeType.RECTANGLE] = (
     );
 };
 
+/**
+ * True if `pt` is inside any part of `compound` in world space (its transform
+ * applied). `includeBorder` (default true) is forwarded to each part; parts
+ * without a border concept ignore it. An empty compound contains nothing.
+ */
 export const Compound_contains: ContainsDispatchTable[ShapeType.COMPOUND] = (
     compound,
     pt,
@@ -140,6 +173,11 @@ const containsDispatchTable: ContainsDispatchTable = {
     [ShapeType.COMPOUND]: Compound_contains,
 };
 
+/**
+ * True if `pt` is inside any shape, dispatched on shape.type. `includeBorder`
+ * defaults to true in the variants that support it; Line, Point and Polygon
+ * ignore it.
+ */
 export const Shape_contains = (
     shape: Shape,
     pt: Vec2,

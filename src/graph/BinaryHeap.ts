@@ -1,6 +1,11 @@
 import { floor } from "lib0/math";
 import { swap } from "../dsa/sort";
 
+/**
+ * A binary heap (priority queue). Items come out in the order given by the
+ * compare function: compareFn(a, b) returning true means a leaves before b, so
+ * the default (a < b) is a min-heap.
+ */
 export class BinaryHeap<T> {
     #items: T[];
     #compareFn: (a: T, b: T) => boolean;

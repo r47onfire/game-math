@@ -22,6 +22,10 @@ type RandomDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>, rng: RandomSource) => Vec2;
 };
 
+/**
+ * Uniformly distributed random point in the filled `circle`, as a new Vec2.
+ * `rng` must return values in [0, 1).
+ */
 export const Circle_random: RandomDispatchTable[ShapeType.CIRCLE] = (
     circle,
     rng,
@@ -34,6 +38,10 @@ export const Circle_random: RandomDispatchTable[ShapeType.CIRCLE] = (
     );
 };
 
+/**
+ * Uniformly distributed random point in the filled (possibly rotated)
+ * `ellipse`, as a new Vec2. `rng` must return values in [0, 1).
+ */
 export const Ellipse_random: RandomDispatchTable[ShapeType.ELLIPSE] = (
     ellipse,
     rng,
@@ -51,11 +59,20 @@ export const Ellipse_random: RandomDispatchTable[ShapeType.ELLIPSE] = (
     );
 };
 
+/**
+ * Uniformly distributed random point on segment `line`, as a new Vec2. `rng`
+ * must return values in [0, 1); it is drawn twice (direction choice, then
+ * position).
+ */
 export const Line_random: RandomDispatchTable[ShapeType.LINE] = (line, rng) =>
     rng() < 0.5
         ? Vec2_lerp(line.p1, line.p2, rng())
         : Vec2_lerp(line.p2, line.p1, rng());
 
+/**
+ * A clone of `p.pt`. Takes no rng: the result is always the point itself, as a
+ * new Vec2.
+ */
 export const Point_random = (p: Point) => Vec2_clone(p.pt);
 
 const triangle_area = (p1: Vec2, p2: Vec2, p3: Vec2) => {
@@ -81,6 +98,12 @@ const triangle_random = (
         p1.y * w1 + p2.y * w2 + p3.y * w3,
     );
 };
+/**
+ * Random point in `polygon`, as a new Vec2: the polygon is triangulated, a
+ * triangle is picked with probability proportional to its area, and a uniform
+ * point is sampled in it, so the result is uniform over the covered area. `rng`
+ * must return values in [0, 1).
+ */
 export const Polygon_random: RandomDispatchTable[ShapeType.POLYGON] = (
     polygon,
     rng,
@@ -103,6 +126,11 @@ export const Polygon_random: RandomDispatchTable[ShapeType.POLYGON] = (
     );
 };
 
+/**
+ * Uniformly distributed random point in `rect`, as a new Vec2: x in [pos.x,
+ * pos.x + width), y in [pos.y, pos.y + height) for an rng returning values in
+ * [0, 1).
+ */
 export const Rect_random: RandomDispatchTable[ShapeType.RECTANGLE] = (
     rect,
     rng,
@@ -112,6 +140,14 @@ export const Rect_random: RandomDispatchTable[ShapeType.RECTANGLE] = (
         rect.pos.y + Random_floatBelow(rng, rect.height),
     );
 
+/**
+ * Random point in `compound` in world space (its transform applied), as a new
+ * Vec2: a part is picked with probability proportional to its transformed area
+ * (uniformly if every part has zero area), then sampled with that part's rule.
+ * Overlapping parts are sampled per-part, so overlap regions are denser. An
+ * empty compound returns the transform origin. `rng` must return values in [0,
+ * 1).
+ */
 export const Compound_random: RandomDispatchTable[ShapeType.COMPOUND] = (
     compound,
     rng,
@@ -141,6 +177,10 @@ const randomDispatchTable: RandomDispatchTable = {
     [ShapeType.COMPOUND]: Compound_random,
 };
 
+/**
+ * Random point in any shape, dispatched on shape.type, as a new Vec2. `rng`
+ * must return values in [0, 1).
+ */
 export const Shape_random = (shape: Shape, rng: RandomSource) => {
     return randomDispatchTable[shape.type](shape as any, rng);
 };

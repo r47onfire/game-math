@@ -2,9 +2,16 @@ import { GROUND, NodeName, StampContext } from "../AnalogCircuit";
 import type { DigitalCircuit } from "../DigitalCircuit";
 import { DigitalComponent } from "./DigitalComponent";
 
+/**
+ * Per-cell overrides for IBUF/OBUF/IOBUF; unset fields take the DigitalCircuit
+ * defaults.
+ */
 export interface BoundaryOptions {
+    /** Switching threshold, volts. @default circuit threshold */
     threshold?: number;
+    /** Hysteresis band, total width in volts. @default circuit hysteresis */
     hysteresis?: number;
+    /** Drive output resistance, ohms. @default circuit outputResistance */
     outputResistance?: number;
     /** IBUF input conductance to ground, mhos. @default 1e-9 */
     inputConductance?: number;
@@ -21,6 +28,7 @@ export interface BoundaryOptions {
 
 /** Analog node -> digital net, with threshold and hysteresis. */
 export class IBUF extends DigitalComponent {
+    /** Analog node sampled into the digital net. */
     node: NodeName;
     #options: BoundaryOptions;
     #threshold = 0;
@@ -33,6 +41,10 @@ export class IBUF extends DigitalComponent {
         this.#options = options;
     }
 
+    /**
+     * @internal Take thresholds from options/circuit and allocate the output
+     * net.
+     */
     attach(cir: DigitalCircuit): void {
         this.#threshold = this.#options.threshold ?? cir.threshold;
         this.#hysteresis = this.#options.hysteresis ?? cir.hysteresis;
@@ -44,17 +56,21 @@ export class IBUF extends DigitalComponent {
                 : cir.newDigitalNet();
     }
 
+    /** @internal No-op: sampling happens in sample() after the analog solve. */
     update(_cir: DigitalCircuit): void {}
 
+    /** @internal The sampled analog node. */
     analogNodes(): NodeName[] {
         return [this.node];
     }
 
+    /** @internal Stamp only the tiny input leakage conductance to ground. */
     stamp(ctx: StampContext): void {
         // High impedance, tiny leakage only.
         ctx.conductance(this.node, GROUND, this.#conductance);
     }
 
+    /** @internal Write the output net from the node voltage, with hysteresis. */
     sample(voltage: (node: NodeName) => number, cir: DigitalCircuit): void {
         const v = voltage(this.node);
         const half = this.#hysteresis / 2;
@@ -66,6 +82,7 @@ export class IBUF extends DigitalComponent {
 
 /** Digital net -> analog node, Thevenin drive toward vdd/GND. */
 export class OBUF extends DigitalComponent {
+    /** Analog node driven from the digital net. */
     node: NodeName;
     #net: NodeName;
     #options: BoundaryOptions;
@@ -78,6 +95,7 @@ export class OBUF extends DigitalComponent {
         this.#options = options;
     }
 
+    /** @internal Resolve the driven net and output resistance. */
     attach(cir: DigitalCircuit): void {
         this.#resistance =
             this.#options.outputResistance ?? cir.outputResistance;
@@ -85,12 +103,18 @@ export class OBUF extends DigitalComponent {
         this.inputs = new Int32Array([this.output]);
     }
 
+    /** @internal No-op: driving happens in stamp() during the analog solve. */
     update(_ctx: DigitalCircuit): void {}
 
+    /** @internal The driven analog node. */
     analogNodes(): NodeName[] {
         return [this.node];
     }
 
+    /**
+     * @internal Thevenin drive toward vdd (net high) or ground (net low)
+     * through the output resistance.
+     */
     stamp(ctx: StampContext, digital: DigitalCircuit): void {
         // Thevenin: conductance to ground + current injection so the
         // open-circuit node voltage is vdd (high) or 0 (low).
@@ -108,6 +132,7 @@ export class OBUF extends DigitalComponent {
  * `output`, valid after attach.
  */
 export class IOBUF extends DigitalComponent {
+    /** Analog pad node, driven or sampled depending on enable. */
     node: NodeName;
     #enableRef: NodeName;
     #options: BoundaryOptions;
@@ -128,6 +153,10 @@ export class IOBUF extends DigitalComponent {
         this.#options = options;
     }
 
+    /**
+     * @internal Resolve enable/output nets and take thresholds from
+     * options/circuit.
+     */
     attach(cir: DigitalCircuit): void {
         this.#threshold = this.#options.threshold ?? cir.threshold;
         this.#hysteresis = this.#options.hysteresis ?? cir.hysteresis;
@@ -143,12 +172,15 @@ export class IOBUF extends DigitalComponent {
         this.inputs = new Int32Array([this.#enable]);
     }
 
+    /** @internal No-op: drive/sample happen in stamp()/sample(). */
     update() {}
 
+    /** @internal The pad analog node. */
     analogNodes(): NodeName[] {
         return [this.node];
     }
 
+    /** @internal Drive the pad when enabled; otherwise stamp only input leakage. */
     stamp(ctx: StampContext, digital: DigitalCircuit): void {
         if (digital.read(this.#enable) === 1) {
             const g = 1 / this.#resistance;
@@ -161,6 +193,10 @@ export class IOBUF extends DigitalComponent {
         }
     }
 
+    /**
+     * @internal When not enabled, write the net from the pad voltage, with
+     * hysteresis.
+     */
     sample(voltage: (node: NodeName) => number, digital: DigitalCircuit): void {
         if (digital.read(this.#enable) === 1) return;
         const v = voltage(this.node);

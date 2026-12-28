@@ -2,6 +2,8 @@
 
 ## CircuitOptions
 
+Options for AnalogCircuit.
+
 ### Properties
 
 #### gmin
@@ -25,7 +27,120 @@ ESR*C, hence this knob.
 
 **Type:** `number`
 
+## BoundaryOptions
+
+Per-cell overrides for IBUF/OBUF/IOBUF; unset fields take the DigitalCircuit
+defaults.
+
+### Properties
+
+#### threshold
+
+Switching threshold, volts.
+
+**Type:** `number`
+
+#### hysteresis
+
+Hysteresis band, total width in volts.
+
+**Type:** `number`
+
+#### outputResistance
+
+Drive output resistance, ohms.
+
+**Type:** `number`
+
+#### inputConductance
+
+IBUF input conductance to ground, mhos.
+
+**Type:** `number`
+
+#### net
+
+Name for the digital net.
+
+**Type:** `string`
+
+## DFlipFlopOptions
+
+Options for DFlipFlop: clock/d nets plus optional enable, reset, initial
+value, and output name.
+
+### Properties
+
+#### clock
+
+Clock net; Q captures D on its rising edge.
+
+**Type:** `PropertyKey`
+
+**Required:** yes
+
+#### d
+
+Data input net.
+
+**Type:** `PropertyKey`
+
+**Required:** yes
+
+#### enable
+
+Enable net; capture only while high. Unset means always enabled.
+
+**Type:** `PropertyKey`
+
+#### reset
+
+Asynchronous reset net; while high, Q is 0 and QN is 1.
+
+**Type:** `PropertyKey`
+
+#### initial
+
+Initial Q value (truthy is 1).
+
+**Type:** `number`
+
+#### output
+
+Name for the Q output net.
+
+**Type:** `string`
+
+## GateOptions
+
+Options shared by logic gates: input inversion bubbles, delay, and output net
+name.
+
+### Properties
+
+#### invert
+
+Per-pin inversion bubbles, by input index.
+
+**Type:** `readonly boolean[]`
+
+#### delay
+
+Delay in settle() ticks before an output change appears. 0 (default) is
+combinational within the same settle.
+
+**Type:** `number`
+
+#### output
+
+Name for the output net.
+
+**Type:** `PropertyKey`
+
 ## DigitalCircuitOptions
+
+Options for DigitalCircuit: boundary-cell defaults and the settle iteration
+cap.
 
 ### Properties
 
@@ -69,6 +184,9 @@ is set instead of hanging.
 
 ## BodyOptions
 
+Options for Body: placement, velocity, mass properties, material, and user
+data.
+
 ### Properties
 
 #### isStatic
@@ -110,33 +228,49 @@ If specified, overrides density.
 
 #### inertia
 
+Moment of inertia; overrides the bounding-box approximation.
+
 **Type:** `number`
 
 #### density
+
+Mass per unit area (px^2); ignored when mass is given.
 
 **Type:** `number`
 
 #### friction
 
+Friction coefficient.
+
 **Type:** `number`
 
 #### restitution
+
+Restitution (bounciness).
 
 **Type:** `number`
 
 #### linearDamping
 
+Linear velocity damping rate, 1/s.
+
 **Type:** `number`
 
 #### angularDamping
+
+Angular velocity damping rate, 1/s.
 
 **Type:** `number`
 
 #### gravityScale
 
+Multiplier on world gravity for this body.
+
 **Type:** `number`
 
 #### fixedRotation
+
+True gives infinite rotational inertia (invInertia is 0).
 
 **Type:** `boolean`
 
@@ -153,6 +287,8 @@ Arbitrary user data (e.g. the Nova GameObj).
 **Type:** `T`
 
 ## WorldOptions
+
+Options for World: gravity, broadphases, solver tuning, and sleeping.
 
 ### Properties
 
@@ -261,15 +397,21 @@ Angular sleep threshold, rad/s.
 
 ## JointOptions
 
+Options shared by joints: the two bodies and whether they still collide.
+
 ### Properties
 
 #### bodyA
+
+First body joined.
 
 **Type:** `Body<T>`
 
 **Required:** yes
 
 #### bodyB
+
+Second body joined.
 
 **Type:** `Body<T>`
 
@@ -283,13 +425,20 @@ Whether the two bodies still collide with each other.
 
 ## DistanceJointOptions
 
+Options for DistanceJoint: anchors, rest length, and optional spring
+behavior.
+
 ### Properties
 
 #### anchorA
 
+Anchor point in bodyA local coordinates, pixels.
+
 **Type:** `Vec2`
 
 #### anchorB
+
+Anchor point in bodyB local coordinates, pixels.
 
 **Type:** `Vec2`
 
@@ -313,11 +462,15 @@ Spring damping ratio.
 
 #### bodyA
 
+First body joined.
+
 **Type:** `Body<T>`
 
 **Required:** yes
 
 #### bodyB
+
+Second body joined.
 
 **Type:** `Body<T>`
 
@@ -331,13 +484,20 @@ Whether the two bodies still collide with each other.
 
 ## PrismaticJointOptions
 
+Options for PrismaticJoint: anchors, slide axis, translation limits, and
+motor.
+
 ### Properties
 
 #### anchorA
 
+Anchor point in bodyA local coordinates, pixels.
+
 **Type:** `Vec2`
 
 #### anchorB
+
+Anchor point in bodyB local coordinates, pixels.
 
 **Type:** `Vec2`
 
@@ -355,9 +515,13 @@ Translation limits along the axis, pixels.
 
 #### upperTranslation
 
+Upper translation limit along the axis, pixels.
+
 **Type:** `number`
 
 #### enableLimit
+
+Enforce the translation limits.
 
 **Type:** `boolean`
 
@@ -369,19 +533,27 @@ Motor target speed along the axis, px/s.
 
 #### maxMotorForce
 
+Maximum motor impulse per step.
+
 **Type:** `number`
 
 #### enableMotor
 
+Create a motor from motorSpeed/maxMotorForce.
+
 **Type:** `boolean`
 
 #### bodyA
+
+First body joined.
 
 **Type:** `Body<T>`
 
 **Required:** yes
 
 #### bodyB
+
+Second body joined.
 
 **Type:** `Body<T>`
 
@@ -395,6 +567,8 @@ Whether the two bodies still collide with each other.
 
 ## RevoluteJointOptions
 
+Options for RevoluteJoint: hinge anchor, angle limits, and motor.
+
 ### Properties
 
 #### anchor
@@ -405,9 +579,15 @@ World-space hinge point; anchors are derived from it.
 
 #### anchorA
 
+Hinge anchor in bodyA local coordinates, pixels; derived from anchor when
+given, else
+
 **Type:** `Vec2`
 
 #### anchorB
+
+Hinge anchor in bodyB local coordinates, pixels; derived from anchor when
+given, else
 
 **Type:** `Vec2`
 
@@ -419,9 +599,13 @@ Angle limits in radians, relative to the initial angle difference.
 
 #### upperAngle
 
+Upper angle limit, radians relative to the initial angle difference.
+
 **Type:** `number`
 
 #### enableLimit
+
+Enforce the angle limits.
 
 **Type:** `boolean`
 
@@ -439,15 +623,21 @@ Maximum motor torque impulse per step.
 
 #### enableMotor
 
+Create a motor from motorSpeed/maxMotorTorque.
+
 **Type:** `boolean`
 
 #### bodyA
+
+First body joined.
 
 **Type:** `Body<T>`
 
 **Required:** yes
 
 #### bodyB
+
+Second body joined.
 
 **Type:** `Body<T>`
 
@@ -461,13 +651,19 @@ Whether the two bodies still collide with each other.
 
 ## RopeJointOptions
 
+Options for RopeJoint: anchors and maximum length.
+
 ### Properties
 
 #### anchorA
 
+Anchor point in bodyA local coordinates, pixels.
+
 **Type:** `Vec2`
 
 #### anchorB
+
+Anchor point in bodyB local coordinates, pixels.
 
 **Type:** `Vec2`
 
@@ -479,11 +675,15 @@ Maximum anchor distance. Defaults to the current distance.
 
 #### bodyA
 
+First body joined.
+
 **Type:** `Body<T>`
 
 **Required:** yes
 
 #### bodyB
+
+Second body joined.
 
 **Type:** `Body<T>`
 
@@ -497,23 +697,33 @@ Whether the two bodies still collide with each other.
 
 ## WeldJointOptions
 
+Options for WeldJoint: the two anchor points fixed together.
+
 ### Properties
 
 #### anchorA
+
+Anchor point in bodyA local coordinates, pixels.
 
 **Type:** `Vec2`
 
 #### anchorB
 
+Anchor point in bodyB local coordinates, pixels.
+
 **Type:** `Vec2`
 
 #### bodyA
+
+First body joined.
 
 **Type:** `Body<T>`
 
 **Required:** yes
 
 #### bodyB
+
+Second body joined.
 
 **Type:** `Body<T>`
 
@@ -526,6 +736,9 @@ Whether the two bodies still collide with each other.
 **Type:** `boolean`
 
 ## CoupledJointOptions
+
+Options for CoupledJoint: the joints to couple and coefficient rows over
+their coordinates.
 
 ### Properties
 
@@ -541,9 +754,9 @@ Joints whose scalar coordinates are coupled.
 
 Constraint rows over the coordinates: each row's coefficients times the
 coordinates stays constant. One row [1, 1, 1] over three prismatic joints
-is a hydraulic tee (2DOF: any two move, third compensates); two rows over
-three joints leaves 1DOF. Defaults to a single row of all 1s. Legacy
-two-joint form: jointA/jointB/ratio.
+is a hydraulic tee (2DOF: any two move, third compensates); two
+non-parallel rows over three joints leaves 1DOF. Defaults to a single row
+of all 1s.
 
 **Type:** `number[][]`
 
@@ -563,9 +776,13 @@ Only pull (accumulated impulse <= 0), for pulley-style coupling.
 
 #### collideConnected
 
+Whether the coupled joints' bodies still collide with each other.
+
 **Type:** `boolean`
 
 ## FluidOptions
+
+Options for Fluid: interaction radius and attribute channel count.
 
 ### Properties
 
@@ -582,6 +799,8 @@ Attribute channels per particle (e.g. 2 dyes).
 **Type:** `number`
 
 ## EffectorOptions
+
+Options shared by body effectors.
 
 ### Properties
 

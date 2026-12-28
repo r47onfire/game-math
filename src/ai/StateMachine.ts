@@ -1,7 +1,11 @@
-type EnterCallback = (sm: StateMachine, previous: string) => void;
-type WhileInStateCallback = (sm: StateMachine, current: string) => void;
-type ExitCallback = (sm: StateMachine, next: string) => void;
-type TransitionCallback = (sm: StateMachine, from: string, to: string) => void;
+export type EnterCallback = (sm: StateMachine, previous: string) => void;
+export type WhileInStateCallback = (sm: StateMachine, current: string) => void;
+export type ExitCallback = (sm: StateMachine, next: string) => void;
+export type TransitionCallback = (
+    sm: StateMachine,
+    from: string,
+    to: string,
+) => void;
 
 class State {
     trs: Record<string, TransitionCallback> = {};
@@ -18,10 +22,9 @@ export class StateMachine {
     #currentState: State | undefined;
 
     /**
-     * Create a machine given the states and initial state
+     * Create a machine given the states
      *
      * @param states - The states the machine can be in
-     * @param initialState - The initial state it will enter if given
      */
     constructor(states: string[]) {
         states.forEach((name) => {

@@ -16,22 +16,36 @@ import { NonlinearAnalogComponent } from "./NonlinearAnalogComponent";
  * resistance. Terminals: x1, x2, y1, y2, z, w.
  */
 export class Multiplier extends NonlinearAnalogComponent {
+    /** @internal One branch row for the output constraint. */
     override branchCount = 1;
     constructor(
+        /** X differential input, positive node. */
         public x1: NodeName,
+        /** X differential input, negative node. */
         public x2: NodeName,
+        /** Y differential input, positive node. */
         public y1: NodeName,
+        /** Y differential input, negative node. */
         public y2: NodeName,
+        /** Summing input node, added to the product. */
         public z: NodeName,
+        /** Output node. */
         public w: NodeName,
+        /** Scale voltage dividing the product, volts. @default 10 */
         public scale = 10,
+        /** Output resistance, ohms. @default 100 */
         public outR = 100,
     ) {
         super();
     }
+    /** Terminal nodes: x1, x2, y1, y2, z, w. */
     getSimNodes() {
         return [this.x1, this.x2, this.y1, this.y2, this.z, this.w];
     }
+    /**
+     * @internal Output constraint W = (X1-X2)(Y1-Y2)/scale + Z behind outR;
+     * inputs draw no current.
+     */
     eval(v: Dual[], j: Dual[], i: Dual[], f: Dual[], t: Dual[]) {
         Dual_sub_m(v[0]!, v[1]!, t[0]!);
         Dual_sub_m(v[2]!, v[3]!, t[1]!);

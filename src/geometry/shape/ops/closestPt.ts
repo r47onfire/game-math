@@ -14,15 +14,23 @@ type ClosestPointDispatchTable = {
     [T in ShapeType]: (shape: ShapeClassForType<T>, pt: Vec2) => Vec2;
 };
 
+/**
+ * Point on `circle`'s boundary in the direction from its center toward `pt`, as
+ * a new Vec2. For `pt` outside the circle this is the closest point of the
+ * filled disc; for `pt` inside it is the boundary point in that direction, not
+ * `pt` itself.
+ */
 export const Circle_closestPoint: ClosestPointDispatchTable[ShapeType.CIRCLE] =
-    (circle, pt) => {
-        return Circle_support(circle, Vec2_sub(pt, circle.center));
-    };
+    (circle, pt) => Circle_support(circle, Vec2_sub(pt, circle.center));
 
+/**
+ * Support point of `ellipse` in the direction from its center toward `pt`, as a
+ * new Vec2: the boundary point facing `pt`. For `pt` inside the ellipse this is
+ * a boundary point, not `pt` itself, and it is the true closest boundary point
+ * only on the axes.
+ */
 export const Ellipse_closestPoint: ClosestPointDispatchTable[ShapeType.ELLIPSE] =
-    (ellipse, pt) => {
-        return Ellipse_support(ellipse, Vec2_sub(pt, ellipse.center));
-    };
+    (ellipse, pt) => Ellipse_support(ellipse, Vec2_sub(pt, ellipse.center));
 
 /**
  * Closest point on segment p1-p2 to p, written into out. The one segment
@@ -66,8 +74,7 @@ export const closestPointOnPolygon = (
 ): Vec2 => {
     let bestD2 = Infinity;
     let bestEdge = 0;
-    // Segment projection inlined (same math as closestPointOnSegment):
-    // this loop is narrowphase-hot and a call per edge measurably costs.
+    // inlined closestPointOnSegment due to hot code
     for (let i = 0; i < pts.length; i++) {
         const a = pts[i]!;
         const b = pts[(i + 1) % pts.length]!;
@@ -95,17 +102,32 @@ export const closestPointOnPolygon = (
 
 const closestResult: ClosestPolygonPoint = { edge: 0, distanceSquared: 0 };
 
+/** Closest point on segment `line` to `pt`, as a new Vec2. */
 export const Line_closestPoint: ClosestPointDispatchTable[ShapeType.LINE] = (
     line,
     pt,
 ) => closestPointOnSegment(line.p1, line.p2, pt, new Vec2());
 
+/**
+ * The point itself: returns `point.pt` directly (aliased, not a copy), ignoring
+ * the query point.
+ */
 export const Point_closestPoint = (point: Point) => point.pt;
 
+/**
+ * Closest point on `polygon`'s outline (edges only, not the interior) to `pt`,
+ * as a new Vec2. A `pt` inside the polygon gets the nearest edge point, not
+ * itself.
+ */
 export const Polygon_closestPoint: ClosestPointDispatchTable[ShapeType.POLYGON] =
     (polygon, pt) =>
         closestPointOnPolygon(polygon.pts, pt, new Vec2(), closestResult);
 
+/**
+ * Closest point of the filled `rect` to `pt`. Aliasing: a `pt` inside returns
+ * `pt` itself, and the top-left corner case returns `rect.pos` itself; other
+ * cases allocate a new Vec2.
+ */
 export const Rect_closestPoint: ClosestPointDispatchTable[ShapeType.RECTANGLE] =
     (rect, pt) => {
         const above = pt.y < rect.pos.y;
@@ -128,6 +150,11 @@ export const Rect_closestPoint: ClosestPointDispatchTable[ShapeType.RECTANGLE] =
         return Vec2_addC(rect.pos, rect.width, rect.height); // below and to the right
     };
 
+/**
+ * Closest point among `compound`'s parts in world space (its transform
+ * applied), using each part's own closest-point rule, as a new Vec2. An empty
+ * compound returns the transform origin.
+ */
 export const Compound_closestPoint: ClosestPointDispatchTable[ShapeType.COMPOUND] =
     (compound, pt) => {
         // copy to prevent aliasing
@@ -146,7 +173,6 @@ export const Compound_closestPoint: ClosestPointDispatchTable[ShapeType.COMPOUND
                 Vec2_copy(closest, best);
             }
         }
-        // Empty compound: best is still the transform origin.
         return best;
     };
 
@@ -160,6 +186,10 @@ const closestPointDispatchTable: ClosestPointDispatchTable = {
     [ShapeType.COMPOUND]: Compound_closestPoint,
 };
 
+/**
+ * Closest point of any shape to `pt`, dispatched on shape.type. The exact
+ * meaning (filled vs outline, aliasing) follows the per-shape variant.
+ */
 export const Shape_closestPoint = (shape: Shape, pt: Vec2) => {
     return closestPointDispatchTable[shape.type](shape as any, pt);
 };

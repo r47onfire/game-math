@@ -1,6 +1,19 @@
 import { max } from "lib0/math";
 import { between, Comparator } from "../sort";
+import type { IntervalNode } from "./interval";
 
+/**
+ * One node of an AVL tree. The height (1 plus the taller child's height, so a
+ * leaf has height 1) is computed from the children here; keeping the tree
+ * balanced is the job of the AVLTree_ functions, which return new trees that
+ * may share structure with the original (this is fine, as nodes are
+ * immutable).
+ *
+ * @param key - The node's key.
+ * @param value - The node's value.
+ * @param left - The subtree of smaller keys, or null.
+ * @param right - The subtree of larger keys, or null.
+ */
 export class AVLNode<K, V> {
     readonly left: this | null;
     readonly right: this | null;
@@ -17,10 +30,21 @@ export class AVLNode<K, V> {
     }
 }
 
+/** An AVL tree: a node, or null for the empty tree. */
 export type AVLTree<K, V> = AVLNode<K, V> | null;
 
+/**
+ * Get the height of a tree.
+ *
+ * @param tree - The tree.
+ * @returns Its height; 0 for the empty tree, 1 for a single node, etc.
+ */
 export const AVLTree_height = (tree: AVLTree<any, any>) => tree?.height ?? 0;
 
+/**
+ * Constructor for a tree node type, used by the AVLTree_ functions so they can
+ * rebuild trees of node subclasses (such as {@link IntervalNode}).
+ */
 export type NodeMaker<K, V, N> = new (
     key: K,
     value: V,
@@ -28,6 +52,14 @@ export type NodeMaker<K, V, N> = new (
     right: N | null,
 ) => N;
 
+/**
+ * Create a single-node tree.
+ *
+ * @param key - The node's key.
+ * @param value - The node's value.
+ * @param make - Constructor for the node type.
+ * @returns The new leaf node.
+ */
 export const AVLTree_newLeaf = <N extends AVLNode<K, V>, V, K>(
     key: K,
     value: V,
@@ -191,20 +223,48 @@ export function AVLTree_updateByMapping<
     }
 }
 
+/**
+ * Find the leftmost node of a subtree, which holds its smallest key.
+ *
+ * @param n - The subtree root; must not be null.
+ * @returns The leftmost node.
+ */
 export const AVLTree_leftmostLeaf = <N extends AVLNode<any, any>>(n: N): N => {
     while (n.left) n = n.left;
     return n;
 };
 
+/**
+ * Find the in-order successor of a node within its own subtree: the leftmost
+ * node of its right child. Ancestors are not considered, so this is null when
+ * the node has no right child even if a successor exists higher in the tree.
+ *
+ * @param n - The node.
+ * @returns The successor node, or null if n has no right subtree.
+ */
 export const AVLTree_inOrderSuccessor = <N extends AVLNode<any, any>>(
     n: N,
 ): N | null => (n.right ? AVLTree_leftmostLeaf(n.right) : null);
 
+/**
+ * Find the rightmost node of a subtree, which holds its largest key.
+ *
+ * @param n - The subtree root; must not be null.
+ * @returns The rightmost node.
+ */
 export const AVLTree_rightmostLeaf = <N extends AVLNode<any, any>>(n: N): N => {
     while (n.right) n = n.right;
     return n;
 };
 
+/**
+ * Find the in-order predecessor of a node within its own subtree: the rightmost
+ * node of its left child. Ancestors are not considered, so this is null when
+ * the node has no left child even if a predecessor exists higher in the tree.
+ *
+ * @param n - The node.
+ * @returns The predecessor node, or null if n has no left subtree.
+ */
 export const AVLTree_inOrderPredecessor = <N extends AVLNode<any, any>>(
     n: N,
 ): N | null => (n.left ? AVLTree_rightmostLeaf(n.left) : null);
@@ -284,6 +344,7 @@ export const AVLTree_get = <T extends AVLNode<K, V>, V, K>(
     return null;
 };
 
+/** Traversal orders for AVLTree_walk. */
 export const enum AVLTreeWalkOrder {
     PRE_ORDER,
     IN_ORDER,
@@ -312,13 +373,12 @@ export const AVLTree_walk = <T extends AVLNode<any, any>>(
 };
 
 /**
- * Collects the data of all of the items within the range specified
+ * Calls the callback once for all nodes within the range specified
  *
  * @param root The tree to search
  * @param start The start of the range (inclusive)
  * @param end The end of the range (exclusive)
  * @param fn A callback for each value
- * @returns The list with all the nodes in the range
  */
 export const AVLTree_getAllInRange = <T extends AVLNode<K, any>, K>(
     root: T | null,
@@ -373,6 +433,13 @@ export const AVLTree_getBookends = <T extends AVLNode<K, any>, K>(
     return [left, right];
 };
 
+/**
+ * Build a tree from a Map's entries, inserted in iteration order.
+ *
+ * @param map - The key/value pairs to insert.
+ * @param comparator - The key ordering.
+ * @returns The tree (null if the map is empty).
+ */
 export const AVLTree_fromMap = <K, V>(
     map: Map<K, V>,
     comparator: Comparator<K>,
@@ -384,6 +451,13 @@ export const AVLTree_fromMap = <K, V>(
     return tree;
 };
 
+/**
+ * Build a tree from a record's own enumerable string-keyed entries.
+ *
+ * @param map - The key/value pairs to insert.
+ * @param comparator - The key ordering.
+ * @returns The tree, or null for an empty record.
+ */
 export const AVLTree_fromObject = <K extends PropertyKey, V>(
     map: Record<K, V>,
     comparator: Comparator<K>,

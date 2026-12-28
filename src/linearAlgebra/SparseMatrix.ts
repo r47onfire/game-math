@@ -120,8 +120,16 @@ export class SparseMatrix {
     #pattern: Set<number>[] = [];
     #colCounts = new Int32Array(0);
     #active: boolean[] = [];
+    /**
+     * Current dimension: the matrix is always square. It grows as entries are
+     * added and resets to 0 on clear().
+     */
     size = 0;
 
+    /**
+     * Drops all entries and resets size to 0, keeping internal scratch for
+     * reuse.
+     */
     clear(): void {
         this.#index.clear();
         this.#keys.length = 0;
@@ -145,11 +153,16 @@ export class SparseMatrix {
         }
     }
 
+    /** Entry (row, col), or 0 if nothing was stored there. */
     get(row: number, col: number): number {
         const i = this.#index.get(szudzikPair(row, col));
         return i === undefined ? 0 : this.#values[i]!;
     }
 
+    /**
+     * How many entries are currently stored (an entry that accumulated back to
+     * 0 still counts).
+     */
     get entryCount(): number {
         return this.#keys.length;
     }

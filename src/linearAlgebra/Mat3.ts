@@ -1,6 +1,10 @@
 import { cos, sin } from "../common";
 import { Mat2 } from "./Mat2";
 
+/**
+ * A 3x3 matrix; constructor arguments are row-major: m11, m12, m13, m21, ...,
+ * m33.
+ */
 export class Mat3 {
     // m11 m12 m13
     // m21 m22 m23
@@ -19,14 +23,17 @@ export class Mat3 {
     ) {}
 }
 
+/** New Mat3 embedding m in the top-left 2x2 block, with m33 = 1 and the rest 0. */
 export const Mat3_fromMat2 = (m: Mat2) => {
     return new Mat3(m.a, m.b, 0, m.c, m.d, 0, 0, 0, 1);
 };
 
+/** New Mat2 from the top-left 2x2 block of m. */
 export const Mat3_toMat2 = (m: Mat3) => {
     return new Mat2(m.m11, m.m12, m.m21, m.m22);
 };
 
+/** New Mat3: the matrix product m * other. */
 export const Mat3_mul_Mat3 = (m: Mat3, other: Mat3): Mat3 => {
     return new Mat3(
         m.m11 * other.m11 + m.m12 * other.m21 + m.m13 * other.m31,
@@ -41,6 +48,7 @@ export const Mat3_mul_Mat3 = (m: Mat3, other: Mat3): Mat3 => {
     );
 };
 
+/** Determinant of m. */
 export const Mat3_det = (m: Mat3): number => {
     return (
         m.m11 * m.m22 * m.m33 +
@@ -52,6 +60,10 @@ export const Mat3_det = (m: Mat3): number => {
     );
 };
 
+/**
+ * Rotates the first two rows of m in place (premultiplying the top-left 2x2
+ * block by [[cos, sin], [-sin, cos]]); angle in radians. Returns m.
+ */
 export const Mat3_rotate_i = (m: Mat3, radians: number) => {
     const c = cos(radians);
     const s = sin(radians);
@@ -64,6 +76,7 @@ export const Mat3_rotate_i = (m: Mat3, radians: number) => {
     return m;
 };
 
+/** Scales the first row of m by x and the second row by y, in place; returns m. */
 export const Mat3_scale_i = (m: Mat3, x: number, y: number) => {
     m.m11 *= x;
     m.m12 *= x;
@@ -72,6 +85,7 @@ export const Mat3_scale_i = (m: Mat3, x: number, y: number) => {
     return m;
 };
 
+/** New Mat3: the inverse of m (a singular m gives Infinity/NaN entries). */
 export const Mat3_inverse = (m: Mat3): Mat3 => {
     const det = Mat3_det(m);
     return new Mat3(
@@ -87,6 +101,7 @@ export const Mat3_inverse = (m: Mat3): Mat3 => {
     );
 };
 
+/** New Mat3: the transpose of m. */
 export const Mat3_transpose = (m: Mat3): Mat3 => {
     return new Mat3(
         m.m11,

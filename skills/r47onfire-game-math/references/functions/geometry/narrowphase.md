@@ -59,19 +59,28 @@ cached_collideToManifold(cache: Map<number, Manifold>, idA: number, a: Shape, id
 **Returns:** `Manifold | null`
 
 ### `satShapeIntersection`
+SAT intersection test for arbitrary shapes. Polygons are used as-is; every
+other shape (including Rect, exactly) is replaced by its axis-aligned
+bounding box, so circles/ellipses/lines/compounds are tested as their AABB,
+not their true outline.
 ```ts
 satShapeIntersection(shape1: Shape, shape2: Shape): SatResult | null
 ```
 **Parameters:**
 - `shape1: Shape`
 - `shape2: Shape`
-**Returns:** `SatResult | null`
+**Returns:** `SatResult | null` — The SatResult for the (possibly approximated) polygons, or null if
+  they do not overlap. See sat.
 
 ### `sat`
+Separating-axis test for two convex polygons (concave input can report false
+intersections, since only edge axes of the given vertices are tested).
 ```ts
 sat(p1: Polygon, p2: Polygon): SatResult | null
 ```
 **Parameters:**
-- `p1: Polygon`
-- `p2: Polygon`
-**Returns:** `SatResult | null`
+- `p1: Polygon` — First polygon.
+- `p2: Polygon` — Second polygon.
+**Returns:** `SatResult | null` — Null if a separating axis exists, including when the polygons merely
+  touch (zero overlap). Otherwise the minimum translation that separates p1
+  from p2, as a SatResult.

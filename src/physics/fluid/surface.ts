@@ -21,6 +21,7 @@ import type { Fluid } from "./Fluid";
 export class FluidSurface {
     /** Triangle vertices, 6 numbers per triangle (x,y pairs). */
     triangles = new Float64Array(0);
+    /** Live triangles in the triangles buffer from the last build. */
     triangleCount = 0;
     /**
      * Per-vertex attribute values, attributeChannels per vertex, in the same
@@ -37,6 +38,7 @@ export class FluidSurface {
     outlinePointCount = 0;
     /** Start point-index of each outline loop; loop is closed implicitly. */
     outlineLoopStarts = new Uint32Array(0);
+    /** Live outline loops in the outline buffers from the last build. */
     outlineLoopCount = 0;
     #field = new Float64Array(0);
     // Kernel-weighted attribute sums per grid corner, channels interleaved.
@@ -47,6 +49,11 @@ export class FluidSurface {
     #segmentAttributes = new Float64Array(0);
     #segmentCount = 0;
 
+    /**
+     * Rebuild triangles/outline for one fluid type. cellSize is grid pitch in
+     * pixels (default fluid.radius / 2); threshold is the field level counted
+     * as liquid (default 0.5). Returns this.
+     */
     build<T>(
         fluid: Fluid<T>,
         type = 0,

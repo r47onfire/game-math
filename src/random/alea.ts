@@ -1,9 +1,3 @@
-// Algorithm by Johannes Baagøe
-// The original article isn't online anymore, but there is a snapshot on internet archive:
-// http://web.archive.org/web/20101106000458/http://baagoe.com/en/RandomMusings/javascript/
-// This is the slim TypeScript variant of this implementation:
-// https://github.com/coverslide/node-alea
-
 import { RandomSource } from ".";
 
 const getRandomSeeds = () => {
@@ -34,6 +28,18 @@ const getMash = () => {
     };
 };
 
+/**
+ * Create an Alea pseudorandom source. The same seeds always produce the same
+ * sequence.
+ *
+ * The algorithm is originally by Johannes Baagøe. The original article isn't
+ * online anymore, but there is a snapshot on internet archive:
+ * http://web.archive.org/web/20110928000343/http://baagoe.com/en/RandomMusings/javascript/
+ * This is the slim TypeScript variant of this implementation:
+ * https://github.com/coverslide/node-alea
+ *
+ * @param seeds - Seed strings; if none are given, random seeds are used.
+ */
 export const alea = (...seeds: string[]): RandomSource => {
     const mash = getMash();
     const s = [mash(" "), mash(" "), mash(" ")];
