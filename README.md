@@ -25,6 +25,9 @@ mostly copied from various places on the internet:
   @pfalstad and @sharpie7; nonlinear components via dual-number automatic
   differentiation, so each device only writes its current equations and the
   Jacobian comes for free
+- digital logic - gate/flip-flop component semantics informed by
+  [LogicEmu](https://github.com/lvandeve/logicemu) by @lvandeve; boundary cells
+  named after Xilinx FPGA primitives (IBUF/OBUF/IOBUF/BUFG)
 - fluids - from [FluidFun](https://github.com/giorgosg/fluidfun) by @giorgosg
   (itself a fork of Box2D) which is based on double-density relaxation from
   Clavet, Beaudoin & Poulin,
