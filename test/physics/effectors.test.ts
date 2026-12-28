@@ -105,7 +105,10 @@ test("area effector skips sensors unless opted in, angular drag respects fixedRo
         }),
     );
     const free = world.addBody(
-        box(-50, 0, 40, 40, { density: 0.01, angularVelocity: 5 as RadiansPerSecond }),
+        box(-50, 0, 40, 40, {
+            density: 0.01,
+            angularVelocity: 5 as RadiansPerSecond,
+        }),
     );
     step(world, 1);
     expect(sensor.vel.x).toBe(0);
