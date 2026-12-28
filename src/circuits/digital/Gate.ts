@@ -78,7 +78,7 @@ export abstract class Gate extends DigitalComponent {
     tick(cir: DigitalCircuit): void {
         if (this.#ticksLeft > 0 && --this.#ticksLeft === 0) {
             const value = this.#pendingValue;
-            if (value >= 0) cir.write(this.output, value as 0 | 1);
+            if (value >= 0) cir.write(this.output, value);
         }
     }
 }
@@ -156,11 +156,11 @@ export class DigitalBuffer extends Gate {
  * 2^inputs is also accepted.
  */
 export class LUT extends Gate {
-    #table: readonly (0 | 1)[];
+    #table: readonly number[];
 
     constructor(
         inputs: readonly NodeName[],
-        table: number | readonly (0 | 1)[],
+        table: number | readonly number[],
         options: GateOptions = {},
     ) {
         super(inputs, options);
@@ -171,7 +171,7 @@ export class LUT extends Gate {
                 );
             const t = (this.#table = Array(32));
             for (let i = 0; i < 32; i++) {
-                t[i] = (table >> (32 - i)) & 1;
+                t[i] = (table >> i) & 1;
             }
         } else {
             if (!isPowerOf2(table.length))
@@ -185,7 +185,7 @@ export class LUT extends Gate {
         for (let i = 0; i < this.inputs.length; i++) {
             index |= this.input(cir, i) << i;
         }
-        return this.#table[index]!;
+        return this.#table[index]! ? 1 : 0;
     }
 }
 

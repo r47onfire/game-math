@@ -113,14 +113,17 @@ export class DigitalCircuit extends AnalogComponent {
      * id.
      */
     resolve(name: NodeName): number {
+        // A number is already a net id (from resolve/addNet/output), not a
+        // name to look up -- treating it as a name would mint a fresh net.
+        if (typeof name === "number") return name;
         const existing = this.#names.get(name);
         return existing !== undefined ? existing : this.newDigitalNet(name);
     }
 
     /** Create an unnamed net with an initial value. */
-    addNet(initial: 1 | 0): number {
+    addNet(initial: number): number {
         const id = this.newDigitalNet();
-        this.#values[id] = initial;
+        this.#values[id] = initial ? 1 : 0;
         return id;
     }
 
@@ -132,9 +135,10 @@ export class DigitalCircuit extends AnalogComponent {
         return this.read(this.resolve(net));
     }
 
-    write(net: number, value: 0 | 1): void {
-        if (this.#values[net] === value) return;
-        this.#values[net] = value;
+    write(net: number, value: number): void {
+        const v = value ? 1 : 0;
+        if (this.#values[net] === v) return;
+        this.#values[net] = v;
         const fanout = this.#fanout[net]!;
         for (let i = 0; i < fanout.length; i++) {
             this.#enqueueIndex(fanout[i]!);
@@ -145,7 +149,7 @@ export class DigitalCircuit extends AnalogComponent {
      * Drive a net from outside (input pin, test stimulus). Enqueues fanout;
      * call settle() to propagate. Constants 0/1 ignore writes.
      */
-    setNet(net: NodeName, value: 0 | 1): void {
+    setNet(net: NodeName, value: number): void {
         const id = this.resolve(net);
         if (id <= 1) return;
         this.write(id, value);
@@ -158,7 +162,7 @@ export class DigitalCircuit extends AnalogComponent {
      * watched inputs in the fanout lists, and enqueue it for evaluation.
      * Returns the component, so output nets can be read off it.
      */
-    addComponent<T extends DigitalComponent>(component: T): T {
+    add<T extends DigitalComponent>(component: T): T {
         const index = this.#components.length;
         this.#components.push(component);
         this.#componentIndex.set(component, index);

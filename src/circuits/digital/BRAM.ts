@@ -93,7 +93,7 @@ export class BRAM extends DigitalComponent {
         // Asynchronous read.
         const word = this.values[address % len]!;
         for (let i = 0; i < this.#width; i++) {
-            ctx.write(this.#dataOutIds[i]!, ((word >> i) & 1) as 0 | 1);
+            ctx.write(this.#dataOutIds[i]!, (word >> i) & 1);
         }
     }
 }

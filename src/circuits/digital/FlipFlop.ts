@@ -64,7 +64,7 @@ export class DFlipFlop extends DigitalComponent {
         ) {
             const value = cir.read(this.#d);
             cir.write(this.q, value);
-            cir.write(this.qn, (value ^ 1) as 0 | 1);
+            cir.write(this.qn, value ^ 1);
         }
     }
 }
