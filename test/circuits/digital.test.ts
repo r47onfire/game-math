@@ -2,28 +2,41 @@ import { expect, test } from "bun:test";
 import {
     AnalogCircuit,
     DigitalCircuit,
-    GateCode,
     GROUND,
     LED,
     Resistor,
     VoltageSource,
 } from "../../src/circuits";
+import { BRAM } from "../../src/circuits/digital/BRAM";
+import { IBUF, IOBUF, OBUF } from "../../src/circuits/digital/Boundary";
+import { DFlipFlop } from "../../src/circuits/digital/FlipFlop";
+import {
+    AndGate,
+    DigitalBuffer,
+    LUT,
+    NandGate,
+    NotGate,
+    OrGate,
+    XorGate,
+} from "../../src/circuits/digital/Gate";
 
 test("gate truth tables, multi-input and inversion bubbles", () => {
     const d = new DigitalCircuit();
-    const a = d.net("a");
-    const b = d.net("b");
-    const c = d.net("c");
-    const and3 = d.addGate(GateCode.AND, [a, b, c]);
-    const or3 = d.addGate(GateCode.OR, [a, b, c]);
-    const xor3 = d.addGate(GateCode.XOR, [a, b, c]);
-    const nandInv = d.addGate(GateCode.NAND, [a, b], { invert: [true, false] });
-    const not = d.addGate(GateCode.NOT, [a]);
+    const a = d.resolve("a");
+    const b = d.resolve("b");
+    const c = d.resolve("c");
+    const and3 = d.addComponent(new AndGate([a, b, c])).output;
+    const or3 = d.addComponent(new OrGate([a, b, c])).output;
+    const xor3 = d.addComponent(new XorGate([a, b, c])).output;
+    const nandInv = d.addComponent(
+        new NandGate([a, b], { invert: [true, false] }),
+    ).output;
+    const not = d.addComponent(new NotGate([a])).output;
     for (let bits = 0; bits < 8; bits++) {
         d.setNet(a, bits & 1);
         d.setNet(b, (bits >> 1) & 1);
         d.setNet(c, (bits >> 2) & 1);
-        expect(d.settle()).toBe(true);
+        expect(d.settle()).toBeTrue();
         const [x, y, z] = [bits & 1, (bits >> 1) & 1, (bits >> 2) & 1];
         expect(d.getNet(and3)).toBe(x & y & z);
         expect(d.getNet(or3)).toBe(x | y | z);
@@ -35,16 +48,26 @@ test("gate truth tables, multi-input and inversion bubbles", () => {
 
 test("adder built from gates computes in one settle", () => {
     const d = new DigitalCircuit();
-    const a = [d.net("a0"), d.net("a1"), d.net("a2"), d.net("a3")];
-    const b = [d.net("b0"), d.net("b1"), d.net("b2"), d.net("b3")];
+    const a = [
+        d.resolve("a0"),
+        d.resolve("a1"),
+        d.resolve("a2"),
+        d.resolve("a3"),
+    ];
+    const b = [
+        d.resolve("b0"),
+        d.resolve("b1"),
+        d.resolve("b2"),
+        d.resolve("b3"),
+    ];
     const sum: number[] = [];
     let carry = 0; // constant-0 net
     for (let i = 0; i < 4; i++) {
-        const axb = d.addGate(GateCode.XOR, [a[i]!, b[i]!]);
-        sum.push(d.addGate(GateCode.XOR, [axb, carry]));
-        const ab = d.addGate(GateCode.AND, [a[i]!, b[i]!]);
-        const cx = d.addGate(GateCode.AND, [axb, carry]);
-        carry = d.addGate(GateCode.OR, [ab, cx]);
+        const axb = d.addComponent(new XorGate([a[i]!, b[i]!])).output;
+        sum.push(d.addComponent(new XorGate([axb, carry])).output);
+        const ab = d.addComponent(new AndGate([a[i]!, b[i]!])).output;
+        const cx = d.addComponent(new AndGate([axb, carry])).output;
+        carry = d.addComponent(new OrGate([ab, cx])).output;
     }
     for (let x = 0; x < 16; x++) {
         for (let y = 0; y < 16; y++) {
@@ -52,7 +75,7 @@ test("adder built from gates computes in one settle", () => {
                 d.setNet(a[i]!, (x >> i) & 1);
                 d.setNet(b[i]!, (y >> i) & 1);
             }
-            expect(d.settle()).toBe(true);
+            expect(d.settle()).toBeTrue();
             let got = d.getNet(carry) << 4;
             for (let i = 0; i < 4; i++) got |= d.getNet(sum[i]!) << i;
             expect(got).toBe(x + y);
@@ -62,11 +85,11 @@ test("adder built from gates computes in one settle", () => {
 
 test("LUT and delay ticks", () => {
     const d = new DigitalCircuit();
-    const a = d.net("a");
-    const b = d.net("b");
-    // Majority of a, b, 1 = a OR b, as a 2-input LUT (a = LSB).
-    const lut = d.addLUT([a, b], [false, true, true, true]);
-    const delayed = d.addGate(GateCode.BUF, [a], { delay: 2 });
+    const a = d.resolve("a");
+    const b = d.resolve("b");
+    // OR gate, as a 2-input LUT.
+    const lut = d.addComponent(new LUT([a, b], [0, 1, 1, 1])).output;
+    const delayed = d.addComponent(new DigitalBuffer([a], { delay: 2 })).output;
     d.setNet(b, 1);
     d.settle();
     expect(d.getNet(lut)).toBe(1);
@@ -80,25 +103,22 @@ test("LUT and delay ticks", () => {
 
 test("oscillator hits cap instead of hanging", () => {
     const d = new DigitalCircuit({ maxSettleIterations: 1000 });
-    const n = d.net("n");
-    d.addGate(GateCode.NOT, [n], { output: "n" });
-    expect(d.settle()).toBe(false);
-    expect(d.combinationalLoopDetected).toBe(true);
+    const n = d.resolve("n");
+    d.addComponent(new NotGate([n], { output: "n" }));
+    expect(d.settle()).toBeFalse();
+    expect(d.combinationalLoopDetected).toBeTrue();
 });
 
 test("flip-flop toggles on clock edge, enable and async reset", () => {
     const d = new DigitalCircuit();
-    const clock = d.net("clock");
-    const enable = d.net("enable");
-    const reset = d.net("reset");
-    const { q, qn } = d.addFlipFlop({
-        clock,
-        d: "feedback",
-        enable,
-        reset,
-    });
+    const clock = d.resolve("clock");
+    const enable = d.resolve("enable");
+    const reset = d.resolve("reset");
+    const { q, qn } = d.addComponent(
+        new DFlipFlop({ clock, d: "feedback", enable, reset }),
+    );
     // Wire Qn back to D through the named net.
-    d.addGate(GateCode.BUF, [qn], { output: "feedback" });
+    d.addComponent(new DigitalBuffer([qn], { output: "feedback" }));
     d.setNet(enable, 1);
     d.settle();
     expect(d.getNet(q)).toBe(0);
@@ -129,27 +149,29 @@ test("flip-flop toggles on clock edge, enable and async reset", () => {
 
 test("BRAM synchronous write, asynchronous read", () => {
     const d = new DigitalCircuit();
-    const clock = d.net("clock");
-    const addr = [d.net("addr0"), d.net("addr1")];
-    const dataIn = [d.net("din0"), d.net("din1"), d.net("din2")];
-    const we = d.net("we");
-    const bram = d.addBRAM({ clock, address: addr, dataIn, writeEnable: we });
-    bram.write(2, 5);
+    const clock = d.resolve("clock");
+    const addr = [d.resolve("addr0"), d.resolve("addr1")];
+    const dataIn = [d.resolve("din0"), d.resolve("din1"), d.resolve("din2")];
+    const we = d.resolve("we");
+    const bram = d.addComponent(
+        new BRAM({ CK: clock, A: addr, DI: dataIn, WE: we }),
+    );
+    bram.poke(2, 5);
     d.setNet(addr[1]!, 1);
     d.settle();
-    expect(d.getNet(bram.dataOut[0]!)).toBe(1);
-    expect(d.getNet(bram.dataOut[1]!)).toBe(0);
-    expect(d.getNet(bram.dataOut[2]!)).toBe(1);
+    expect(d.getNet(bram.DO[0]!)).toBe(1);
+    expect(d.getNet(bram.DO[1]!)).toBe(0);
+    expect(d.getNet(bram.DO[2]!)).toBe(1);
     // Write 3 to address 2 on clock edge.
     d.setNet(dataIn[0]!, 1);
     d.setNet(dataIn[1]!, 1);
     d.setNet(we, 1);
     d.settle();
-    expect(bram.read(2)).toBe(5); // no edge yet
+    expect(bram.peek(2)).toBe(5); // no edge yet
     d.setNet(clock, 1);
     d.settle();
-    expect(bram.read(2)).toBe(3);
-    expect(d.getNet(bram.dataOut[2]!)).toBe(0);
+    expect(bram.peek(2)).toBe(3);
+    expect(d.getNet(bram.DO[2]!)).toBe(0);
 });
 
 test("IBUF threshold and hysteresis", () => {
@@ -158,7 +180,7 @@ test("IBUF threshold and hysteresis", () => {
     const d = c.add(
         new DigitalCircuit({ vdd: 5, threshold: 2.5, hysteresis: 1 }),
     );
-    const net = d.addIBUF("in");
+    const net = d.addComponent(new IBUF("in")).output;
     const step = (volts: number) => {
         src.volts = volts;
         c.step(1e-3);
@@ -174,8 +196,8 @@ test("IBUF threshold and hysteresis", () => {
 test("OBUF drives analog node, IOBUF tri-states", () => {
     const c = new AnalogCircuit();
     const d = c.add(new DigitalCircuit({ vdd: 5, outputResistance: 50 }));
-    const out = d.net("out");
-    d.addOBUF("pad", out);
+    const out = d.resolve("out");
+    d.addComponent(new OBUF("pad", out));
     c.add(new Resistor("pad", GROUND, 1000));
     c.step(1e-3);
     expect(c.voltage("pad")).toBeLessThan(0.1);
@@ -187,8 +209,8 @@ test("OBUF drives analog node, IOBUF tri-states", () => {
     const c2 = new AnalogCircuit();
     const src = c2.add(new VoltageSource(GROUND, "bus", 5));
     const d2 = c2.add(new DigitalCircuit({ vdd: 5 }));
-    const enable = d2.net("enable");
-    const pad = d2.addIOBUF("bus", enable);
+    const enable = d2.resolve("enable");
+    const pad = d2.addComponent(new IOBUF("bus", enable)).output;
     c2.step(1e-3);
     expect(d2.getNet(pad)).toBe(1); // sampling the bus
     // Enable drive with net low: fights the source through 50 ohms, and
@@ -213,9 +235,9 @@ test("mixed signal: analog in -> logic -> LED out", () => {
     const c = new AnalogCircuit();
     const src = c.add(new VoltageSource(GROUND, "switch", 0));
     const d = c.add(new DigitalCircuit({ vdd: 5 }));
-    const input = d.addIBUF("switch");
-    const inverted = d.addGate(GateCode.NOT, [input]);
-    d.addOBUF("led-anode", inverted);
+    const input = d.addComponent(new IBUF("switch")).output;
+    const inverted = d.addComponent(new NotGate([input])).output;
+    d.addComponent(new OBUF("led-anode", inverted));
     const led = c.add(new LED("led-anode", "led-cathode", 2));
     c.add(new Resistor("led-cathode", GROUND, 330));
     // Switch low -> NOT high -> LED lit (after boundary delay steps).
