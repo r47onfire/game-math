@@ -4,3 +4,4 @@ bun = true
 tabWidth = 4
 proseWrap = "always"
 jsdoc = true
+ignorePatterns = ["**/skills/**"]
