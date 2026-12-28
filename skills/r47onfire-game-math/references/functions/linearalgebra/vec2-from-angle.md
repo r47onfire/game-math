@@ -5,8 +5,8 @@
 ### `Vec2_fromAngle`
 Angle is in degrees
 ```ts
-Vec2_fromAngle(degrees: number): Vec2
+Vec2_fromAngle(degrees: Degrees): Vec2
 ```
 **Parameters:**
-- `degrees: number`
+- `degrees: Degrees`
 **Returns:** `Vec2`

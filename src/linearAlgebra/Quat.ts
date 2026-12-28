@@ -1,6 +1,6 @@
 import { abs, sqrt } from "lib0/math";
 import { acos, cos, sin } from "../common";
-import { deg2rad } from "../misc";
+import { Degrees, deg2rad } from "../angle";
 import { Mat4 } from "./Mat4";
 import { Vec3, Vec3_unit } from "./Vec3";
 
@@ -18,11 +18,11 @@ export class Quat {
  * New Quat: rotation by angle degrees about axis (axis is normalized
  * internally).
  */
-export const Quat_fromAxisAngle = (axis: Vec3, angle: number) => {
+export const Quat_fromAxisAngle = (axis: Vec3, angle: Degrees) => {
     axis = Vec3_unit(axis);
-    angle = deg2rad(angle);
-    const s = sin(angle / 2);
-    return new Quat(axis.x * s, axis.y * s, axis.z * s, cos(angle / 2));
+    const radians = deg2rad(angle);
+    const s = sin(radians / 2);
+    return new Quat(axis.x * s, axis.y * s, axis.z * s, cos(radians / 2));
 };
 
 /** New Mat4: the rotation matrix for q, assuming q is a unit quaternion. */

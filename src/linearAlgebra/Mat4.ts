@@ -1,7 +1,7 @@
 import { sqrt } from "lib0/math";
 import { freeze } from "lib0/object.js";
 import { acos, atan, cos, HALF_PI, sin } from "../common";
-import { deg2rad, rad2deg } from "../misc";
+import { Degrees, Radians, deg2rad, rad2deg } from "../angle";
 import { Vec2 } from "./Vec2";
 import { Vec3 } from "./Vec3";
 import { Mat23 } from "./Mat23";
@@ -43,26 +43,26 @@ export const Mat4_scale3 = (s: Vec3): Mat4 => {
 };
 
 /** New Mat4: rotation about the x axis by a degrees. */
-export const Mat4_rotateX = (a: number): Mat4 => {
-    a = deg2rad(-a);
-    const c = cos(a);
-    const s = sin(a);
+export const Mat4_rotateX = (a: Degrees): Mat4 => {
+    const radians = deg2rad(-a as Degrees);
+    const c = cos(radians);
+    const s = sin(radians);
     return new Mat4([1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1]);
 };
 
 /** New Mat4: rotation about the y axis by a degrees. */
-export const Mat4_rotateY = (a: number): Mat4 => {
-    a = deg2rad(-a);
-    const c = cos(a);
-    const s = sin(a);
+export const Mat4_rotateY = (a: Degrees): Mat4 => {
+    const radians = deg2rad(-a as Degrees);
+    const c = cos(radians);
+    const s = sin(radians);
     return new Mat4([c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1]);
 };
 
 /** New Mat4: rotation about the z axis by a degrees. */
-export const Mat4_rotateZ = (a: number): Mat4 => {
-    a = deg2rad(-a);
-    const c = cos(a);
-    const s = sin(a);
+export const Mat4_rotateZ = (a: Degrees): Mat4 => {
+    const radians = deg2rad(-a as Degrees);
+    const c = cos(radians);
+    const s = sin(radians);
     return new Mat4([c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 };
 
@@ -121,10 +121,10 @@ export const Mat4_scale_i = (m: Mat4, p: Vec2): Mat4 => {
  * Rotates m about the x axis by a degrees in place, in m's local coordinates: m
  * = m * Rx(a), matching Mat4_rotateX. Returns m.
  */
-export const Mat4_rotateX_i = (m: Mat4, a: number): Mat4 => {
-    a = deg2rad(-a);
-    const c = cos(a);
-    const s = sin(a);
+export const Mat4_rotateX_i = (m: Mat4, a: Degrees): Mat4 => {
+    const radians = deg2rad(-a as Degrees);
+    const c = cos(radians);
+    const s = sin(radians);
     for (let row = 0; row < 4; row++) {
         const col1 = m.m[4 + row]!;
         const col2 = m.m[8 + row]!;
@@ -185,23 +185,30 @@ export const Mat4_getScale = (m: Mat4) => {
 };
 
 /** Result is in **degrees** */
-export const Mat4_getRotation = (m: Mat4) => {
+export const Mat4_getRotation = (m: Mat4): Degrees => {
     if (m.m[0] != 0 || m.m[1] != 0) {
         const r = sqrt(m.m[0] * m.m[0] + m.m[1] * m.m[1]);
-        return rad2deg(m.m[1] > 0 ? acos(m.m[0] / r) : -acos(m.m[0] / r));
+        return rad2deg(
+            (m.m[1] > 0 ? acos(m.m[0] / r) : -acos(m.m[0] / r)) as Radians,
+        );
     }
     if (m.m[4] != 0 || m.m[5] != 0) {
         const s = sqrt(m.m[4] * m.m[4] + m.m[5] * m.m[5]);
         return rad2deg(
-            HALF_PI - (m.m[5] > 0 ? acos(-m.m[4] / s) : -acos(m.m[4] / s)),
+            (HALF_PI -
+                (m.m[5] > 0
+                    ? acos(-m.m[4] / s)
+                    : -acos(m.m[4] / s))) as Radians,
         );
     }
-    return 0;
+    return 0 as Degrees;
 };
 
 /**
- * New Vec2: the skew extracted from m's upper-left 2x2 block, reported on one
- * axis with the other 0; (0, 0) if that block is zero.
+ * New Vec2: the skew extracted from m's upper-left 2x2 block, in radians (plain
+ * Vec2 components, which cannot carry the Radians brand; note Mat23_getSkew
+ * reports degrees), reported on one axis with the other 0; (0, 0) if that block
+ * is zero.
  */
 export const Mat4_getSkew = (m: Mat4) => {
     if (m.m[0] != 0 || m.m[1] != 0) {

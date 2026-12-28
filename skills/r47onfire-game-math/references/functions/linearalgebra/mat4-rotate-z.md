@@ -5,8 +5,8 @@
 ### `Mat4_rotateZ`
 New Mat4: rotation about the z axis by a degrees.
 ```ts
-Mat4_rotateZ(a: number): Mat4
+Mat4_rotateZ(a: Degrees): Mat4
 ```
 **Parameters:**
-- `a: number`
+- `a: Degrees`
 **Returns:** `Mat4`

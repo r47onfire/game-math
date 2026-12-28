@@ -1,3 +1,4 @@
+import { Radians, RadiansPerSecond } from "../angle";
 import { Shape, Shape_area, Shape_bbox, Shape_clone } from "../geometry/shape";
 import { Rect } from "../geometry/shape/Rect";
 import {
@@ -24,12 +25,12 @@ export interface BodyOptions<T = unknown> {
     isStatic?: boolean;
     /** World position of the body origin (its center of mass). */
     pos?: Vec2;
-    /** Radians. */
-    angle?: number;
+    /** Initial angle. */
+    angle?: Radians;
     /** Initial value. */
     velocity?: Vec2;
-    /** Initial value. Radians per second. */
-    angularVelocity?: number;
+    /** Initial angular velocity. */
+    angularVelocity?: RadiansPerSecond;
     /** If specified, overrides density. */
     mass?: number;
     /** Moment of inertia; overrides the bounding-box approximation. */
@@ -146,12 +147,12 @@ export class Body<T> {
     }
     /** Current world-space position */
     pos: Vec2;
-    /** Current world-space angle */
-    theta: number;
+    /** Current world-space angle. */
+    theta: Radians;
     /** Linear velocity */
     vel: Vec2;
-    /** Angular velocity */
-    omega: number;
+    /** Angular velocity. */
+    omega: RadiansPerSecond;
     /** True if the body has nonzero velocity. */
     isMoving() {
         return !Vec2_isZero(this.vel) || this.omega !== 0;
@@ -258,9 +259,9 @@ export class Body<T> {
         this.worldShape = Shape_clone(shape);
         this.isStatic = options.isStatic ?? false;
         this.pos = options.pos ? Vec2_clone(options.pos) : new Vec2();
-        this.theta = options.angle ?? 0;
+        this.theta = options.angle ?? (0 as Radians);
         this.vel = options.velocity ? Vec2_clone(options.velocity) : new Vec2();
-        this.omega = options.angularVelocity ?? 0;
+        this.omega = options.angularVelocity ?? (0 as RadiansPerSecond);
         this.friction = options.friction ?? 0.3;
         this.restitution = options.restitution ?? 0;
         this.mass = options.mass ?? (options.density ?? 1) * this.area;
@@ -289,12 +290,14 @@ export class Body<T> {
         if (point) {
             const rx = point.x - this.pos.x;
             const ry = point.y - this.pos.y;
-            this.omega += (rx * impulse.y - ry * impulse.x) * this.invInertia;
+            this.omega = (this.omega +
+                (rx * impulse.y - ry * impulse.x) *
+                    this.invInertia) as RadiansPerSecond;
         }
     }
 
     /** Teleport */
-    setTransform(position: Vec2, angle: number) {
+    setTransform(position: Vec2, angle: Radians) {
         this.wake();
         Vec2_copy(position, this.pos);
         this.theta = angle;
@@ -307,7 +310,8 @@ export class Body<T> {
      */
     stop() {
         Vec2_copy(Vec2_copy(V2_ZERO, this.vel), this.force);
-        this.omega = this.torque = 0;
+        this.omega = 0 as RadiansPerSecond;
+        this.torque = 0;
     }
 
     /**

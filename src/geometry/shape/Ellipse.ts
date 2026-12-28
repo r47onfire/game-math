@@ -9,7 +9,7 @@ import {
     Mat2_transpose,
     Vec2,
 } from "../../linearAlgebra";
-import { deg2rad, rad2deg } from "../../misc";
+import { Degrees, deg2rad, rad2deg } from "../../angle";
 import { Circle } from "./Circle";
 import { ShapeType, TaggedWithShape } from "./Shape";
 
@@ -29,7 +29,7 @@ export class Ellipse implements TaggedWithShape {
         public center: Vec2,
         public radiusX: number,
         public radiusY: number,
-        public angle: number = 0,
+        public angle: Degrees = 0 as Degrees,
     ) {}
 }
 

@@ -1,4 +1,5 @@
 import { abs, max } from "lib0/math";
+import type { RadiansPerSecond } from "../../angle";
 import { Joint } from "../../physics/joints/Joint";
 import { NodeName, StampContext } from "../AnalogCircuit";
 import type { AnalogCircuitPlugin } from "../AnalogCircuitPlugin";
@@ -54,8 +55,11 @@ export class DCMotor<T> extends TwoTerminal {
         // keep waking sleeping bodies via the omega change.
         if (this.joint && abs(this.current) > 1e-6) {
             const impulse = this.torque * dt;
-            this.joint.bodyB.omega += impulse * this.joint.bodyB.invInertia;
-            this.joint.bodyA.omega -= impulse * this.joint.bodyA.invInertia;
+            const { bodyA, bodyB } = this.joint;
+            bodyB.omega = (bodyB.omega +
+                impulse * bodyB.invInertia) as RadiansPerSecond;
+            bodyA.omega = (bodyA.omega -
+                impulse * bodyA.invInertia) as RadiansPerSecond;
         }
     }
     /** Torque the motor is currently producing. */

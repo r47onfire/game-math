@@ -1,4 +1,5 @@
 import { abs, add, sqrt } from "lib0/math";
+import { Degrees } from "../../../angle";
 import {
     Vec2,
     Vec2_addScaled_m,
@@ -32,7 +33,7 @@ export const Circle_random: RandomDispatchTable[ShapeType.CIRCLE] = (
 ) => {
     return Vec2_addScaled_m(
         circle.center,
-        Vec2_fromAngle(Random_floatBelow(rng, 360)),
+        Vec2_fromAngle(Random_floatBelow(rng, 360) as Degrees),
         sqrt(rng()) * circle.radius,
         new Vec2(),
     );
@@ -49,7 +50,7 @@ export const Ellipse_random: RandomDispatchTable[ShapeType.ELLIPSE] = (
     // Uniform point in the unit disk (sqrt for area uniformity), scaled by
     // the radii and rotated by the ellipse angle.
     const r = sqrt(rng());
-    const unit = Vec2_fromAngle(Random_floatBelow(rng, 360));
+    const unit = Vec2_fromAngle(Random_floatBelow(rng, 360) as Degrees);
     const lx = unit.x * r * ellipse.radiusX;
     const ly = unit.y * r * ellipse.radiusY;
     const rot = Vec2_fromAngle(ellipse.angle);

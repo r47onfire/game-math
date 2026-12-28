@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Radians } from "../../src/angle";
 import { BVHTree } from "../../src/geometry/broadphase";
 import { Rect } from "../../src/geometry/shape";
 import { Vec2 } from "../../src/linearAlgebra";
@@ -298,7 +299,7 @@ test("grain: springs break across the grain, not along it", () => {
     const wood = fluid.registerType({
         springStiffness: 1,
         breakStretch: Infinity,
-        grainAngle: 0,
+        grainAngle: 0 as Radians,
         breakStretchAcross: 0.2,
     });
     fluid.fillRect(0, 0, 36, 36, 12, wood);

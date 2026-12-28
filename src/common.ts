@@ -1,12 +1,26 @@
+import type { Radians } from "./angle";
+
+declare global {
+    interface Math {
+        sin(angle: Radians): number;
+        cos(angle: Radians): number;
+        tan(angle: Radians): number;
+        asin(value: number): Radians;
+        acos(value: number): Radians;
+        atan(value: number): Radians;
+        atan2(y: number, x: number): Radians;
+    }
+}
+
 export const sin = Math.sin;
 export const cos = Math.cos;
 export const tan = Math.tan;
 /** The constant pi (Math.PI). */
-export const PI = /* @__PURE__ */ Math.PI;
+export const PI = /* @__PURE__ */ Math.PI as Radians;
 /** A full turn in radians: 2 * PI. */
-export const TAU = /* @__PURE__ */ PI * 2;
+export const TAU = /* @__PURE__ */ (PI * 2) as Radians;
 /** A quarter turn in radians: PI / 2. */
-export const HALF_PI = /* @__PURE__ */ PI / 2;
+export const HALF_PI = /* @__PURE__ */ (PI / 2) as Radians;
 export const atan2 = Math.atan2;
 export const asin = Math.asin;
 export const acos = Math.acos;

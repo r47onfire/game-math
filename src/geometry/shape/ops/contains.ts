@@ -8,7 +8,7 @@ import {
     Vec2_length_squared,
     Vec2_sub,
 } from "../../../linearAlgebra";
-import { deg2rad } from "../../../misc";
+import { deg2rad } from "../../../angle";
 import { Line } from "../Line";
 import { Point } from "../Point";
 import { Polygon } from "../Polygon";

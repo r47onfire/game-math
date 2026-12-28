@@ -1,4 +1,5 @@
 import { max, min, sqrt } from "lib0/math";
+import { Radians, RadiansPerSecond } from "../angle";
 import { cos, sin } from "../common";
 import { EventDispatcher } from "../events";
 import { BroadphaseAlgorithm } from "../geometry/broadphase";
@@ -11,6 +12,7 @@ import {
     Vec2_addScaled_m,
     Vec2_length,
     Vec2_scaleC_m,
+    Vec2_set,
 } from "../linearAlgebra";
 import { clamp } from "../misc";
 import { Body } from "./Body";
@@ -100,7 +102,7 @@ export interface WorldOptions<T> {
     /** Linear sleep threshold, px/s. @default 5 */
     sleepLinearThreshold?: number;
     /** Angular sleep threshold, rad/s. @default 0.1 */
-    sleepAngularThreshold?: number;
+    sleepAngularThreshold?: RadiansPerSecond;
 }
 
 /**
@@ -226,7 +228,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     /** Linear sleep threshold, px/s. @default 5 */
     sleepLinearThreshold: number;
     /** Angular sleep threshold, rad/s. @default 0.1 */
-    sleepAngularThreshold: number;
+    sleepAngularThreshold: RadiansPerSecond;
 
     #bodies: Body<T>[] = [];
     #plugins: WorldPlugin<T>[] = [];
@@ -280,7 +282,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
         this.allowSleep = options.allowSleep ?? true;
         this.sleepTime = options.sleepTime ?? 0.5;
         this.sleepLinearThreshold = options.sleepLinearThreshold ?? 5;
-        this.sleepAngularThreshold = options.sleepAngularThreshold ?? 0.1;
+        this.sleepAngularThreshold =
+            options.sleepAngularThreshold ?? (0.1 as RadiansPerSecond);
     }
 
     /**
@@ -590,10 +593,12 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                     body.invMass * h,
                     body.vel,
                 );
-                body.omega += h * body.torque * body.invInertia;
+                body.omega = (body.omega +
+                    h * body.torque * body.invInertia) as RadiansPerSecond;
                 const linearDamp = 1 / (1 + h * body.linearDamping);
                 Vec2_scaleC_m(body.vel, linearDamp, linearDamp, body.vel);
-                body.omega *= 1 / (1 + h * body.angularDamping);
+                body.omega = (body.omega /
+                    (1 + h * body.angularDamping)) as RadiansPerSecond;
             }
             for (let i = 0; i < this.#joints.length; i++) {
                 const joint = this.#joints[i]!;
@@ -630,7 +635,7 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
                 const body = bodies[i]!;
                 if (body.isSleeping || !body.isMoving()) continue;
                 Vec2_addScaled_m(body.pos, body.vel, h, body.pos);
-                body.theta += h * body.omega;
+                body.theta = (body.theta + h * body.omega) as Radians;
             }
             // Relax: re-solve without bias, removing the bias velocity so
             // resting bodies actually come to rest (Box2D v3).
@@ -738,9 +743,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
             body.sleepTimer += dt;
             if (body.sleepTimer >= this.sleepTime && !body.isSleeping) {
                 body.isSleeping = true;
-                body.vel.x = 0;
-                body.vel.y = 0;
-                body.omega = 0;
+                Vec2_set(body.vel, 0, 0);
+                body.omega = 0 as RadiansPerSecond;
             }
         }
     }
@@ -1072,7 +1076,8 @@ export class World<T> extends EventDispatcher<WorldEvents<T>> {
     ) {
         body.vel.x += ix * body.invMass;
         body.vel.y += iy * body.invMass;
-        body.omega += (rx * iy - ry * ix) * body.invInertia;
+        body.omega = (body.omega +
+            (rx * iy - ry * ix) * body.invInertia) as RadiansPerSecond;
     }
 
     #solveVelocity(contact: Contact<T>, relax = false) {

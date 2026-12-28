@@ -4,6 +4,7 @@
  * @module game-math
  */
 export * from "./ai";
+export * from "./angle";
 export * from "./circuits";
 export * from "./color";
 export * from "./common";
@@ -15,6 +16,6 @@ export * from "./hash";
 export * from "./linearAlgebra";
 export * from "./misc";
 export * from "./monkeypatch";
-export * from "./physics";
 // export * from "./noise";
+export * from "./physics";
 export * from "./random";

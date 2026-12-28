@@ -5,8 +5,8 @@
 ### `Mat23_getRotation`
 Result is in **degrees**
 ```ts
-Mat23_getRotation(m: Mat23): number
+Mat23_getRotation(m: Mat23): Degrees
 ```
 **Parameters:**
 - `m: Mat23`
-**Returns:** `number`
+**Returns:** `Degrees`

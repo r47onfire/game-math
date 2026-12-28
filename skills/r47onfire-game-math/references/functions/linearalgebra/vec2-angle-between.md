@@ -3,11 +3,11 @@
 ## linearAlgebra
 
 ### `Vec2_angleBetween`
-Calculates the angle between the vectors in radians
+Calculates the angle between the vectors in degrees
 ```ts
-Vec2_angleBetween(v: Vec2, other: Vec2): number
+Vec2_angleBetween(v: Vec2, other: Vec2): Degrees
 ```
 **Parameters:**
 - `v: Vec2` — First vector
 - `other: Vec2` — Second vector
-**Returns:** `number` — Angle between the vectors in radians
+**Returns:** `Degrees` — Angle between the vectors in degrees

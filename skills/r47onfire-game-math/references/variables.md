@@ -110,55 +110,55 @@ const YELLOW: Readonly<Color>
 
 ### `sin`
 ```ts
-const sin: (x: number) => number
+const sin: { (x: number): number; (angle: Radians): number }
 ```
 
 ### `cos`
 ```ts
-const cos: (x: number) => number
+const cos: { (x: number): number; (angle: Radians): number }
 ```
 
 ### `tan`
 ```ts
-const tan: (x: number) => number
+const tan: { (x: number): number; (angle: Radians): number }
 ```
 
 ### `PI`
 The constant pi (Math.PI).
 ```ts
-const PI: number
+const PI: Radians
 ```
 
 ### `TAU`
 A full turn in radians: 2 * PI.
 ```ts
-const TAU: number
+const TAU: Radians
 ```
 
 ### `HALF_PI`
 A quarter turn in radians: PI / 2.
 ```ts
-const HALF_PI: number
+const HALF_PI: Radians
 ```
 
 ### `atan2`
 ```ts
-const atan2: (y: number, x: number) => number
+const atan2: { (y: number, x: number): number; (y: number, x: number): Radians }
 ```
 
 ### `asin`
 ```ts
-const asin: (x: number) => number
+const asin: { (x: number): number; (value: number): Radians }
 ```
 
 ### `acos`
 ```ts
-const acos: (x: number) => number
+const acos: { (x: number): number; (value: number): Radians }
 ```
 
 ### `atan`
 ```ts
-const atan: (x: number) => number
+const atan: { (x: number): number; (value: number): Radians }
 ```
 
 ## dsa/sort
@@ -628,10 +628,5 @@ const Circle_collides_Point: CollisionDispatchTableT<CIRCLE>[POINT]
 
 ### `Circle_collides_Polygon`
 True if the filled `circle` and filled `polygon` overlap: any polygon edge
-crosses the circle, the polygon lies inside the circle, or the circle center
-lies inside the polygon.
-```ts
-const Circle_collides_Polygon: CollisionDispatchTableT<CIRCLE>[POLYGON]
-```
 
 <!-- truncated -->

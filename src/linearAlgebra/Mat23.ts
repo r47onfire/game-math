@@ -1,7 +1,7 @@
 import { sqrt } from "lib0/math";
 import { freeze } from "lib0/object.js";
 import { atan2, cos, sin, tan } from "../common";
-import { deg2rad, rad2deg } from "../misc";
+import { Degrees, deg2rad, Radians, rad2deg } from "../angle";
 import { Mat2 } from "./Mat2";
 import { Vec2 } from "./Vec2";
 
@@ -50,7 +50,7 @@ export const Mat23_fromTranslation = (t: Vec2) => {
 // | s  c 0 |
 // | 0 0 1 |
 /** New Mat23: rotation by the given angle in radians, with no translation. */
-export const Mat23_fromRotation = (radians: number) => {
+export const Mat23_fromRotation = (radians: Radians) => {
     const c = cos(radians);
     const s = sin(radians);
     return new Mat23(c, s, -s, c, 0, 0);
@@ -67,7 +67,9 @@ export const Mat23_fromScale = (s: Vec2): Mat23 => {
 // | 0 0 1 |
 /**
  * New Mat23: skew by angles s.x and s.y in radians (entries tan(s.x) and
- * tan(s.y)), with no translation. Note Mat23_skewSelf takes degrees instead.
+ * tan(s.y)), with no translation; the components are plain numbers because Vec2
+ * components cannot carry the Radians brand. Note Mat23_skewSelf takes degrees
+ * instead.
  */
 export const Mat23_fromSkew = (s: Vec2): Mat23 => {
     const x = tan(s.x);
@@ -114,7 +116,7 @@ export const Mat23_setTRS = (
     m: Mat23,
     x: number,
     y: number,
-    angle: number,
+    angle: Degrees,
     sx: number,
     sy: number,
 ) => {
@@ -177,7 +179,7 @@ export const Mat23_translateSelf = (m: Mat23, x: number, y: number): Mat23 => {
  * Rotates m in place by degrees in m's local coordinates: m = m * R(degrees).
  * Returns m.
  */
-export const Mat23_rotateSelf = (m: Mat23, degrees: number): Mat23 => {
+export const Mat23_rotateSelf = (m: Mat23, degrees: Degrees): Mat23 => {
     const radians = deg2rad(degrees);
     const c = cos(radians);
     const s = sin(radians);
@@ -228,8 +230,8 @@ export const Mat23_scaleSelf = (m: Mat23, x: number, y: number): Mat23 => {
  * m = m * Skew(s). Returns m.
  */
 export const Mat23_skewSelfV = (m: Mat23, s: Vec2): Mat23 => {
-    const x = tan(deg2rad(s.x));
-    const y = tan(deg2rad(s.y));
+    const x = tan(deg2rad(s.x as Degrees));
+    const y = tan(deg2rad(s.y as Degrees));
     const oldA = m.a;
     const oldB = m.b;
     m.a += m.c * y;
@@ -246,15 +248,15 @@ export const Mat23_skewSelfV = (m: Mat23, s: Vec2): Mat23 => {
  * Skews m in place by angles x and y in degrees, in m's local coordinates: m =
  * m * Skew(x, y). Returns m.
  */
-export const Mat23_skewSelf = (m: Mat23, x: number, y: number): Mat23 => {
-    x = tan(deg2rad(x));
-    y = tan(deg2rad(y));
+export const Mat23_skewSelf = (m: Mat23, x: Degrees, y: Degrees): Mat23 => {
+    const tx = tan(deg2rad(x));
+    const ty = tan(deg2rad(y));
     const oldA = m.a;
     const oldB = m.b;
-    m.a += m.c * y;
-    m.b += m.d * y;
-    m.c += oldA * x;
-    m.d += oldB * x;
+    m.a += m.c * ty;
+    m.b += m.d * ty;
+    m.c += oldA * tx;
+    m.d += oldB * tx;
     Mat23__inverse_map.delete(m);
     return m;
 };
@@ -388,11 +390,11 @@ export const Mat23_getTranslation = (m: Mat23) => {
 //       b = sx * sin(angle)
 // and atan2 does y / x, thus sx is eliminated
 /** Result is in **degrees** */
-export const Mat23_getRotation = (m: Mat23) => {
+export const Mat23_getRotation = (m: Mat23): Degrees => {
     if (m.a || m.b) {
         return rad2deg(atan2(m.b, m.a));
     } else {
-        return 90 - rad2deg(atan2(m.d, m.c));
+        return (90 - rad2deg(atan2(m.d, m.c))) as Degrees;
     }
 };
 // Using cos^2 + sin^2 = 1, thus sqrt(a^2 + b^2) contains the scale
@@ -416,8 +418,9 @@ export const Mat23_getScale = (m: Mat23) => {
     return new Vec2(0);
 };
 /**
- * New Vec2: the skew extracted from m's linear part, in degrees, reported on
- * one axis with the other 0; (0, 0) for a zero linear part.
+ * New Vec2: the skew extracted from m's linear part, in degrees (plain Vec2
+ * components, which cannot carry the Degrees brand), reported on one axis with
+ * the other 0; (0, 0) for a zero linear part.
  */
 export const Mat23_getSkew = (m: Mat23) => {
     if (m.a || m.b) {

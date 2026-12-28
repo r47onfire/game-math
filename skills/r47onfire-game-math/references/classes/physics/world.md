@@ -30,7 +30,7 @@ collides.
 - `allowSleep: boolean` — Whether slow bodies may sleep.
 - `sleepTime: number` — Seconds below the sleep thresholds before a body sleeps.
 - `sleepLinearThreshold: number` — Linear sleep threshold, px/s.
-- `sleepAngularThreshold: number` — Angular sleep threshold, rad/s.
+- `sleepAngularThreshold: RadiansPerSecond` — Angular sleep threshold, rad/s.
 **Methods:**
 - `addPlugin<P>(plugin: P): P` — Adding a plugin already present is a no-op. During a step, add and remove
 are deferred until the step finishes (like bodies), so a plugin removing

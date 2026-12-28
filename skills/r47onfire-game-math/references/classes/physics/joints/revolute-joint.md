@@ -12,8 +12,8 @@ constructor<T>(options: RevoluteJointOptions<T>): RevoluteJoint<T>
 **Properties:**
 - `anchorA: Vec2` — Hinge anchor in bodyA local coordinates, pixels.
 - `anchorB: Vec2` — Hinge anchor in bodyB local coordinates, pixels.
-- `lowerAngle: number` — Lower angle limit, radians relative to the initial angle difference.
-- `upperAngle: number` — Upper angle limit, radians relative to the initial angle difference.
+- `lowerAngle: Radians` — Lower angle limit, radians relative to the initial angle difference.
+- `upperAngle: Radians` — Upper angle limit, radians relative to the initial angle difference.
 - `enableLimit: boolean` — Enforce the angle limits.
 - `motor: Motor` (optional) — The motor from options, if enableMotor was set.
 - `bodyA: Body<T>` — First body joined (readonly: the world caches the non-colliding pair from

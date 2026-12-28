@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { RadiansPerSecond } from "../../src/angle";
 import { BVHTree } from "../../src/geometry/broadphase";
 import { collideToManifold } from "../../src/geometry/narrowphase";
 import { Circle, Rect } from "../../src/geometry/shape";
@@ -100,15 +101,15 @@ test("area effector skips sensors unless opted in, angular drag respects fixedRo
         box(50, 0, 40, 40, {
             density: 0.01,
             fixedRotation: true,
-            angularVelocity: 5,
+            angularVelocity: 5 as RadiansPerSecond,
         }),
     );
     const free = world.addBody(
-        box(-50, 0, 40, 40, { density: 0.01, angularVelocity: 5 }),
+        box(-50, 0, 40, 40, { density: 0.01, angularVelocity: 5 as RadiansPerSecond }),
     );
     step(world, 1);
     expect(sensor.vel.x).toBe(0);
-    expect(fixed.omega).toBe(5);
+    expect(fixed.omega).toBe(5 as RadiansPerSecond);
     expect(free.omega).toBeLessThan(0.5);
     area.affectSensors = true;
     step(world, 0.5);

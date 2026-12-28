@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { RadiansPerSecond } from "../../src/angle";
 import {
     BroadphaseAlgorithm,
     BVHTree,
@@ -455,17 +456,17 @@ test("sensor pickup removed in contactbegin still gets contactend", () => {
 test("stop() zeroes motion; isStatic switch retains velocity", () => {
     const body = new Body(new Rect(new Vec2(-25, -25), new Vec2(50)), {
         velocity: new Vec2(100, 200),
-        angularVelocity: 3,
+        angularVelocity: 3 as RadiansPerSecond,
     });
     body.isStatic = true;
     body.isStatic = false;
     expect(body.vel.x).toBe(100);
-    expect(body.omega).toBe(3);
+    expect(body.omega).toBe(3 as RadiansPerSecond);
     body.applyForce(new Vec2(10, 10));
     body.stop();
     expect(body.vel.x).toBe(0);
     expect(body.vel.y).toBe(0);
-    expect(body.omega).toBe(0);
+    expect(body.omega).toBe(0 as RadiansPerSecond);
     expect(body.force.x).toBe(0);
 });
 

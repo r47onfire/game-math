@@ -9,7 +9,7 @@ import {
     Vec2_subC,
     Vec2_subC_m,
 } from "../../../linearAlgebra";
-import { deg2rad } from "../../../misc";
+import { deg2rad } from "../../../angle";
 import { Rect, Rect_fromPoints } from "../Rect";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
 import { Rect_clone } from "./clone";

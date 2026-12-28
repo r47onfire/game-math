@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Degrees } from "../../src/angle";
 import { last } from "lib0/array";
 import {
     cached_collideToManifold,
@@ -221,14 +222,14 @@ describe("speculative margin", () => {
 
     test("ellipse pairs within margin", () => {
         const m = collideToManifold(
-            new Ellipse(new Vec2(0, 0), 20, 10, 0),
+            new Ellipse(new Vec2(0, 0), 20, 10, 0 as Degrees),
             new Circle(new Vec2(35, 0), 5),
             20,
         );
         expect(m!.points[0]!.separation).toBeCloseTo(10);
         expect(m!.normal.x).toBeCloseTo(1);
         const m2 = collideToManifold(
-            new Ellipse(new Vec2(0, 5), 20, 10, 0),
+            new Ellipse(new Vec2(0, 5), 20, 10, 0 as Degrees),
             rect(30, 0, 10, 10),
             20,
         );

@@ -1,4 +1,5 @@
 import { abs, floor, max, min, sign, sqrt } from "lib0/math";
+import { Radians } from "../../angle";
 import { cos, sin } from "../../common";
 import { collideToManifold } from "../../geometry/narrowphase";
 import { Circle, Rect } from "../../geometry/shape";
@@ -72,7 +73,7 @@ export interface FluidType {
      * interpolated by cos^2 of the angle between the spring (at formation) and
      * the grain. Wood: strong along, weak across.
      */
-    grainAngle?: number;
+    grainAngle?: Radians;
     /** Break stretch across the grain. @default breakStretch */
     breakStretchAcross?: number;
     /**
@@ -127,7 +128,7 @@ interface ResolvedFluidType {
     plasticity: number;
     yieldRatio: number;
     breakStretch: number;
-    grainAngle: number;
+    grainAngle: Radians;
     breakStretchAcross: number;
     mixing: number[];
     cohesion: number;
@@ -244,7 +245,7 @@ export class Fluid<T> implements WorldPlugin<T> {
             plasticity: type.plasticity ?? 0,
             yieldRatio: type.yieldRatio ?? 0.1,
             breakStretch: type.breakStretch ?? Infinity,
-            grainAngle: type.grainAngle ?? 0,
+            grainAngle: type.grainAngle ?? (0 as Radians),
             breakStretchAcross:
                 type.breakStretchAcross ?? type.breakStretch ?? Infinity,
             mixing: type.mixing ?? [],

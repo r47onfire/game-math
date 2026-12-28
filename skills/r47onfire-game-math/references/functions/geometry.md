@@ -62,12 +62,12 @@ simplifyClosed(points: Vec2[], epsilon: number): Vec2[]
 ### `createRegularPolygon`
 Vertices of a regular polygon centered on the origin, in order around it.
 ```ts
-createRegularPolygon(radius: number, sides: number, startAngle: number): Vec2[]
+createRegularPolygon(radius: number, sides: number, startAngle: Degrees): Vec2[]
 ```
 **Parameters:**
 - `radius: number` — Distance from the origin to each vertex.
 - `sides: number` — Number of vertices.
-- `startAngle: number` — default: `0` — Angle of the first vertex, in degrees, measured from the
+- `startAngle: Degrees` — default: `...` — Angle of the first vertex, in degrees, measured from the
   +x axis toward +y (clockwise on a y-down screen). Default 0.
 **Returns:** `Vec2[]` — `sides` new Vec2s; the closing edge back to the first vertex is
   implicit.
@@ -77,13 +77,13 @@ Star outline points centered on the origin: the origin first, then `sides +
 1` points stepping by 360 / sides degrees, alternating between `radius1`
 (even steps) and `radius2` (odd steps).
 ```ts
-createStarPolygon(radius1: number, radius2: number, sides: number, startAngle: number): Vec2[]
+createStarPolygon(radius1: number, radius2: number, sides: number, startAngle: Degrees): Vec2[]
 ```
 **Parameters:**
 - `radius1: number`
 - `radius2: number`
 - `sides: number`
-- `startAngle: number` — default: `0` — Angle of the first stepped point, in degrees, measured
+- `startAngle: Degrees` — default: `...` — Angle of the first stepped point, in degrees, measured
   from the +x axis toward +y (clockwise on a y-down screen). Default 0.
 **Returns:** `Vec2[]` — New Vec2s, starting with a fresh Vec2 at the origin.
 
@@ -93,13 +93,13 @@ Cog/gear outline points centered on the origin: the origin first, then `sides +
 `radius1` and `radius2` every two steps. The start is offset by -1/3 step so
 a tooth is centered on the +x axis when `startAngle` is 0.
 ```ts
-createCogPolygon(radius1: number, radius2: number, sides: number, startAngle: number): Vec2[]
+createCogPolygon(radius1: number, radius2: number, sides: number, startAngle: Degrees): Vec2[]
 ```
 **Parameters:**
 - `radius1: number`
 - `radius2: number`
 - `sides: number`
-- `startAngle: number` — default: `0` — Rotation of the whole cog, in degrees, measured from the
+- `startAngle: Degrees` — default: `...` — Rotation of the whole cog, in degrees, measured from the
   +x axis toward +y (clockwise on a y-down screen). Default 0.
 **Returns:** `Vec2[]` — New Vec2s, starting with a fresh Vec2 at the origin.
 

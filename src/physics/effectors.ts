@@ -1,5 +1,6 @@
 import { max, sqrt } from "lib0/math";
-import { cos, sin } from "../common";
+import { deg2rad, Radians, RadiansPerSecond } from "../angle";
+import { cos, sin, TAU } from "../common";
 import { collideToManifold, Manifold } from "../geometry/narrowphase";
 import {
     CompoundShape,
@@ -151,7 +152,8 @@ export abstract class BodyEffector<T> implements WorldPlugin<T> {
     protected applyAngularDrag(body: Body<T>, drag: number, dt: number) {
         if (drag <= 0 || body.invInertia === 0) return;
         const factor = 1 - Math.exp(-drag * dt);
-        body.omega += (this.body.omega - body.omega) * factor;
+        body.omega = (body.omega +
+            (this.body.omega - body.omega) * factor) as RadiansPerSecond;
     }
 }
 
@@ -515,12 +517,12 @@ const outlineOf = (shape: Shape): number => {
                 shape.type === ShapeType.CIRCLE ? shape.radius : shape.radiusY;
             const angle =
                 shape.type === ShapeType.ELLIPSE
-                    ? (shape.angle * Math.PI) / 180
-                    : 0;
+                    ? deg2rad(shape.angle)
+                    : (0 as Radians);
             const ca = cos(angle);
             const sa = sin(angle);
             for (let i = 0; i < 16; i++) {
-                const t = (i / 16) * Math.PI * 2;
+                const t = ((i / 16) * TAU) as Radians;
                 const ex = cos(t) * rx;
                 const ey = sin(t) * ry;
                 scratch(

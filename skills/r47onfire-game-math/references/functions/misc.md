@@ -18,11 +18,11 @@ clamp(val: number, a: number, b: number): number
 Assuming angle is in degrees. Clamps angle to [-180, 180], wrapping properly
 when it crosses the boundary.
 ```ts
-clampAngle(degrees: number): number
+clampAngle(degrees: Degrees): Degrees
 ```
 **Parameters:**
-- `degrees: number`
-**Returns:** `number`
+- `degrees: Degrees`
+**Returns:** `Degrees`
 
 ### `lerpNumber`
 Linear interpolation from a to b by fraction t (t outside [0, 1]
@@ -40,13 +40,13 @@ lerpNumber(a: number, b: number, t: number): number
 Interpolates from angle a to angle b (both degrees) by fraction t along the
 shortest arc; result is in degrees, wrapped to [-180, 180].
 ```ts
-lerpAngle(a: number, b: number, t: number): number
+lerpAngle(a: Degrees, b: Degrees, t: number): Degrees
 ```
 **Parameters:**
-- `a: number`
-- `b: number`
+- `a: Degrees`
+- `b: Degrees`
 - `t: number`
-**Returns:** `number`
+**Returns:** `Degrees`
 
 ### `map`
 Linearly remaps v from range [l1, h1] to [l2, h2], extrapolating outside the
@@ -110,21 +110,3 @@ wave<V>(lo: V, hi: V, t: number, periodicFunction: (t: number) => number, lerp: 
 - `periodicFunction: (t: number) => number` — default: `...`
 - `lerp: (a: V, b: V, t: number) => V` — default: `...`
 **Returns:** `V`
-
-### `deg2rad`
-Converts an angle from degrees to radians.
-```ts
-deg2rad(deg: number): number
-```
-**Parameters:**
-- `deg: number`
-**Returns:** `number`
-
-### `rad2deg`
-Converts an angle from radians to degrees.
-```ts
-rad2deg(rad: number): number
-```
-**Parameters:**
-- `rad: number`
-**Returns:** `number`

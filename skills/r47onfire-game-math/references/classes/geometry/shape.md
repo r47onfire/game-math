@@ -33,14 +33,14 @@ A filled, possibly rotated ellipse. The constructor stores `center` as given
 (no clone), so mutating that Vec2 moves the ellipse.
 *implements `TaggedWithShape`*
 ```ts
-constructor(center: Vec2, radiusX: number, radiusY: number, angle: number): Ellipse
+constructor(center: Vec2, radiusX: number, radiusY: number, angle: Degrees): Ellipse
 ```
 **Properties:**
 - `type: ELLIPSE`
 - `center: Vec2`
 - `radiusX: number`
 - `radiusY: number`
-- `angle: number`
+- `angle: Degrees`
 
 ### `Line`
 A line segment from `p1` to `p2`. The constructor stores both endpoints as

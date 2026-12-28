@@ -1,4 +1,5 @@
 import { max, min } from "lib0/math";
+import type { RadiansPerSecond } from "../../angle";
 import { cos, sin } from "../../common";
 import {
     solveLinearSmall,
@@ -459,9 +460,11 @@ export abstract class Joint<T> {
         const a = this.bodyA;
         const b = this.bodyB;
         Vec2_addScaled_m(a.vel, row.a, lambda * a.invMass, a.vel);
-        a.omega += lambda * row.aAngular * a.invInertia;
+        a.omega = (a.omega +
+            lambda * row.aAngular * a.invInertia) as RadiansPerSecond;
         Vec2_addScaled_m(b.vel, row.b, lambda * b.invMass, b.vel);
-        b.omega += lambda * row.bAngular * b.invInertia;
+        b.omega = (b.omega +
+            lambda * row.bAngular * b.invInertia) as RadiansPerSecond;
         for (let e = 0; e < this.extraBodies.length; e++) {
             const body = this.extraBodies[e]!;
             Vec2_addScaled_m(
@@ -470,7 +473,10 @@ export abstract class Joint<T> {
                 lambda * body.invMass,
                 body.vel,
             );
-            body.omega += lambda * row.extraAngular[e]! * body.invInertia;
+            body.omega = (body.omega +
+                lambda *
+                    row.extraAngular[e]! *
+                    body.invInertia) as RadiansPerSecond;
         }
     }
 

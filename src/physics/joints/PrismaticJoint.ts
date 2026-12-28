@@ -1,3 +1,4 @@
+import { Radians } from "../../angle";
 import { cos, sin } from "../../common";
 import { Vec2, Vec2_clone, Vec2_set } from "../../linearAlgebra";
 import {
@@ -59,7 +60,7 @@ export class PrismaticJoint<T> extends Joint<T> {
     #rby = 0;
     #axisX = 1;
     #axisY = 0;
-    #referenceAngle: number;
+    #referenceAngle: Radians;
     #pA = new Vec2();
     #pB = new Vec2();
 
@@ -74,7 +75,7 @@ export class PrismaticJoint<T> extends Joint<T> {
         const axis = options.axis ?? new Vec2(1, 0);
         const len = Math.sqrt(axis.x * axis.x + axis.y * axis.y) || 1;
         this.axis = new Vec2(axis.x / len, axis.y / len);
-        this.#referenceAngle = this.bodyB.theta - this.bodyA.theta;
+        this.#referenceAngle = (this.bodyB.theta - this.bodyA.theta) as Radians;
         this.lowerTranslation = options.lowerTranslation ?? 0;
         this.upperTranslation = options.upperTranslation ?? 0;
         this.enableLimit = options.enableLimit ?? false;

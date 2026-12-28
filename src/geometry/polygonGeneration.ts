@@ -1,6 +1,6 @@
 import { Vec2 } from "../linearAlgebra";
 import { cos, sin, TAU } from "../common";
-import { deg2rad } from "../misc";
+import { Degrees, deg2rad } from "../angle";
 
 /**
  * Vertices of a regular polygon centered on the origin, in order around it.
@@ -15,11 +15,11 @@ import { deg2rad } from "../misc";
 export const createRegularPolygon = (
     radius: number,
     sides: number,
-    startAngle: number = 0,
+    startAngle: Degrees = 0 as Degrees,
 ): Vec2[] => {
-    startAngle = deg2rad(startAngle);
-    let x = radius * cos(startAngle);
-    let y = radius * sin(startAngle);
+    const start = deg2rad(startAngle);
+    let x = radius * cos(start);
+    let y = radius * sin(start);
     const angle = TAU / sides;
     const c = cos(angle);
     const s = sin(angle);
@@ -44,11 +44,11 @@ export const createStarPolygon = (
     radius1: number,
     radius2: number,
     sides: number,
-    startAngle: number = 0,
+    startAngle: Degrees = 0 as Degrees,
 ): Vec2[] => {
-    startAngle = deg2rad(startAngle);
-    let x = cos(startAngle);
-    let y = sin(startAngle);
+    const start = deg2rad(startAngle);
+    let x = cos(start);
+    let y = sin(start);
     const angle = TAU / sides;
     const c = cos(angle);
     const s = sin(angle);
@@ -75,13 +75,13 @@ export const createCogPolygon = (
     radius1: number,
     radius2: number,
     sides: number,
-    startAngle: number = 0,
+    startAngle: Degrees = 0 as Degrees,
 ): Vec2[] => {
     const angle = TAU / sides;
     // Align startAngle so the cog is horizontal when startAngle is 0
-    startAngle = deg2rad(startAngle) - angle / 3;
-    let x = cos(startAngle);
-    let y = sin(startAngle);
+    const start = deg2rad(startAngle) - angle / 3;
+    let x = cos(start);
+    let y = sin(start);
     const c = cos(angle);
     const s = sin(angle);
     const poly: Vec2[] = [new Vec2(0)];

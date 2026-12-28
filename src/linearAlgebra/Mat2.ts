@@ -1,4 +1,5 @@
 import { abs, max, sqrt } from "lib0/math";
+import type { Radians } from "../angle";
 import { cos, sin } from "../common";
 import { V2_DOWN, V2_RIGHT, Vec2 } from "./Vec2";
 
@@ -95,7 +96,7 @@ export const Mat2_trace = (m: Mat2) => {
  * New Mat2 with entries [[cos, sin], [-sin, cos]] for the given angle in
  * radians.
  */
-export const Mat2_fromRotation = (radians: number) => {
+export const Mat2_fromRotation = (radians: Radians) => {
     const c = cos(radians);
     const s = sin(radians);
     return new Mat2(c, s, -s, c);

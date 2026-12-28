@@ -1,3 +1,4 @@
+import { Radians } from "../../angle";
 import { Vec2, Vec2_clone } from "../../linearAlgebra";
 import { ConstraintRow, Joint, JointOptions } from "./Joint";
 
@@ -15,7 +16,7 @@ export class WeldJoint<T> extends Joint<T> {
     anchorA: Vec2;
     /** Anchor point in bodyB local coordinates, pixels. */
     anchorB: Vec2;
-    #referenceAngle: number;
+    #referenceAngle: Radians;
     #pA = new Vec2();
     #pB = new Vec2();
 
@@ -27,7 +28,7 @@ export class WeldJoint<T> extends Joint<T> {
         this.anchorB = options.anchorB
             ? Vec2_clone(options.anchorB)
             : new Vec2();
-        this.#referenceAngle = this.bodyB.theta - this.bodyA.theta;
+        this.#referenceAngle = (this.bodyB.theta - this.bodyA.theta) as Radians;
         this.rows = [
             new ConstraintRow(1),
             new ConstraintRow(1),

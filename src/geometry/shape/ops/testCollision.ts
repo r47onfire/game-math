@@ -12,7 +12,7 @@ import {
     Vec2_sub,
     Vec2_sub_m,
 } from "../../../linearAlgebra";
-import { deg2rad } from "../../../misc";
+import { deg2rad } from "../../../angle";
 import { Circle, Circle_UNIT_DISC } from "../Circle";
 import { Ellipse, Ellipse_toMat2 } from "../Ellipse";
 import { Line } from "../Line";
@@ -159,7 +159,6 @@ export const Ellipse_collides_Circle: CollisionDispatchTableT<ShapeType.ELLIPSE>
                 V2_ZERO,
                 ellipse.radiusX + circle.radius,
                 ellipse.radiusY + circle.radius,
-                0,
             ),
             new Vec2(cx, cy),
         );

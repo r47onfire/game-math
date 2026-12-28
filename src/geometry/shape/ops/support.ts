@@ -8,7 +8,7 @@ import {
     Vec2_scale_sv_m,
     Vec2_unit_i,
 } from "../../../linearAlgebra";
-import { deg2rad } from "../../../misc";
+import { deg2rad, Degrees } from "../../../angle";
 import { Point } from "../Point";
 import { Rect_points } from "../Rect";
 import { Shape, ShapeClassForType, ShapeType } from "../Shape";
@@ -57,7 +57,7 @@ export const Ellipse_support: SupportDispatchTable[ShapeType.ELLIPSE] = (
     // unit direction componentwise, as Kaplay does, is not the support
     // point except on the axes.)
     const d = Vec2_clone(direction);
-    if (angle !== 0.0) Vec2_rotate_a_m(d, -deg2rad(angle), d);
+    if (angle !== 0.0) Vec2_rotate_a_m(d, deg2rad(-angle as Degrees), d);
     const denom = sqrt((radiusX * d.x) ** 2 + (radiusY * d.y) ** 2) || 1;
     d.x = (radiusX * radiusX * d.x) / denom;
     d.y = (radiusY * radiusY * d.y) / denom;

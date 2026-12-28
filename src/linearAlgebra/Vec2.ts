@@ -1,6 +1,6 @@
 import { abs, sqrt } from "lib0/math";
 import { freeze } from "lib0/object";
-import { deg2rad, rad2deg } from "../misc";
+import { Degrees, deg2rad, Radians, rad2deg } from "../angle";
 import { lerpNumber } from "../misc";
 import { Mat4, Mat4_mul_Vec2 } from "./Mat4";
 import { atan2, cos, sin } from "../common";
@@ -24,7 +24,7 @@ export const Vec2_set = (v: Vec2, x: number, y: number): Vec2 => {
 };
 
 /** Angle is in degrees */
-export const Vec2_fromAngle = (degrees: number) => {
+export const Vec2_fromAngle = (degrees: Degrees) => {
     const angle = deg2rad(degrees);
     return new Vec2(cos(angle), sin(angle));
 };
@@ -324,7 +324,7 @@ export const Vec2_rotate_v = (v: Vec2, other: Vec2) => {
 };
 
 /** Angle is in degrees */
-export const Vec2_rotate_a = (v: Vec2, degrees: number) => {
+export const Vec2_rotate_a = (v: Vec2, degrees: Degrees) => {
     const angle = deg2rad(degrees);
     const c = cos(angle);
     const s = sin(angle);
@@ -354,7 +354,7 @@ export const Vec2_rotate_v_m = (v: Vec2, dir: Vec2, out: Vec2): Vec2 => {
  * @param out - The rotated vector
  * @returns The rotated vector
  */
-export const Vec2_rotate_a_m = (v: Vec2, angle: number, out: Vec2): Vec2 => {
+export const Vec2_rotate_a_m = (v: Vec2, angle: Radians, out: Vec2): Vec2 => {
     const c = cos(angle);
     const s = sin(angle);
     const tmp = v.x;
@@ -372,8 +372,8 @@ export const Vec2_invRotate_v = (v: Vec2, other: Vec2) => {
 };
 
 /** New Vec2: v rotated by -degrees (angle in degrees). */
-export const Vec2_invRotate_a = (v: Vec2, degrees: number) => {
-    return Vec2_rotate_a(v, -degrees);
+export const Vec2_invRotate_a = (v: Vec2, degrees: Degrees) => {
+    return Vec2_rotate_a(v, -degrees as Degrees);
 };
 
 /**
@@ -402,7 +402,7 @@ export const Vec2_cross = (v: Vec2, other: Vec2): number => {
 };
 
 /** Get the angle of the vector in **degrees**. */
-export const Vec2_angle = (v: Vec2): number => {
+export const Vec2_angle = (v: Vec2): Degrees => {
     return rad2deg(Vec2_angle_r(v));
 };
 
@@ -412,18 +412,18 @@ export const Vec2_angle = (v: Vec2): number => {
  * @param v - The vector
  * @returns Angle represented by the vector in **radians**
  */
-export const Vec2_angle_r = (v: Vec2) => {
+export const Vec2_angle_r = (v: Vec2): Radians => {
     return atan2(v.y, v.x);
 };
 
 /**
- * Calculates the angle between the vectors in radians
+ * Calculates the angle between the vectors in degrees
  *
  * @param v - First vector
  * @param other - Second vector
- * @returns Angle between the vectors in radians
+ * @returns Angle between the vectors in degrees
  */
-export const Vec2_angleBetween = (v: Vec2, other: Vec2): number => {
+export const Vec2_angleBetween = (v: Vec2, other: Vec2): Degrees => {
     return rad2deg(atan2(Vec2_cross(v, other), Vec2_dot(v, other)));
 };
 

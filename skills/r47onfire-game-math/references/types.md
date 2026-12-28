@@ -22,6 +22,27 @@
 (sm: StateMachine, from: string, to: string) => void
 ```
 
+## angle
+
+### `Radians`
+An angle in radians, as a branded number. See the file header.
+```ts
+number & { __angleType: "rad" }
+```
+
+### `Degrees`
+An angle in degrees, as a branded number. See the file header.
+```ts
+number & { __angleType: "deg" }
+```
+
+### `RadiansPerSecond`
+An angular velocity in radians per second, as a branded number. Distinct from
+Radians so an angle cannot be passed where a rate is expected.
+```ts
+number & { __angleType: "rad/s" }
+```
+
 ## circuits
 
 ### `NodeName`
@@ -337,7 +358,7 @@ form between same-type neighbors at spawn.
 - `plasticity: number` (optional) — How quickly springs accept stretch (dough). 0 = jelly.
 - `yieldRatio: number` (optional) — Stretch ratio beyond which plasticity/breaking engages.
 - `breakStretch: number` (optional) — Stretch ratio at which springs snap (splintering/crumbling).
-- `grainAngle: number` (optional) — Grain direction (radians) for anisotropic breaking: springs aligned with
+- `grainAngle: Radians` (optional) — Grain direction (radians) for anisotropic breaking: springs aligned with
 the grain use breakStretch, springs across it use breakStretchAcross,
 interpolated by cos^2 of the angle between the spring (at formation) and
 the grain. Wood: strong along, weak across.

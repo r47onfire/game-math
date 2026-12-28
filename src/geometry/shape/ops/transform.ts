@@ -1,3 +1,4 @@
+import { deg2rad } from "../../../angle";
 import {
     Mat23,
     Mat23_getRotation,
@@ -72,7 +73,7 @@ export const Ellipse_transform: TransformDispatchTable[ShapeType.ELLIPSE] = (
                 scale.x,
                 scale.y,
             ),
-            angle,
+            deg2rad(angle),
         );
         // Return the ellipse made from the transformed unit circle
         const ellipse2 = Ellipse_fromMat2(Mat3_toMat2(M));

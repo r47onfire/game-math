@@ -24,7 +24,9 @@ transpose of m's linear part; see Mat23_from_Mat2). |
 | [Mat23_fromRotation](mat23-from-rotation.md) | New Mat23: rotation by the given angle in radians, with no translation. |
 | [Mat23_fromScale](mat23-from-scale.md) | New Mat23: scale by (s.x, s.y), with no translation. |
 | [Mat23_fromSkew](mat23-from-skew.md) | New Mat23: skew by angles s.x and s.y in radians (entries tan(s.x) and
-tan(s.y)), with no translation. Note Mat23_skewSelf takes degrees instead. |
+tan(s.y)), with no translation; the components are plain numbers because Vec2
+components cannot carry the Radians brand. Note Mat23_skewSelf takes degrees
+instead. |
 | [Mat23_clone](mat23-clone.md) | New Mat23 with the same components as m. |
 | [Mat23_copyFrom](mat23-copy-from.md) | Copies m's components into self, mutating self (and carrying over m's cached
 inverse, if any); returns self. |
@@ -67,8 +69,9 @@ entries. |
 | [Mat23_getRotation](mat23-get-rotation.md) | Result is in **degrees** |
 | [Mat23_getScale](mat23-get-scale.md) | New Vec2: the scale extracted from m's linear part (the y scale carries the
 sign of the determinant); (0, 0) if m is singular. |
-| [Mat23_getSkew](mat23-get-skew.md) | New Vec2: the skew extracted from m's linear part, in degrees, reported on
-one axis with the other 0; (0, 0) for a zero linear part. |
+| [Mat23_getSkew](mat23-get-skew.md) | New Vec2: the skew extracted from m's linear part, in degrees (plain Vec2
+components, which cannot carry the Degrees brand), reported on one axis with
+the other 0; (0, 0) for a zero linear part. |
 | [Mat3_fromMat2](mat3-from-mat2.md) | New Mat3 embedding m in the top-left 2x2 block, with m33 = 1 and the rest 0. |
 | [Mat3_toMat2](mat3-to-mat2.md) | New Mat2 from the top-left 2x2 block of m. |
 | [Mat3_mul_Mat3](mat3-mul-mat3.md) | New Mat3: the matrix product m * other. |
@@ -102,8 +105,10 @@ are ignored. |
 | [Mat4_getScale](mat4-get-scale.md) | New Vec2: the 2D scale extracted from m's upper-left 2x2 block (the y scale
 carries the sign of its determinant); (0, 0) if that block is zero. |
 | [Mat4_getRotation](mat4-get-rotation.md) | Result is in **degrees** |
-| [Mat4_getSkew](mat4-get-skew.md) | New Vec2: the skew extracted from m's upper-left 2x2 block, reported on one
-axis with the other 0; (0, 0) if that block is zero. |
+| [Mat4_getSkew](mat4-get-skew.md) | New Vec2: the skew extracted from m's upper-left 2x2 block, in radians (plain
+Vec2 components, which cannot carry the Radians brand; note Mat23_getSkew
+reports degrees), reported on one axis with the other 0; (0, 0) if that block
+is zero. |
 | [Mat4_invert](mat4-invert.md) | New Mat4: the inverse of m (a singular m gives Infinity/NaN entries). |
 | [Mat4_clone](mat4-clone.md) | New Mat4 with a copy of m's entries. |
 | [Quat_fromAxisAngle](quat-from-axis-angle.md) | New Quat: rotation by angle degrees about axis (axis is normalized
@@ -176,7 +181,7 @@ other is a unit vector). |
 | [Vec2_cross](vec2-cross.md) | Get the cross product between 2 vectors. |
 | [Vec2_angle](vec2-angle.md) | Get the angle of the vector in **degrees**. |
 | [Vec2_angle_r](vec2-angle-r.md) | Calculates the angle represented by the vector in radians |
-| [Vec2_angleBetween](vec2-angle-between.md) | Calculates the angle between the vectors in radians |
+| [Vec2_angleBetween](vec2-angle-between.md) | Calculates the angle between the vectors in degrees |
 | [Vec2_lerp](vec2-lerp.md) | Linear interpolate to a destination vector (for positions). |
 | [Vec2_lerp_m](vec2-lerp-m.md) | Linear interpolate src and dst by t |
 | [Vec2_spherical_lerp](vec2-spherical-lerp.md) | Spherical linear interpolate to a destination vector (for rotations). |

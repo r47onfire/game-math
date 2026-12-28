@@ -20,7 +20,7 @@ import {
     Vec2_sub,
     Vec2_unit_i,
 } from "../../../linearAlgebra";
-import { deg2rad } from "../../../misc";
+import { Degrees, deg2rad } from "../../../angle";
 import { Circle } from "../Circle";
 import { Ellipse_toMat2 } from "../Ellipse";
 import { Line } from "../Line";
@@ -141,7 +141,7 @@ export const Ellipse_raycast: RaycastDispatchTable[ShapeType.ELLIPSE] = (
         T_direction,
     );
     if (!result) return null;
-    const R = Mat2_fromRotation(deg2rad(-ellipse.angle));
+    const R = Mat2_fromRotation(deg2rad(-ellipse.angle as Degrees));
     const S = Mat2_fromScale(ellipse.radiusX, ellipse.radiusY);
     // Scale the point so we have a point on the un-rotated ellipse
     const p = Mat2_transformPoint(S, result.point);

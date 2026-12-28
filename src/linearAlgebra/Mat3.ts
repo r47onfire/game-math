@@ -1,3 +1,4 @@
+import type { Radians } from "../angle";
 import { cos, sin } from "../common";
 import { Mat2 } from "./Mat2";
 
@@ -64,7 +65,7 @@ export const Mat3_det = (m: Mat3): number => {
  * Rotates the first two rows of m in place (premultiplying the top-left 2x2
  * block by [[cos, sin], [-sin, cos]]); angle in radians. Returns m.
  */
-export const Mat3_rotate_i = (m: Mat3, radians: number) => {
+export const Mat3_rotate_i = (m: Mat3, radians: Radians) => {
     const c = cos(radians);
     const s = sin(radians);
     const oldA = m.m11;

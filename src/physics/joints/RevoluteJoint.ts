@@ -1,3 +1,4 @@
+import { Radians, RadiansPerSecond } from "../../angle";
 import { cos, sin } from "../../common";
 import { Vec2, Vec2_clone, Vec2_set } from "../../linearAlgebra";
 import { Body } from "../Body";
@@ -24,17 +25,17 @@ export interface RevoluteJointOptions<T> extends JointOptions<T> {
      */
     anchorB?: Vec2;
     /** Angle limits in radians, relative to the initial angle difference. */
-    lowerAngle?: number;
+    lowerAngle?: Radians;
     /**
      * Upper angle limit, radians relative to the initial angle difference.
      *
      * @default 0
      */
-    upperAngle?: number;
+    upperAngle?: Radians;
     /** Enforce the angle limits. @default false */
     enableLimit?: boolean;
-    /** Motor target angular velocity, rad/s. */
-    motorSpeed?: number;
+    /** Motor target angular velocity. */
+    motorSpeed?: RadiansPerSecond;
     /** Maximum motor torque impulse per step. */
     maxMotorTorque?: number;
     /** Create a motor from motorSpeed/maxMotorTorque. @default false */
@@ -55,18 +56,18 @@ export class RevoluteJoint<T> extends Joint<T> {
      *
      * @default 0
      */
-    lowerAngle: number;
+    lowerAngle: Radians;
     /**
      * Upper angle limit, radians relative to the initial angle difference.
      *
      * @default 0
      */
-    upperAngle: number;
+    upperAngle: Radians;
     /** Enforce the angle limits. @default false */
     enableLimit: boolean;
     /** The motor from options, if enableMotor was set. */
     motor?: Motor;
-    #referenceAngle: number;
+    #referenceAngle: Radians;
     #pA = new Vec2();
     #pB = new Vec2();
 
@@ -83,9 +84,9 @@ export class RevoluteJoint<T> extends Joint<T> {
                 ? Vec2_clone(options.anchorB)
                 : new Vec2();
         }
-        this.#referenceAngle = this.bodyB.theta - this.bodyA.theta;
-        this.lowerAngle = options.lowerAngle ?? 0;
-        this.upperAngle = options.upperAngle ?? 0;
+        this.#referenceAngle = (this.bodyB.theta - this.bodyA.theta) as Radians;
+        this.lowerAngle = options.lowerAngle ?? (0 as Radians);
+        this.upperAngle = options.upperAngle ?? (0 as Radians);
         this.enableLimit = options.enableLimit ?? false;
         this.rows = [
             new ConstraintRow(),
@@ -118,8 +119,10 @@ export class RevoluteJoint<T> extends Joint<T> {
     }
 
     /** Current hinge angle, radians, relative to the initial angle difference. */
-    get jointAngle() {
-        return this.bodyB.theta - this.bodyA.theta - this.#referenceAngle;
+    get jointAngle(): Radians {
+        return (this.bodyB.theta -
+            this.bodyA.theta -
+            this.#referenceAngle) as Radians;
     }
 
     protected j(_dt: number) {

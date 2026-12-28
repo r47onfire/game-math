@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { RadiansPerSecond } from "../../src/angle";
 import {
     BJT,
     Dual,
@@ -448,7 +449,7 @@ test("DC motor is bidirectional: spinning joint generates voltage", () => {
         }),
     );
     // Kick wheel to start.
-    wheel.omega = 20;
+    wheel.omega = 20 as RadiansPerSecond;
     const c = new AnalogCircuit();
     const motor = c.add(new DCMotor("gen", GROUND, joint, 5, 1e7, 0.5));
     c.add(new Resistor("gen", GROUND, 1000));

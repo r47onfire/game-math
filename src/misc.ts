@@ -1,5 +1,6 @@
 import { max, min } from "lib0/math";
-import { cos, PI } from "./common";
+import { Degrees } from "./angle";
+import { cos } from "./common";
 /**
  * Clamps val into the range between a and b; the bounds may be given in either
  * order.
@@ -12,14 +13,14 @@ export const clamp = (val: number, a: number, b: number): number => {
  * Assuming angle is in degrees. Clamps angle to [-180, 180], wrapping properly
  * when it crosses the boundary.
  */
-export const clampAngle = (degrees: number) => {
-    degrees = degrees % 360;
-    if (degrees < -180) {
-        degrees += 360;
-    } else if (degrees > 180) {
-        degrees -= 360;
+export const clampAngle = (degrees: Degrees): Degrees => {
+    let wrapped = degrees % 360;
+    if (wrapped < -180) {
+        wrapped += 360;
+    } else if (wrapped > 180) {
+        wrapped -= 360;
     }
-    return degrees;
+    return wrapped as Degrees;
 };
 
 /**
@@ -34,8 +35,8 @@ export const lerpNumber = (a: number, b: number, t: number) => {
  * Interpolates from angle a to angle b (both degrees) by fraction t along the
  * shortest arc; result is in degrees, wrapped to [-180, 180].
  */
-export const lerpAngle = (a: number, b: number, t: number) => {
-    return clampAngle(a + clampAngle(b - a) * t);
+export const lerpAngle = (a: Degrees, b: Degrees, t: number): Degrees => {
+    return clampAngle((a + clampAngle((b - a) as Degrees) * t) as Degrees);
 };
 
 /**
@@ -87,14 +88,4 @@ export const wave = <V = number>(
     lerp: (a: V, b: V, t: number) => V = lerpNumber as any,
 ): V => {
     return lerp(lo, hi, (periodicFunction(t) + 1) / 2);
-};
-
-/** Converts an angle from degrees to radians. */
-export const deg2rad = (deg: number): number => {
-    return (deg * PI) / 180;
-};
-
-/** Converts an angle from radians to degrees. */
-export const rad2deg = (rad: number): number => {
-    return (rad * 180) / PI;
 };

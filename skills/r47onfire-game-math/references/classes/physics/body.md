@@ -24,9 +24,9 @@ but act as infinite mass.
 - `inertia: number` — Moment of inertia; defaults to a bounding-box approximation from mass and
 shape size.
 - `pos: Vec2` — Current world-space position
-- `theta: number` — Current world-space angle
+- `theta: Radians` — Current world-space angle.
 - `vel: Vec2` — Linear velocity
-- `omega: number` — Angular velocity
+- `omega: RadiansPerSecond` — Angular velocity.
 - `force: Vec2` — Accumulated force (mass*px/s^2), integrated next step and cleared after
 it.
 - `torque: number` — Accumulated torque, integrated next step and cleared after it.
@@ -54,7 +54,7 @@ downward meniscus). Absent until set.
 - `applyForce(force: Vec2): void` — Accumulate a force (mass*px/s^2) for the next step and wake the body.
 - `applyImpulse(impulse: Vec2, point?: Vec2): void` — If point is not given, the force is applied at the center of mass, i.e.
 no torque.
-- `setTransform(position: Vec2, angle: number): void` — Teleport
+- `setTransform(position: Vec2, angle: Radians): void` — Teleport
 - `stop(): void` — Zero velocity, angular velocity, force, and torque. Switching isStatic
 deliberately does not clear velocity; call this for that.
 - `bumpVersion(): void` — Advance the broadphase version.

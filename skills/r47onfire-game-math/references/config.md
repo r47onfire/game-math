@@ -204,9 +204,9 @@ World position of the body origin (its center of mass).
 
 #### angle
 
-Radians.
+Initial angle.
 
-**Type:** `number`
+**Type:** `Radians`
 
 #### velocity
 
@@ -216,9 +216,9 @@ Initial value.
 
 #### angularVelocity
 
-Initial value. Radians per second.
+Initial angular velocity.
 
-**Type:** `number`
+**Type:** `RadiansPerSecond`
 
 #### mass
 
@@ -393,7 +393,7 @@ Linear sleep threshold, px/s.
 
 Angular sleep threshold, rad/s.
 
-**Type:** `number`
+**Type:** `RadiansPerSecond`
 
 ## JointOptions
 
@@ -595,13 +595,13 @@ given, else
 
 Angle limits in radians, relative to the initial angle difference.
 
-**Type:** `number`
+**Type:** `Radians`
 
 #### upperAngle
 
 Upper angle limit, radians relative to the initial angle difference.
 
-**Type:** `number`
+**Type:** `Radians`
 
 #### enableLimit
 
@@ -611,9 +611,9 @@ Enforce the angle limits.
 
 #### motorSpeed
 
-Motor target angular velocity, rad/s.
+Motor target angular velocity.
 
-**Type:** `number`
+**Type:** `RadiansPerSecond`
 
 #### maxMotorTorque
 

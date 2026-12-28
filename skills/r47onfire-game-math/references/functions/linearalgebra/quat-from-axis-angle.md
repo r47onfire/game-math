@@ -6,9 +6,9 @@
 New Quat: rotation by angle degrees about axis (axis is normalized
 internally).
 ```ts
-Quat_fromAxisAngle(axis: Vec3, angle: number): Quat
+Quat_fromAxisAngle(axis: Vec3, angle: Degrees): Quat
 ```
 **Parameters:**
 - `axis: Vec3`
-- `angle: number`
+- `angle: Degrees`
 **Returns:** `Quat`

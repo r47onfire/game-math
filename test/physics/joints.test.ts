@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Radians, RadiansPerSecond } from "../../src/angle";
 import { BVHTree } from "../../src/geometry/broadphase";
 import { Circle, Rect } from "../../src/geometry/shape";
 import { Vec2 } from "../../src/linearAlgebra";
@@ -144,10 +145,10 @@ test("revolute limit and motor", () => {
             bodyB: arm,
             anchor: new Vec2(0, 0),
             enableLimit: true,
-            lowerAngle: -0.5,
-            upperAngle: 0.5,
+            lowerAngle: -0.5 as Radians,
+            upperAngle: 0.5 as Radians,
             enableMotor: true,
-            motorSpeed: 2,
+            motorSpeed: 2 as RadiansPerSecond,
             maxMotorTorque: 1e9,
         }),
     );
@@ -248,7 +249,7 @@ test("gear couples two hinged wheels at ratio", () => {
     world.addJoint(
         new CoupledJoint({ joints: [hingeA, hingeB], coefficients: [[1, 2]] }),
     );
-    wheelA.omega = 2;
+    wheelA.omega = 2 as RadiansPerSecond;
     step(world, 1);
     expect(wheelB.omega).toBeCloseTo(-wheelA.omega / 2, 1);
     expect(hingeA.jointAngle + 2 * hingeB.jointAngle).toBeCloseTo(0, 1);
@@ -292,9 +293,9 @@ test("planetary: gear coupling is relative to the carrier", () => {
     // carrier, so meshing forces wheel B to -1 relative to the carrier:
     // B keeps fixed world orientation while being carried around.
     // World-angle coupling would get this wrong.
-    carrier.omega = 1;
-    wheelA.omega = 2;
-    wheelB.omega = 0;
+    carrier.omega = 1 as RadiansPerSecond;
+    wheelA.omega = 2 as RadiansPerSecond;
+    wheelB.omega = 0 as RadiansPerSecond;
     // Orbital velocity of the hinge points on the rotating carrier.
     wheelA.vel.y = -100;
     wheelB.vel.y = 100;
@@ -324,7 +325,7 @@ test("rack and pinion", () => {
     world.addJoint(
         new CoupledJoint({ joints: [hinge, slider], coefficients: [[25, 1]] }),
     );
-    pinion.omega = 1;
+    pinion.omega = 1 as RadiansPerSecond;
     step(world, 1);
     expect(rack.vel.x).toBeCloseTo(-25 * pinion.omega, 0);
 });
@@ -438,21 +439,21 @@ test("removing a coupled joint's body or referenced joint removes the coupling",
         const { world, wheelA, wheelB, coupled } = setup();
         world.removeBody(wheelB);
         expect(world.joints).not.toContain(coupled);
-        wheelA.omega = 2;
+        wheelA.omega = 2 as RadiansPerSecond;
         step(world, 1);
         expect(wheelA.omega).toBeCloseTo(2, 5);
-        expect(wheelB.theta).toBe(0);
-        expect(wheelB.omega).toBe(0);
+        expect(wheelB.theta).toBe(0 as Radians);
+        expect(wheelB.omega).toBe(0 as RadiansPerSecond);
     }
     // Removing a referenced hinge removes the coupling with it.
     {
         const { world, wheelA, wheelB, hingeB, coupled } = setup();
         world.removeJoint(hingeB);
         expect(world.joints).not.toContain(coupled);
-        wheelA.omega = 2;
+        wheelA.omega = 2 as RadiansPerSecond;
         step(world, 1);
         expect(wheelA.omega).toBeCloseTo(2, 5);
-        expect(wheelB.omega).toBe(0);
+        expect(wheelB.omega).toBe(0 as RadiansPerSecond);
     }
 });
 
