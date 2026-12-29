@@ -20,6 +20,7 @@
         "sdist",
         "Stanko",
         "szudzik",
+        "tsort",
         "unszudzik",
         "Verlet"
     ]

@@ -161,3 +161,15 @@ export type UniqueTuple<
  * field names. Mostly useful as a generic constraint.
  */
 export type StringMatrix = readonly (readonly string[])[];
+
+/** Strip a prefix from a string type. */
+export type StripPrefix<
+    P extends string,
+    T extends string,
+> = T extends `${P}${infer U}` ? U : never;
+
+/** Strip a suffix from a string type. */
+export type StripSuffix<
+    T extends string,
+    S extends string,
+> = T extends `${infer U}${S}` ? U : never;

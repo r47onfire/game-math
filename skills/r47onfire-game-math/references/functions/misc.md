@@ -110,3 +110,27 @@ wave<V>(lo: V, hi: V, t: number, periodicFunction: (t: number) => number, lerp: 
 - `periodicFunction: (t: number) => number` — default: `...`
 - `lerp: (a: V, b: V, t: number) => V` — default: `...`
 **Returns:** `V`
+
+### `deepEqual`
+True if the objects are deeply equal. Ignores prototypes (only checks own
+properties).
+```ts
+deepEqual<T>(a: T, b: T): boolean
+```
+**Parameters:**
+- `a: T`
+- `b: T`
+**Returns:** `boolean`
+
+### `tsort`
+Topological sort of a graph of items and their dependencies. Returns a list
+of the objects sorted so that all of the dependencies of an object come
+before it, or throws an error if there are circular dependencies.
+```ts
+tsort<T, U>(objects: T[], getID: (obj: T) => U, getDepended: (obj: T) => U[]): T[]
+```
+**Parameters:**
+- `objects: T[]`
+- `getID: (obj: T) => U`
+- `getDepended: (obj: T) => U[]`
+**Returns:** `T[]`

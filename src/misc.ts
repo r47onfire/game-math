@@ -1,3 +1,5 @@
+import { isArray } from "lib0/array";
+import { stringify } from "lib0/json";
 import { max, min } from "lib0/math";
 import { Degrees } from "./angle";
 import { cos } from "./common";
@@ -88,4 +90,68 @@ export const wave = <V = number>(
     lerp: (a: V, b: V, t: number) => V = lerpNumber as any,
 ): V => {
     return lerp(lo, hi, (periodicFunction(t) + 1) / 2);
+};
+
+/**
+ * True if the objects are deeply equal. Ignores prototypes (only checks own
+ * properties).
+ */
+export const deepEqual = <T>(a: T, b: T): boolean => {
+    if (a === b) return true;
+    if (
+        typeof a !== "object" ||
+        typeof b !== "object" ||
+        a === null ||
+        b === null
+    )
+        return false;
+    if (isArray(a) && isArray(b))
+        return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+    if (isArray(a) !== isArray(b)) return false;
+
+    const keysA = Reflect.ownKeys(a);
+    const keysB = Reflect.ownKeys(b);
+    if (keysA.length !== keysB.length) return false;
+
+    for (const key of keysA) {
+        if (!keysB.includes(key)) return false;
+        if (!deepEqual((<any>a)[key], (<any>b)[key])) return false;
+    }
+    return true;
+};
+
+/**
+ * Topological sort of a graph of items and their dependencies. Returns a list
+ * of the objects sorted so that all of the dependencies of an object come
+ * before it, or throws an error if there are circular dependencies.
+ */
+export const tsort = <T, U>(
+    objects: T[],
+    getID: (obj: T) => U,
+    getDepended: (obj: T) => U[],
+): T[] => {
+    const nameMap = new Map(objects.map((c) => [getID(c), c]));
+    const sorted: T[] = [];
+    const visited = new Set<T>();
+    const visiting = new Set<T>();
+    const visit = (obj: T) => {
+        if (visited.has(obj)) return;
+        if (visiting.has(obj)) {
+            throw new Error(
+                `Circular dependency detected with ${stringify(getID(obj))}`,
+            );
+        }
+        visiting.add(obj);
+        for (const requiredId of getDepended(obj)) {
+            const required = nameMap.get(requiredId);
+            if (required) {
+                visit(required);
+            }
+        }
+        visiting.delete(obj);
+        visited.add(obj);
+        sorted.push(obj);
+    };
+    objects.forEach((c) => visit(c));
+    return sorted;
 };
