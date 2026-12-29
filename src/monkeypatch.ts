@@ -4,7 +4,7 @@
  * descriptor (its getter/setter if it had one). Returns a function that
  * restores the original descriptor, or deletes the property if there was none.
  */
-export const monkeypatch = <T, K extends keyof T>(
+export const monkeypatch = <T extends object, K extends keyof T>(
     obj: T,
     key: K,
     cb: (
@@ -12,40 +12,39 @@ export const monkeypatch = <T, K extends keyof T>(
         setOriginal: (value: T[K]) => void,
     ) => { get(): T[K]; set(value: T[K]): void },
 ): (() => void) => {
-    const originalDescriptor = Object.getOwnPropertyDescriptor(
+    const ownDescriptor = Object.getOwnPropertyDescriptor(
         obj,
         key as PropertyKey,
     );
-
-    // Create a getter that accesses the original value
-    const getOriginal = () => {
-        if (originalDescriptor?.get) {
-            return originalDescriptor.get.call(obj);
-        }
-        if (originalDescriptor?.value !== undefined) {
-            return originalDescriptor.value;
-        }
-        return (obj as any)[key];
+    // The effective descriptor may live on the prototype (class accessors
+    // like GameObj.pos); patching must read/write through that, not
+    // re-enter the accessor being installed.
+    let descriptor = ownDescriptor;
+    let proto: object | null = Reflect.getPrototypeOf(obj);
+    while (!descriptor && proto) {
+        descriptor = Reflect.getOwnPropertyDescriptor(proto, key);
+        proto = Reflect.getPrototypeOf(proto);
+    }
+    let value: T[K] =
+        descriptor && "value" in descriptor ? descriptor.value : obj[key];
+    const getOriginal = (): T[K] =>
+        descriptor?.get ? descriptor.get.call(obj) : value;
+    const setOriginal = (v: T[K]) => {
+        if (descriptor?.set) descriptor.set.call(obj, v);
+        else value = v;
     };
-
-    // Create a setter that sets the original value
-    const setOriginal = (value: T[K]) => {
-        if (originalDescriptor?.set) {
-            originalDescriptor.set.call(obj, value);
-        } else {
-            (obj as any)[key] = value;
-        }
-    };
-
-    // Get the new getter/setter from the callback
     const getset = cb(getOriginal, setOriginal);
-
-    // Define the new property
-    Object.defineProperty(obj, key as PropertyKey, getset);
-
+    Reflect.defineProperty(obj, key, {
+        ...getset,
+        configurable: true,
+        enumerable: descriptor?.enumerable ?? true,
+    });
     return () => {
-        if (originalDescriptor) {
-            Object.defineProperty(obj, key as PropertyKey, originalDescriptor);
+        if (ownDescriptor) {
+            Reflect.defineProperty(obj, key, {
+                ...ownDescriptor,
+                ...("value" in ownDescriptor ? { value } : {}),
+            });
         } else {
             delete (obj as any)[key];
         }
@@ -57,18 +56,15 @@ export const monkeypatch = <T, K extends keyof T>(
  * value is stored (so a throwing cb prevents the assignment). Returns a
  * function that removes the watch and restores the original property.
  */
-export const watch = <T, K extends keyof T>(
+export const watch = <T extends object, K extends keyof T>(
     obj: T,
     key: K,
     cb: (newValue: T[K], oldValue: T[K]) => void,
-) => {
-    return monkeypatch(obj, key, (getOriginal, setOriginal) => {
-        return {
-            get: getOriginal,
-            set(value) {
-                cb(value, getOriginal());
-                setOriginal(value);
-            },
-        };
-    });
-};
+) =>
+    monkeypatch(obj, key, (get, set) => ({
+        get,
+        set(value) {
+            cb(value, get());
+            set(value);
+        },
+    }));

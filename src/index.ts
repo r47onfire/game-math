@@ -19,3 +19,4 @@ export * from "./monkeypatch";
 // export * from "./noise";
 export * from "./physics";
 export * from "./random";
+export * from "./types";
