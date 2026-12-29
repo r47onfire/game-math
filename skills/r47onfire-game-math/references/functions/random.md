@@ -20,7 +20,7 @@ alea(seeds: string[]): RandomSource
 
 ### `LCG`
 Create a linear congruential pseudorandom source (the ANSI C constants
-1103515245, 12345 and 2^31).
+1103515245, 12345 and 0x80000000).
 ```ts
 LCG(seed: number): RandomSource
 ```

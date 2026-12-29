@@ -14,7 +14,7 @@ Math, physics, circuits and data structures for games and simulations.
 
 ## Quick Reference
 
-661 exports (350 functions, 103 classes, 41 types, 2 enums, 165 constants) — see references/ for full API.
+676 exports (350 functions, 103 classes, 56 types, 2 enums, 165 constants) — see references/ for full API.
 
 ## References
 

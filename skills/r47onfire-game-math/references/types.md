@@ -25,13 +25,13 @@
 ## angle
 
 ### `Radians`
-An angle in radians, as a branded number. See the file header.
+An angle in radians, as a branded number.
 ```ts
 number & { __angleType: "rad" }
 ```
 
 ### `Degrees`
-An angle in degrees, as a branded number. See the file header.
+An angle in degrees, as a branded number.
 ```ts
 number & { __angleType: "deg" }
 ```
@@ -389,3 +389,58 @@ Should return a number in the range [0, 1)
 ```ts
 () => number
 ```
+
+## types
+
+### `Tuple`
+A tuple of exactly `N` elements of type `T` (or a plain `T[]` when `N` is a
+general `number`).
+```ts
+N extends N ? number extends N ? T[] : _TupleOf<T, N, []> : never
+```
+
+### `_TupleOf`
+Recursive builder for Tuple: prepends `T` until `R` has `N` elements.
+Generally, you should use Tuple directly and not this.
+```ts
+R["length"] extends N ? R : _TupleOf<T, N, [T, ...R]>
+```
+
+### `DropFirst`
+A tuple/array type with its first element removed.
+```ts
+T extends [any, ...(infer Rest)] ? Rest : []
+```
+
+### `AnyTuple`
+Takes a tuple and replaces all the items of the tuple with E's.
+```ts
+{ [I in keyof T]: E }
+```
+
+### `Writable`
+`T` with all `readonly` modifiers removed.
+```ts
+{ -readonly [P in keyof T]: T[P] }
+```
+
+### `WrapUnionMembers`
+Distributes over a union and wraps each member in a single-element tuple.
+```ts
+T extends unknown ? [T] : never
+```
+
+### `CombinationTupleMembers`
+Expands a tuple whose elements may be unions into the union of all tuples
+formed by picking one member from each element (the Cartesian product).
+```ts
+T extends [] ? T : T extends [infer F, ...(infer R)] ? [...WrapUnionMembers<F>, ...CombinationTupleMembers<R>] : never
+```
+
+### `NoDuplicateElements`
+Removes every tuple that contains a repeated element. Works on a single tuple
+or on a union of tuples, since the conditional type distributes.
+
+An element counts as a duplicate when it is assignable to any element that
+
+<!-- truncated -->

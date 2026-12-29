@@ -24,6 +24,73 @@ export type _TupleOf<
     R extends unknown[],
 > = R["length"] extends N ? R : _TupleOf<T, N, [T, ...R]>;
 
+/** A tuple/array type with its first element removed. */
+export type DropFirst<T extends any[]> = T extends [any, ...infer Rest]
+    ? Rest
+    : [];
+
+/** Takes a tuple and replaces all the items of the tuple with E's. */
+export type AnyTuple<T extends readonly unknown[], E> = {
+    [I in keyof T]: E;
+};
+
+/** `T` with all `readonly` modifiers removed. */
+export type Writable<T> = { -readonly [P in keyof T]: T[P] };
+
+/**
+ * Distributes over a union and wraps each member in a single-element tuple.
+ *
+ * @example
+ *     type A = WrapUnionMembers<"a" | "b">;
+ *     // ["a"] | ["b"]
+ */
+export type WrapUnionMembers<T> = T extends unknown ? [T] : never;
+
+/**
+ * Expands a tuple whose elements may be unions into the union of all tuples
+ * formed by picking one member from each element (the Cartesian product).
+ *
+ * @example
+ *     type C = CombinationTupleMembers<[1 | 2, "a" | "b"]>;
+ *     // [1, "a"] | [1, "b"] | [2, "a"] | [2, "b"]
+ */
+export type CombinationTupleMembers<T> = T extends []
+    ? T
+    : T extends [infer F, ...infer R]
+      ? [...WrapUnionMembers<F>, ...CombinationTupleMembers<R>]
+      : never;
+
+/**
+ * Removes every tuple that contains a repeated element. Works on a single tuple
+ * or on a union of tuples, since the conditional type distributes.
+ *
+ * An element counts as a duplicate when it is assignable to any element that
+ * follows it, so this check is based on assignability rather than strict
+ * equality. For literal types, the two behave the same.
+ *
+ * @example
+ *     type N = NoDuplicateElements<["a", "b"] | ["a", "a"]>;
+ *     // ["a", "b"]
+ */
+export type NoDuplicateElements<T> = T extends []
+    ? []
+    : T extends [infer F, ...infer R]
+      ? F extends R[number]
+          ? never
+          : [F, ...NoDuplicateElements<R>]
+      : never;
+
+/**
+ * Produces every ordered arrangement of `L` distinct members of `U`.
+ *
+ * @example
+ *     type P = UnionPermutations<"a" | "b" | "c", 2>;
+ *     // ["a", "b"] | ["a", "c"] | ["b", "a"] | ["b", "c"] | ["c", "a"] | ["c", "b"]
+ */
+export type UnionPermutations<U, L extends number> = NoDuplicateElements<
+    CombinationTupleMembers<Tuple<U, L>>
+>;
+
 /**
  * `T` with every property whose type is exactly `undefined` removed.
  * Distributes over unions, so each member is cleaned separately. A property
@@ -77,7 +144,7 @@ export type MergeObject<T> = Expand<UnionToIntersection<Defined<T>>>;
  * the string union `T`: `UniqueTuple<"a" | "b", 2>` is `["a", "b"] | ["b",
  * "a"]`. `never` when `N` exceeds the number of members of `T`. The union grows
  * factorially, so keep `T` and `N` small. TS7's default settings give the "too
- * complex" error ar around 
+ * complex" error ar around
  */
 export type UniqueTuple<
     T extends string,
