@@ -80,18 +80,20 @@ export const Mat23_fromSkew = (s: Vec2): Mat23 => {
 export const Mat23_clone = (m: Mat23) => {
     return new Mat23(m.a, m.b, m.c, m.d, m.e, m.f);
 };
-/**
- * Copies m's components into self, mutating self (and carrying over m's cached
- * inverse, if any); returns self.
- */
+/** Copies m's components into self, mutating self; returns self. */
 export const Mat23_copyFrom = (self: Mat23, m: Mat23) => {
+    if (self === m) return self;
+    const partner = Mat23__inverse_map.get(self);
+    if (partner && Mat23__inverse_map.get(partner) === self) {
+        Mat23__inverse_map.delete(partner);
+    }
+    Mat23__inverse_map.delete(self);
     self.a = m.a;
     self.b = m.b;
     self.c = m.c;
     self.d = m.d;
     self.e = m.e;
     self.f = m.f;
-    Mat23__inverse_map.set(self, Mat23__inverse_map.get(m)!);
     return self;
 };
 // | 1 0 0 |
@@ -362,8 +364,8 @@ export const Mat23_det = (m: Mat23) => {
 const Mat23__inverse_map = new WeakMap<Mat23, Mat23>();
 /**
  * The inverse of m, cached per matrix: repeat calls return the same object
- * until a mutating Mat23_*Self/setIdentity/mul_i call discards the cache
- * (writing m's fields directly do not). A singular m gives Infinity/NaN
+ * until a mutating Mat23_*Self/setIdentity/mul_i/copyFrom call discards the
+ * cache (writing m's fields directly do not). A singular m gives Infinity/NaN
  * entries.
  */
 export const Mat23_inverse = (m: Mat23) =>

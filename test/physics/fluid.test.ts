@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Radians } from "../../src/angle";
 import { BVHTree } from "../../src/geometry/broadphase";
 import { Rect } from "../../src/geometry/shape";
-import { Vec2 } from "../../src/linearAlgebra";
+import { Mat2, Vec2 } from "../../src/linearAlgebra";
 import {
     Body,
     Fluid,
@@ -498,4 +498,157 @@ test("wetting: positive pulls to wall, negative repels, absent is 1", () => {
     expect(positive).toBeGreaterThan(93); // pulled to (near) touching
     expect(zero).toBeCloseTo(90, 6); // no adhesion at all
     expect(negative).toBeLessThan(88); // repelled away from the wall
+});
+
+test("ttl despawns at 0, age tracks time alive, spawn overrides type ttl", () => {
+    const world = makeWorld0();
+    const fluid = world.addPlugin(new Fluid());
+    const steam = fluid.registerType({ ttl: 2 / 32 });
+    // Exact binary dt, so the ttl boundary is hit exactly, not near it.
+    const dt32 = 1 / 32;
+    fluid.addParticle(0, 0, steam); // type ttl: lives 2 steps
+    fluid.addParticle(1000, 0, steam, 0, dt32); // spawn override: 1 step
+    fluid.addParticle(2000, 0); // default type: Infinity
+    expect(fluid.age[0]).toBe(0);
+    expect(fluid.ttl[0]).toBe(2 / 32);
+    expect(fluid.ttl[1]).toBe(dt32);
+    expect(fluid.ttl[2]).toBe(Infinity);
+    const at = (x: number) => {
+        for (let i = 0; i < fluid.count; i++) {
+            if (fluid.posX[i] === x) return i;
+        }
+        return -1;
+    };
+    world.step(dt32);
+    // The override particle despawned in the step its ttl reached 0; the
+    // Infinity particle swap-moved into its slot with age/ttl intact.
+    expect(fluid.count).toBe(2);
+    expect(at(1000)).toBe(-1);
+    expect(fluid.age[at(0)]).toBe(dt32);
+    expect(fluid.ttl[at(0)]).toBe(dt32);
+    expect(fluid.age[at(2000)]).toBe(dt32);
+    expect(fluid.ttl[at(2000)]).toBe(Infinity);
+    world.step(dt32);
+    expect(fluid.count).toBe(1);
+    expect(at(0)).toBe(-1);
+    expect(fluid.age[at(2000)]).toBe(2 / 32);
+    expect(fluid.ttl[at(2000)]).toBe(Infinity);
+});
+
+test("expired particle despawns before interacting; fillRect sets ttl", () => {
+    const world = makeWorld0();
+    const fluid = world.addPlugin(new Fluid());
+    fluid.addParticle(0, 0);
+    fluid.addParticle(10, 0, 0, 0, 0); // already expired, within radius
+    world.step(dt);
+    // If the expired particle had taken part in the pressure pass, the
+    // survivor would have been pushed off the origin.
+    expect(fluid.count).toBe(1);
+    expect(fluid.posX[0]).toBe(0);
+    expect(fluid.posY[0]).toBe(0);
+    // Writing ttl to 0 despawns at the next step too.
+    fluid.ttl[0] = 0;
+    world.step(dt);
+    expect(fluid.count).toBe(0);
+    const filled = new Fluid();
+    filled.fillRect(0, 0, 24, 12, 12, 0, 0, 5);
+    expect(filled.count).toBe(2);
+    expect(filled.ttl[0]).toBe(5);
+    expect(filled.ttl[1]).toBe(5);
+    expect(filled.age[0]).toBe(0);
+});
+
+test("age and ttl follow their particle through swap-removal", () => {
+    const fluid = new Fluid();
+    fluid.addParticle(0, 0, 0, 0, 10);
+    fluid.addParticle(100, 0, 0, 0, 20);
+    fluid.addParticle(200, 0, 0, 0, 30);
+    fluid.age[0] = 1;
+    fluid.age[1] = 2;
+    fluid.age[2] = 3;
+    fluid.removeParticle(0);
+    expect(fluid.posX[0]).toBe(200);
+    expect(fluid.age[0]).toBe(3);
+    expect(fluid.ttl[0]).toBe(30);
+    expect(fluid.posX[1]).toBe(100);
+    expect(fluid.age[1]).toBe(2);
+    expect(fluid.ttl[1]).toBe(20);
+});
+
+test("per-type gravityScale: number rises, Vec2 componentwise, Mat2 transforms", () => {
+    const world = new World<unknown>({
+        gravity: new Vec2(100, 200),
+        dynamicBroadphase: new BVHTree(),
+        staticBroadphase: new BVHTree(),
+    });
+    const fluid = world.addPlugin(new Fluid());
+    const steam = fluid.registerType({ gravityScale: -0.5 });
+    const vec = fluid.registerType({ gravityScale: new Vec2(0, -1) });
+    const mat = fluid.registerType({
+        gravityScale: new Mat2(0, -1, 1, 0),
+    });
+    // Far apart: no pair interaction, so velocity after one step is
+    // exactly effective gravity * dt.
+    fluid.addParticle(0, 0);
+    fluid.addParticle(1000, 0, steam);
+    fluid.addParticle(2000, 0, vec);
+    fluid.addParticle(3000, 0, mat);
+    world.step(dt);
+    expect(fluid.velX[0]).toBeCloseTo(100 * dt);
+    expect(fluid.velY[0]).toBeCloseTo(200 * dt);
+    // Steam falls up: negative scale reverses both components.
+    expect(fluid.velX[1]).toBeCloseTo(-50 * dt);
+    expect(fluid.velY[1]).toBeCloseTo(-100 * dt);
+    expect(fluid.posY[1]).toBeLessThan(0);
+    // Vec2 scales componentwise: no sideways pull, full rise.
+    expect(fluid.velX[2]).toBe(0);
+    expect(fluid.velY[2]).toBeCloseTo(-200 * dt);
+    // Mat2 transforms the vector: (100, 200) -> (-200, 100).
+    expect(fluid.velX[3]).toBeCloseTo(-200 * dt);
+    expect(fluid.velY[3]).toBeCloseTo(100 * dt);
+    // Live mutation is read fresh next step.
+    fluid.types[steam]!.gravityScale = 0;
+    fluid.velX[1] = 0;
+    fluid.velY[1] = 0;
+    world.step(dt);
+    expect(fluid.velX[1]).toBe(0);
+    expect(fluid.velY[1]).toBe(0);
+});
+
+test("metaballRadius sizes the surface, not separation; default is radius", () => {
+    const fluid = new Fluid();
+    const fat = fluid.registerType({ metaballRadius: 40 });
+    fluid.addParticle(0, 0);
+    fluid.addParticle(1000, 0, fat);
+    expect(fluid.types[0]!.metaballRadius).toBeUndefined();
+    expect(fluid.types[fat]!.metaballRadius).toBe(40);
+    const surface = new FluidSurface();
+    const extent = (type: number) => {
+        surface.build(fluid, type, 2);
+        let minX = Infinity;
+        let maxX = -Infinity;
+        for (let i = 0; i < surface.outlinePointCount; i++) {
+            minX = Math.min(minX, surface.outlinePoints[i * 2]!);
+            maxX = Math.max(maxX, surface.outlinePoints[i * 2]!);
+        }
+        return maxX - minX;
+    };
+    const plain = extent(0);
+    const fatExtent = extent(fat);
+    // Blob extent scales with the metaball radius (40 vs radius 20)...
+    expect(fatExtent).toBeGreaterThan(plain * 1.8);
+    expect(fatExtent).toBeLessThan(plain * 2.2);
+    // ...and the unset default follows fluid.radius when it changes.
+    fluid.radius = 40;
+    expect(extent(0)).toBeCloseTo(fatExtent, 0);
+    // Separation still uses fluid.radius: particles 30 apart with a
+    // metaball radius of 60 overlap visually but never interact.
+    const world = makeWorld0();
+    const puffFluid = world.addPlugin(new Fluid());
+    const puff = puffFluid.registerType({ metaballRadius: 60 });
+    puffFluid.addParticle(0, 0, puff);
+    puffFluid.addParticle(30, 0, puff);
+    step(world, 0.5);
+    expect(puffFluid.posX[0]).toBe(0);
+    expect(puffFluid.posX[1]).toBe(30);
 });

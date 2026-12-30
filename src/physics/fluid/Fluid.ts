@@ -4,7 +4,7 @@ import { cos, sin } from "../../common";
 import { collideToManifold } from "../../geometry/narrowphase";
 import { Circle, Rect } from "../../geometry/shape";
 import { szudzikPairSigned } from "../../hash";
-import { Vec2, Vec2_set } from "../../linearAlgebra";
+import { Mat2, Vec2, Vec2_set } from "../../linearAlgebra";
 import { clamp } from "../../misc";
 import { Body } from "../Body";
 import { World, WorldPlugin } from "../World";
@@ -101,6 +101,34 @@ export interface FluidType {
      * velocity removed per step while in contact. @default 0
      */
     wetFriction?: number;
+    /**
+     * Default particle lifetime in seconds for particles spawned as this type:
+     * each particle's ttl counts down by dt per step and the particle despawns
+     * when it reaches 0. A spawn call (addParticle/fillRect) can override it
+     * per particle. Changing it affects later spawns only.
+     *
+     * @default Infinity (particles live until removed)
+     */
+    ttl?: number;
+    /**
+     * Metaball (surface) radius in pixels for FluidSurface, separate from the
+     * collision/separation radius Fluid.radius: a larger value draws fatter
+     * blobs (steam/smoke) without changing how particles push each other or
+     * couple to bodies, a smaller one draws tighter droplets. Unset (or set
+     * back to undefined) means Fluid.radius, following it if that changes. Must
+     * be positive or the metaball math will break.
+     */
+    metaballRadius?: number;
+    /**
+     * How world gravity applies to this type: a number scales it (steam: -0.5
+     * rises at half gravity, 0 floats), a Vec2 scales it componentwise (new
+     * Vec2(0, -1) rises with no sideways pull), a Mat2 transforms the gravity
+     * vector (rotation/shear, e.g. sideways-flowing magic smoke). Read fresh
+     * each step, so live mutation takes effect next step.
+     *
+     * @default 1
+     */
+    gravityScale?: number | Vec2 | Mat2;
 }
 
 /** Last step's fluid interaction state for one body (see Fluid.bodyState). */
@@ -134,6 +162,9 @@ interface ResolvedFluidType {
     cohesion: number;
     adhesion: number;
     wetFriction: number;
+    ttl: number;
+    metaballRadius: number | undefined;
+    gravityScale: number | Vec2 | Mat2;
 }
 
 /** Options for Fluid: interaction radius and attribute channel count. */
@@ -187,6 +218,19 @@ export class Fluid<T> implements WorldPlugin<T> {
     /** Particle type ids into types (SoA, indexed by particle). */
     typeId = new Uint16Array(0);
     /**
+     * Seconds each particle has been alive (SoA, indexed by particle): 0 at
+     * spawn, += dt per step. For fade/grow curves keyed on particle age.
+     */
+    age = new Float64Array(0);
+    /**
+     * Seconds of life remaining (SoA, indexed by particle): set at spawn from
+     * the type's ttl or the spawn override, -= dt per step, and the particle
+     * despawns in the step it reaches 0 (Infinity never does). Writing 0 (or
+     * less) despawns it at the start of the next step, before it can push its
+     * neighbors.
+     */
+    ttl = new Float64Array(0);
+    /**
      * Attribute channels (e.g. dye concentrations), one SoA array per channel,
      * mixed between neighbors. `attribute` is channel 0.
      */
@@ -212,6 +256,10 @@ export class Fluid<T> implements WorldPlugin<T> {
     #pairJ = new Uint32Array(1024);
     #pairCount = 0;
     #typeWasSpringy = new Uint8Array(0);
+    // Per-type effective gravity for this step, resolved from each type's
+    // gravityScale so the particle loop is a plain lookup.
+    #gravityX = new Float64Array(0);
+    #gravityY = new Float64Array(0);
     /** Bumped whenever particle positions/count change outside a grid build. */
     #version = 0;
     #gridVersion = -1;
@@ -252,6 +300,9 @@ export class Fluid<T> implements WorldPlugin<T> {
             cohesion: type.cohesion ?? 0,
             adhesion: type.adhesion ?? 0,
             wetFriction: type.wetFriction ?? 0,
+            ttl: type.ttl ?? Infinity,
+            metaballRadius: type.metaballRadius,
+            gravityScale: type.gravityScale ?? 1,
         };
         const id = this.types.length;
         this.types.push(resolved);
@@ -305,13 +356,17 @@ export class Fluid<T> implements WorldPlugin<T> {
 
     /**
      * Add a particle at (x, y) pixels with zero velocity; type is a registered
-     * type id and attribute sets channel values. Returns the particle index.
+     * type id and attribute sets channel values. ttl overrides the type's
+     * lifetime in seconds for this particle (Infinity lives until removed; 0 or
+     * less despawns at the start of the next step). Returns the particle
+     * index.
      */
     addParticle(
         x: number,
         y: number,
         type = 0,
         attribute: number | number[] = 0,
+        ttl?: number,
     ) {
         if (type < 0 || type >= this.types.length) {
             throw new RangeError(
@@ -325,6 +380,8 @@ export class Fluid<T> implements WorldPlugin<T> {
         this.velX[i] = 0;
         this.velY[i] = 0;
         this.typeId[i] = type;
+        this.age[i] = 0;
+        this.ttl[i] = ttl ?? this.types[type]!.ttl;
         this.#springsFormed[i] = 0;
         for (let c = 0; c < this.attributes.length; c++) {
             this.attributes[c]![i] =
@@ -351,6 +408,8 @@ export class Fluid<T> implements WorldPlugin<T> {
             this.velX[i] = this.velX[last]!;
             this.velY[i] = this.velY[last]!;
             this.typeId[i] = this.typeId[last]!;
+            this.age[i] = this.age[last]!;
+            this.ttl[i] = this.ttl[last]!;
             for (let c = 0; c < this.attributes.length; c++) {
                 this.attributes[c]![i] = this.attributes[c]![last]!;
             }
@@ -462,7 +521,10 @@ export class Fluid<T> implements WorldPlugin<T> {
         return out;
     }
 
-    /** Fill a rectangle with particles on a grid. Returns count added. */
+    /**
+     * Fill a rectangle with particles on a grid; ttl overrides the type's
+     * lifetime for every particle added. Returns count added.
+     */
     fillRect(
         x: number,
         y: number,
@@ -471,11 +533,12 @@ export class Fluid<T> implements WorldPlugin<T> {
         spacing: number,
         type = 0,
         attribute: number | number[] = 0,
+        ttl?: number,
     ) {
         let added = 0;
         for (let py = y; py < y + height; py += spacing) {
             for (let px = x; px < x + width; px += spacing) {
-                this.addParticle(px, py, type, attribute);
+                this.addParticle(px, py, type, attribute, ttl);
                 added++;
             }
         }
@@ -496,6 +559,8 @@ export class Fluid<T> implements WorldPlugin<T> {
         const typeId = new Uint16Array(next);
         typeId.set(this.typeId);
         this.typeId = typeId;
+        this.age = grow(this.age);
+        this.ttl = grow(this.ttl);
         for (let c = 0; c < this.attributes.length; c++) {
             this.attributes[c] = grow(this.attributes[c]!);
         }
@@ -661,9 +726,41 @@ export class Fluid<T> implements WorldPlugin<T> {
         this.#rebuildPairMatrix();
         const h = this.radius;
         const typeCount = this.types.length;
+        // Already-expired particles (spawned with ttl <= 0, or ttl written
+        // to 0 since the last step) despawn before they can interact.
+        // Backwards, so swap-removal only moves already-checked particles.
+        for (let i = this.count - 1; i >= 0; i--) {
+            if (this.ttl[i]! <= 0) this.removeParticle(i);
+        }
+        // Resolve each type's gravityScale against world gravity once, so
+        // the particle loop below is a lookup (steam rises, smoke drifts).
+        if (this.#gravityX.length < typeCount) {
+            this.#gravityX = new Float64Array(typeCount);
+            this.#gravityY = new Float64Array(typeCount);
+        }
+        const gravityX = this.#gravityX;
+        const gravityY = this.#gravityY;
+        const { x: worldGravityX, y: worldGravityY } = world.gravity;
+        for (let t = 0; t < typeCount; t++) {
+            const scale = this.types[t]!.gravityScale;
+            if (typeof scale === "number") {
+                gravityX[t] = worldGravityX * scale;
+                gravityY[t] = worldGravityY * scale;
+            } else if (scale instanceof Vec2) {
+                const { x, y } = scale;
+                gravityX[t] = worldGravityX * x;
+                gravityY[t] = worldGravityY * y;
+            } else {
+                // Mat2 rows are (a, b) and (c, d): g' = M * g.
+                const { a, b, c, d } = scale;
+                gravityX[t] = a * worldGravityX + b * worldGravityY;
+                gravityY[t] = c * worldGravityX + d * worldGravityY;
+            }
+        }
         for (let i = 0; i < this.count; i++) {
-            this.velX[i]! += world.gravity.x * dt;
-            this.velY[i]! += world.gravity.y * dt;
+            const t = this.typeId[i]!;
+            this.velX[i]! += gravityX[t]! * dt;
+            this.velY[i]! += gravityY[t]! * dt;
         }
         this.#buildGrid();
         this.#formSprings();
@@ -778,6 +875,13 @@ export class Fluid<T> implements WorldPlugin<T> {
         for (let i = 0; i < this.count; i++) {
             this.velX[i] = (this.posX[i]! - this.#prevX[i]!) * invDt;
             this.velY[i] = (this.posY[i]! - this.#prevY[i]!) * invDt;
+            this.age[i]! += dt;
+            this.ttl[i]! -= dt;
+        }
+        // Despawn at 0: a particle lives for its full ttl of simulation,
+        // then goes. Backwards, as above; Infinity - dt stays Infinity.
+        for (let i = this.count - 1; i >= 0; i--) {
+            if (this.ttl[i]! <= 0) this.removeParticle(i);
         }
         this.#version++;
     }

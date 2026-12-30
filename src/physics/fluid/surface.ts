@@ -50,14 +50,16 @@ export class FluidSurface {
     #segmentCount = 0;
 
     /**
-     * Rebuild triangles/outline for one fluid type. cellSize is grid pitch in
-     * pixels (default fluid.radius / 2); threshold is the field level counted
-     * as liquid (default 0.5). Returns this.
+     * Rebuild triangles/outline for one fluid type, using that type's
+     * metaballRadius as the blob radius (default fluid.radius, the
+     * collision/separation radius -- the two are independent). cellSize is grid
+     * pitch in pixels (default metaball radius / 2); threshold is the field
+     * level counted as liquid (default 0.5). Returns this.
      */
     build<T>(
         fluid: Fluid<T>,
         type = 0,
-        cellSize = fluid.radius / 2,
+        cellSize = (fluid.types[type]?.metaballRadius ?? fluid.radius) / 2,
         threshold = 0.5,
     ): this {
         this.triangleCount = 0;
@@ -66,7 +68,8 @@ export class FluidSurface {
         this.#segmentCount = 0;
         const channels = fluid.attributes.length;
         this.attributeChannels = channels;
-        const R = fluid.radius;
+        const R = fluid.types[type]?.metaballRadius ?? fluid.radius;
+        if (!(R > 0) || !(cellSize > 0)) return this;
         let minX = Infinity;
         let minY = Infinity;
         let maxX = -Infinity;
@@ -97,7 +100,7 @@ export class FluidSurface {
         attrField.fill(0, 0, cols * rows * channels);
         // Splat each particle's kernel onto nearby corners.
         const reach = ceil(R / cellSize);
-        const invR2 = 1 / (R * R);
+        const invR2 = 1 / R / R;
         for (let i = 0; i < fluid.count; i++) {
             if (fluid.typeId[i] !== type) continue;
             const px = fluid.posX[i]!;
