@@ -219,143 +219,178 @@ export const kochanekBartels_m = (
 
 /**
  * Arc-length lookup table for a parametric curve eval(t, out), t in [0,1]:
- * lengthAt(t) and its inverse tAtLength(l), both linearly interpolated between
- * sampled entries (Kaplay curveLengthApproximation).
+ * {@link CurveLength_lengthAt} and its inverse {@link CurveLength_tAtLength},
+ * both linearly interpolated between sampled entries (Kaplay
+ * curveLengthApproximation). Plain data; operations are standalone functions so
+ * a dead-code eliminator can drop the ones not used.
  */
-export class CurveLength {
+export interface CurveLength {
     /** Total approximate arc length. */
     readonly length: number;
-    #lengths: Float64Array;
-    #ts: Float64Array;
-    constructor(
-        evaluate: (t: number, out: Vec2) => void,
-        entries: number = 10,
-        detail: number = 10,
-    ) {
-        this.#lengths = new Float64Array(entries);
-        this.#ts = new Float64Array(entries);
-        const dt = 1 / (entries - 1);
-        const ddt = dt / detail;
-        let length = 0;
-        let t = 0;
-        const pp = new Vec2();
-        const p = new Vec2();
-        evaluate(0, pp);
-        for (let e = 1; e < entries; e++) {
-            for (let d = 0; d < detail; d++) {
-                t += ddt;
-                evaluate(t, p);
-                length += Vec2_distance(p, pp);
-                Vec2_copy(p, pp);
-            }
-            this.#lengths[e] = length;
-            this.#ts[e] = t;
-        }
-        this.#ts[entries - 1] = 1;
-        this.length = length;
-    }
-    /** Approximate arc length from t=0 to t. */
-    lengthAt(t: number): number {
-        if (t <= 0) return 0;
-        if (t >= 1) return this.length;
-        const lengths = this.#lengths;
-        const ts = this.#ts;
-        let index = 0;
-        while (ts[index + 1]! < t) index++;
-        const a = (t - ts[index]!) / (ts[index + 1]! - ts[index]!);
-        return lerpNumber(lengths[index]!, lengths[index + 1]!, a);
-    }
-    /** Parameter t at approximate arc length l from the start. */
-    tAtLength(l: number): number {
-        if (l <= 0) return 0;
-        if (l >= this.length) return 1;
-        const lengths = this.#lengths;
-        const ts = this.#ts;
-        let index = 0;
-        while (lengths[index + 1]! < l) index++;
-        const a =
-            (l - lengths[index]!) / (lengths[index + 1]! - lengths[index]!);
-        return lerpNumber(ts[index]!, ts[index + 1]!, a);
-    }
+    /** Cumulative arc length at each sampled t. */
+    readonly lengths: Float64Array;
+    /** Sampled t values, ascending from 0 to 1. */
+    readonly ts: Float64Array;
 }
+
+/** Build a {@link CurveLength} table by sampling evaluate(t, out). */
+export const CurveLength_fromCurve = (
+    evaluate: (t: number, out: Vec2) => void,
+    entries: number = 10,
+    detail: number = 10,
+): CurveLength => {
+    const lengths = new Float64Array(entries);
+    const ts = new Float64Array(entries);
+    const dt = 1 / (entries - 1);
+    const ddt = dt / detail;
+    let length = 0;
+    let t = 0;
+    const pp = new Vec2();
+    const p = new Vec2();
+    evaluate(0, pp);
+    for (let e = 1; e < entries; e++) {
+        for (let d = 0; d < detail; d++) {
+            t += ddt;
+            evaluate(t, p);
+            length += Vec2_distance(p, pp);
+            Vec2_copy(p, pp);
+        }
+        lengths[e] = length;
+        ts[e] = t;
+    }
+    ts[entries - 1] = 1;
+    return { length, lengths, ts };
+};
+
+/** Approximate arc length from t=0 to t. */
+export const CurveLength_lengthAt = (cl: CurveLength, t: number): number => {
+    if (t <= 0) return 0;
+    if (t >= 1) return cl.length;
+    const lengths = cl.lengths;
+    const ts = cl.ts;
+    let index = 0;
+    while (ts[index + 1]! < t) index++;
+    const a = (t - ts[index]!) / (ts[index + 1]! - ts[index]!);
+    return lerpNumber(lengths[index]!, lengths[index + 1]!, a);
+};
+
+/** Parameter t at approximate arc length l from the start. */
+export const CurveLength_tAtLength = (cl: CurveLength, l: number): number => {
+    if (l <= 0) return 0;
+    if (l >= cl.length) return 1;
+    const lengths = cl.lengths;
+    const ts = cl.ts;
+    let index = 0;
+    while (lengths[index + 1]! < l) index++;
+    const a = (l - lengths[index]!) / (lengths[index + 1]! - lengths[index]!);
+    return lerpNumber(ts[index]!, ts[index + 1]!, a);
+};
 
 /**
  * Piecewise Catmull-Rom through all points (endpoints reflected for the outer
  * neighbors, as Kaplay), parameterized by normalized arc length s in [0,1] so
- * speed is uniform. {@link angleAt} gives the tangent direction in degrees for
- * orienting a follower.
+ * speed is uniform. {@link PiecewiseCatmullRom_angleAt} gives the tangent
+ * direction in degrees for orienting a follower. Plain data; operations are
+ * standalone functions so a dead-code eliminator can drop the ones not used.
  */
-export class PiecewiseCatmullRom {
+export interface PiecewiseCatmullRom {
     /** Total approximate arc length. */
     readonly length: number;
-    #pts: Vec2[];
-    #segLengths: CurveLength[];
-    #cumulative: Float64Array;
-    constructor(pts: Vec2[]) {
-        if (pts.length < 2)
-            throw new Error("PiecewiseCatmullRom needs >= 2 points");
-        // Reflect endpoints to synthesize outer neighbors.
-        const first = pts[0]!;
-        const second = pts[1]!;
-        const lastPt = pts[pts.length - 1]!;
-        const prevPt = pts[pts.length - 2]!;
-        this.#pts = [new Vec2(2 * first.x - second.x, 2 * first.y - second.y)];
-        for (let i = 0; i < pts.length; i++) this.#pts.push(pts[i]!);
-        this.#pts.push(
-            new Vec2(2 * lastPt.x - prevPt.x, 2 * lastPt.y - prevPt.y),
-        );
-        const segments = pts.length - 1;
-        this.#segLengths = [];
-        this.#cumulative = new Float64Array(segments + 1);
-        let total = 0;
-        for (let i = 0; i < segments; i++) {
-            const cl = new CurveLength((t, out) => this.#evalSeg(i, t, out));
-            this.#segLengths.push(cl);
-            total += cl.length;
-            this.#cumulative[i + 1] = total;
-        }
-        this.length = total;
-    }
-    #evalSeg(i: number, t: number, out: Vec2): void {
-        const p = this.#pts;
-        catmullRom_m(p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!, t, out);
-    }
-    #locate(s: number): [seg: number, t: number] {
-        const l = clamp(s, 0, 1) * this.length;
-        let seg = 0;
-        while (
-            seg < this.#cumulative.length - 2 &&
-            this.#cumulative[seg + 1]! < l
-        )
-            seg++;
-        return [
-            seg,
-            this.#segLengths[seg]!.tAtLength(l - this.#cumulative[seg]!),
-        ];
-    }
-    /** Position at normalized arc length s in [0,1], into out. */
-    eval_m(s: number, out: Vec2): Vec2 {
-        const [seg, t] = this.#locate(s);
-        this.#evalSeg(seg, t, out);
-        return out;
-    }
-    /** Tangent vector at normalized arc length s, into out. */
-    tangent_m(s: number, out: Vec2): Vec2 {
-        const [seg, t] = this.#locate(s);
-        const p = this.#pts;
-        return catmullRomDerivative_m(
-            p[seg]!,
-            p[seg + 1]!,
-            p[seg + 2]!,
-            p[seg + 3]!,
-            t,
-            out,
-        );
-    }
-    /** FollowMotion heading at s: tangent direction in degrees. */
-    angleAt(s: number) {
-        return Vec2_angle(this.tangent_m(s, _scratch));
-    }
+    /** Points with reflected outer neighbors prepended/appended. */
+    readonly pts: Vec2[];
+    /** Per-segment arc-length tables. */
+    readonly segLengths: CurveLength[];
+    /** Cumulative arc length at each point, starting at 0. */
+    readonly cumulative: Float64Array;
 }
 
-const _scratch = new Vec2();
+/** Build a {@link PiecewiseCatmullRom} through pts (at least 2). */
+export const PiecewiseCatmullRom_fromPoints = (
+    pts: Vec2[],
+): PiecewiseCatmullRom => {
+    if (pts.length < 2)
+        throw new Error("PiecewiseCatmullRom needs >= 2 points");
+    // Reflect endpoints to synthesize outer neighbors.
+    const first = pts[0]!;
+    const second = pts[1]!;
+    const lastPt = pts[pts.length - 1]!;
+    const prevPt = pts[pts.length - 2]!;
+    const allPts = [new Vec2(2 * first.x - second.x, 2 * first.y - second.y)];
+    for (let i = 0; i < pts.length; i++) allPts.push(pts[i]!);
+    allPts.push(new Vec2(2 * lastPt.x - prevPt.x, 2 * lastPt.y - prevPt.y));
+    const segments = pts.length - 1;
+    const segLengths: CurveLength[] = [];
+    const cumulative = new Float64Array(segments + 1);
+    let total = 0;
+    for (let i = 0; i < segments; i++) {
+        const seg = i;
+        const cl = CurveLength_fromCurve((t, out) =>
+            evalSeg(allPts, seg, t, out),
+        );
+        segLengths.push(cl);
+        total += cl.length;
+        cumulative[i + 1] = total;
+    }
+    return { length: total, pts: allPts, segLengths, cumulative };
+};
+
+const evalSeg = (pts: Vec2[], i: number, t: number, out: Vec2): void => {
+    catmullRom_m(pts[i]!, pts[i + 1]!, pts[i + 2]!, pts[i + 3]!, t, out);
+};
+
+const locate = (
+    curve: PiecewiseCatmullRom,
+    s: number,
+    located: { seg: number; t: number },
+): void => {
+    const l = clamp(s, 0, 1) * curve.length;
+    const cumulative = curve.cumulative;
+    let seg = 0;
+    while (seg < cumulative.length - 2 && cumulative[seg + 1]! < l) seg++;
+    located.seg = seg;
+    located.t = CurveLength_tAtLength(
+        curve.segLengths[seg]!,
+        l - cumulative[seg]!,
+    );
+};
+
+// Scratch for locate(); consumed immediately by eval/tangent, never kept.
+const _located = { seg: 0, t: 0 };
+
+/** Position at normalized arc length s in [0,1], into out. */
+export const PiecewiseCatmullRom_eval_m = (
+    curve: PiecewiseCatmullRom,
+    s: number,
+    out: Vec2,
+): Vec2 => {
+    locate(curve, s, _located);
+    evalSeg(curve.pts, _located.seg, _located.t, out);
+    return out;
+};
+
+/** Tangent vector at normalized arc length s, into out. */
+export const PiecewiseCatmullRom_tangent_m = (
+    curve: PiecewiseCatmullRom,
+    s: number,
+    out: Vec2,
+): Vec2 => {
+    locate(curve, s, _located);
+    const p = curve.pts;
+    const seg = _located.seg;
+    return catmullRomDerivative_m(
+        p[seg]!,
+        p[seg + 1]!,
+        p[seg + 2]!,
+        p[seg + 3]!,
+        _located.t,
+        out,
+    );
+};
+
+const _scratch = /* @__PURE__ */ new Vec2();
+
+/** FollowMotion heading at s: tangent direction in degrees. */
+export const PiecewiseCatmullRom_angleAt = (
+    curve: PiecewiseCatmullRom,
+    s: number,
+): number => Vec2_angle(PiecewiseCatmullRom_tangent_m(curve, s, _scratch));
