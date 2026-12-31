@@ -108,6 +108,11 @@ export type Defined<T> = T extends any
     : never;
 
 /**
+ * `T` with properties `K` marked as optional.
+ */
+export type PartialBy<T, K extends keyof T> = Omit<K, K> & Partial<Pick<T, K>>;
+
+/**
  * The intersection of all members of the union `U`: `UnionToIntersection<{ a: 1
  * } | { b: 2 }>` is `{ a: 1 } & { b: 2 }`. Works by putting `U` in a
  * contravariant position (function parameter), where inference collects the
