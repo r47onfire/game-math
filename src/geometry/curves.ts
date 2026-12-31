@@ -393,4 +393,4 @@ const _scratch = /* @__PURE__ */ new Vec2();
 export const PiecewiseCatmullRom_angleAt = (
     curve: PiecewiseCatmullRom,
     s: number,
-): number => Vec2_angle(PiecewiseCatmullRom_tangent_m(curve, s, _scratch));
+) => Vec2_angle(PiecewiseCatmullRom_tangent_m(curve, s, _scratch));
