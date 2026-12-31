@@ -7,12 +7,8 @@
  * out-parameter style: the `_m` forms write into a caller-provided Vec2 and
  * allocate nothing.
  */
-import {
-    Vec2,
-    Vec2_angle,
-    Vec2_copy,
-    Vec2_distance,
-} from "../linearAlgebra/Vec2";
+import { sqrt } from "lib0/math";
+import { Vec2, Vec2_angle, Vec2_distance } from "../linearAlgebra/Vec2";
 import { clamp, lerpNumber } from "../misc";
 
 /** Evaluate the 1D Hermite curve through pt1/pt2 with tangents m1/m2 at t. */
@@ -233,33 +229,85 @@ export interface CurveLength {
     readonly ts: Float64Array;
 }
 
-/** Build a {@link CurveLength} table by sampling evaluate(t, out). */
+/** Options for {@link CurveLength_fromCurve} adaptive subdivision. */
+export interface CurveLengthOptions {
+    /**
+     * Approximate relative arc-length error tolerance. An interval is
+     * subdivided while its estimated length error exceeds this fraction, or its
+     * midpoint deviates from the chord midpoint by more than sqrt(tolerance) of
+     * the interval length (the deviation test catches non-uniform speed, which
+     * length error alone misses). Default 1e-4.
+     */
+    tolerance?: number;
+    /** Always subdivide at least this deep (2 = quarter points). Default 2. */
+    minDepth?: number;
+    /** Never subdivide deeper than this. Default 16. */
+    maxDepth?: number;
+}
+
+/**
+ * Build a {@link CurveLength} table by adaptive binary subdivision of
+ * evaluate(t, out): intervals subdivide while the curve midpoint deviates from
+ * the chord midpoint by more than the tolerance, so entries cluster where the
+ * curve bends or changes speed and stay sparse where it is straight and
+ * uniform. Leaf lengths use the two half-chords through the midpoint, which
+ * bounds the length error by the same tolerance.
+ */
 export const CurveLength_fromCurve = (
-    evaluate: (t: number, out: Vec2) => void,
-    entries: number = 10,
-    detail: number = 10,
+    evaluate: (t: number) => Vec2,
+    options: CurveLengthOptions = {},
 ): CurveLength => {
-    const lengths = new Float64Array(entries);
-    const ts = new Float64Array(entries);
-    const dt = 1 / (entries - 1);
-    const ddt = dt / detail;
+    const tolerance = options.tolerance ?? 1e-4;
+    const minDepth = options.minDepth ?? 2;
+    const maxDepth = options.maxDepth ?? 16;
+    if (!(tolerance > 0) || !Number.isFinite(tolerance))
+        throw new RangeError("CurveLength tolerance must be positive");
+    if (!Number.isInteger(minDepth) || minDepth < 0)
+        throw new RangeError("CurveLength minDepth must be an integer >= 0");
+    if (!Number.isInteger(maxDepth) || maxDepth < minDepth)
+        throw new RangeError("CurveLength maxDepth must be >= minDepth");
+    const ts: number[] = [0];
+    const lengths: number[] = [0];
     let length = 0;
-    let t = 0;
-    const pp = new Vec2();
-    const p = new Vec2();
-    evaluate(0, pp);
-    for (let e = 1; e < entries; e++) {
-        for (let d = 0; d < detail; d++) {
-            t += ddt;
-            evaluate(t, p);
-            length += Vec2_distance(p, pp);
-            Vec2_copy(p, pp);
+    const subdivide = (
+        t0: number,
+        p0: Vec2,
+        t1: number,
+        p1: Vec2,
+        depth: number,
+    ): void => {
+        const tm = (t0 + t1) / 2;
+        const pm = evaluate(tm);
+        const chord = Vec2_distance(p0, p1);
+        const twoSeg = Vec2_distance(p0, pm) + Vec2_distance(pm, p1);
+        // Midpoint deviation from chord midpoint: nonzero for curvature and
+        // for straight-but-nonuniform parameterization alike.
+        const devX = pm.x - (p0.x + p1.x) / 2;
+        const devY = pm.y - (p0.y + p1.y) / 2;
+        const deviation = sqrt(devX * devX + devY * devY);
+        if (
+            depth < maxDepth &&
+            (depth < minDepth ||
+                // Richardson estimate: true length ~= twoSeg + (twoSeg-chord)/3.
+                twoSeg - chord > 3 * tolerance * twoSeg ||
+                deviation > sqrt(tolerance) * twoSeg)
+        ) {
+            subdivide(t0, p0, tm, pm, depth + 1);
+            subdivide(tm, pm, t1, p1, depth + 1);
+            return;
         }
-        lengths[e] = length;
-        ts[e] = t;
-    }
-    ts[entries - 1] = 1;
-    return { length, lengths, ts };
+        length += twoSeg;
+        ts.push(t1);
+        lengths.push(length);
+    };
+    const p0 = evaluate(0);
+    const p1 = evaluate(1);
+    subdivide(0, p0, 1, p1, 0);
+    return {
+        length,
+        lengths: Float64Array.from(lengths),
+        ts: Float64Array.from(ts),
+    };
 };
 
 /** Approximate arc length from t=0 to t. */
@@ -282,7 +330,9 @@ export const CurveLength_tAtLength = (cl: CurveLength, l: number): number => {
     const ts = cl.ts;
     let index = 0;
     while (lengths[index + 1]! < l) index++;
-    const a = (l - lengths[index]!) / (lengths[index + 1]! - lengths[index]!);
+    const span = lengths[index + 1]! - lengths[index]!;
+    if (span === 0) return ts[index]!;
+    const a = (l - lengths[index]!) / span;
     return lerpNumber(ts[index]!, ts[index + 1]!, a);
 };
 
@@ -324,8 +374,8 @@ export const PiecewiseCatmullRom_fromPoints = (
     let total = 0;
     for (let i = 0; i < segments; i++) {
         const seg = i;
-        const cl = CurveLength_fromCurve((t, out) =>
-            evalSeg(allPts, seg, t, out),
+        const cl = CurveLength_fromCurve((t) =>
+            evalSeg(allPts, seg, t, new Vec2()),
         );
         segLengths.push(cl);
         total += cl.length;
@@ -334,8 +384,9 @@ export const PiecewiseCatmullRom_fromPoints = (
     return { length: total, pts: allPts, segLengths, cumulative };
 };
 
-const evalSeg = (pts: Vec2[], i: number, t: number, out: Vec2): void => {
+const evalSeg = (pts: Vec2[], i: number, t: number, out: Vec2): Vec2 => {
     catmullRom_m(pts[i]!, pts[i + 1]!, pts[i + 2]!, pts[i + 3]!, t, out);
+    return out;
 };
 
 const locate = (
