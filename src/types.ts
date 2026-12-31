@@ -107,9 +107,7 @@ export type Defined<T> = T extends any
       >
     : never;
 
-/**
- * `T` with properties `K` marked as optional.
- */
+/** `T` with properties `K` marked as optional. */
 export type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 
 /**

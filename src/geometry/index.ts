@@ -6,10 +6,11 @@
  */
 export * from "./broadphase";
 export * from "./convexHull";
+export * from "./curves";
 export * from "./decompose";
-export * from "./narrowphase";
 export * from "./imageTrace";
 export * from "./layout";
+export * from "./narrowphase";
 export * from "./polygonGeneration";
 export * from "./Quad";
 export * from "./shape";

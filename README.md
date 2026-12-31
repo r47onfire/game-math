@@ -9,7 +9,7 @@ entirely.
 mostly copied from various places on the internet:
 
 - linear algebra, geometry, colors, graphs, random, AI - from
-  [KAPLAY](https://github.com/kaplayjs/kaplay) (thanks @mflerackers the bean
+  [KAPLAY](https://github.com/kaplayjs/kaplay) (thanks Marc Flerackers the bean
   wizard and other contributors)
 - data structures (linked list, AVL tree) - from me, based on an implementation
   in _Data Structures and Abstractions with Java_, 5th Edition. I forget where I
@@ -22,14 +22,13 @@ mostly copied from various places on the internet:
   gear/pulley/hydraulic coupling generalized from Box2D V2's gear and pulley
   joints
 - analog circuits - from [circuitjs1](https://github.com/pfalstad/circuitjs1) by
-  @pfalstad and @sharpie7; nonlinear components via dual-number automatic
-  differentiation, so each device only writes its current equations and the
-  Jacobian comes for free
+  Paul Falstad and Iain Sharp; nonlinear components via dual-number automatic
+  differentiation
 - digital logic - gate/flip-flop component semantics informed by
-  [LogicEmu](https://github.com/lvandeve/logicemu) by @lvandeve; boundary cells
-  named after Xilinx FPGA primitives (IBUF/OBUF/IOBUF)
-- fluids - from [FluidFun](https://github.com/giorgosg/fluidfun) by @giorgosg
-  (itself a fork of Box2D) which is based on double-density relaxation from
-  Clavet, Beaudoin & Poulin,
+  [LogicEmu](https://github.com/lvandeve/logicemu) by Lode Vandevenne; boundary
+  cells named after Xilinx FPGA primitives (IBUF/OBUF/IOBUF)
+- fluids - from [FluidFun](https://github.com/giorgosg/fluidfun) by Giorgos
+  Giagas (itself a fork of Box2D) which is based on double-density relaxation
+  from Clavet, Beaudoin & Poulin,
   ["Particle-based Viscoelastic Fluid Simulation"](https://doi.org/10.1145/1073368.1073400)
   (SCA 2005)
