@@ -110,7 +110,7 @@ export type Defined<T> = T extends any
 /**
  * `T` with properties `K` marked as optional.
  */
-export type PartialBy<T, K extends keyof T> = Omit<K, K> & Partial<Pick<T, K>>;
+export type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 
 /**
  * The intersection of all members of the union `U`: `UnionToIntersection<{ a: 1
